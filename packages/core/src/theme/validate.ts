@@ -172,6 +172,22 @@ class PackChecker {
       }
       for (const i of a.consumes) ref(`${where} consumes`, i);
     }
+
+    const roles = new Set<string>();
+    for (const r of pack.resources) {
+      if (r.role === undefined) continue;
+      if (roles.has(r.role)) this.issue(`more than one resource has role "${r.role}"`);
+      roles.add(r.role);
+    }
+    for (const d of pack.descriptors) {
+      ref(`descriptor (${d.stat})`, d.itemId);
+      if (d.min === undefined && d.max === undefined) {
+        this.issue(`descriptor "${d.itemId}" needs min and/or max`);
+      }
+      if (d.min !== undefined && d.max !== undefined && d.min > d.max) {
+        this.issue(`descriptor "${d.itemId}": min > max`);
+      }
+    }
   }
 
   private checkTemplate(t: EventTemplate): void {

@@ -1,11 +1,12 @@
 import type { ThemePackInput } from '@sprachzoo/core';
 
 export const resources: ThemePackInput['resources'] = [
-  { id: 'geld', itemId: 'geld', initial: 20000, sprite: 'res-geld' },
-  { id: 'futter', itemId: 'futter', initial: 200, min: 0, sprite: 'res-futter' },
+  { id: 'geld', itemId: 'geld', role: 'money', initial: 20000, sprite: 'res-geld' },
+  { id: 'futter', itemId: 'futter', role: 'food', initial: 200, min: 0, sprite: 'res-futter' },
   {
     id: 'zufriedenheit',
     itemId: 'zufriedenheit',
+    role: 'satisfaction',
     initial: 50,
     min: 0,
     max: 100,
@@ -33,7 +34,7 @@ export const structures: ThemePackInput['structures'] = [
     cost: { geld: 500 },
     upkeep: { geld: 5 },
     sprite: 'futterstand',
-    stats: { storage: 100, radius: 6 },
+    stats: { autoFeed: 1 },
   },
   {
     id: 'kiosk',
@@ -130,6 +131,9 @@ export const balancing: ThemePackInput['balancing'] = {
   'ticket.price': 15,
   'visitors.basePerDay': 40,
   'minigame.qualityBonus': 0.2,
-  'event.chancePerDay': 0.5,
-  'animal.hungerPerDay': 30,
+  'event.chancePerDay': 1.5,
+  'agent.hungerPerDay': 30,
+  'resource.lowThreshold.futter': 40,
+  'resource.lowThreshold.geld': 1500,
+  'resource.price.futter': 2,
 };

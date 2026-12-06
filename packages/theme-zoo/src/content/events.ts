@@ -108,7 +108,7 @@ export const eventTemplates: EventInput[] = [
   },
   {
     id: 'feed-low',
-    trigger: 'resource.low',
+    trigger: 'resource.low.futter',
     weight: 1,
     cefr: 'A2',
     text: { de: 'Das Futter wird knapp!', en: 'Animal feed is running low!' },
@@ -194,7 +194,7 @@ export const eventTemplates: EventInput[] = [
   },
   {
     id: 'kiosk-too-expensive',
-    trigger: 'visitor.review',
+    trigger: 'structure.has.kiosk',
     weight: 1,
     cefr: 'A2',
     text: {
@@ -305,7 +305,7 @@ export const eventTemplates: EventInput[] = [
   },
   {
     id: 'money-low',
-    trigger: 'resource.low',
+    trigger: 'resource.low.geld',
     weight: 1,
     cefr: 'A2',
     text: {

@@ -7,7 +7,7 @@
 | core           | `@sprachzoo/core`    | zod, ts-fsrs     | Generic simulation + language engine + learner model. No German, no DOM. |
 | language packs | `@sprachzoo/lang-*`  | core             | One `LanguageProfile` per target language (grammar/orthography rules).   |
 | theme packs    | `@sprachzoo/theme-*` | core, its lang-* | Themed content: vocabulary, entities, events, unlocks, assets.           |
-| app            | `apps/web` (M3)      | everything       | Angular UI + Phaser view. Dispatches actions, renders state; no rules.   |
+| app            | `apps/web`           | everything       | Angular UI + Phaser view. Dispatches actions, renders state; no rules.   |
 
 Enforcement: package dependencies, TS project references, and `no-restricted-imports`
 rules per layer in `eslint.config.js`. The ESLint rule is the hard guard: npm hoists
@@ -38,9 +38,17 @@ plus `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`.
 
 ### ADR-002 Tool versions
 
-TypeScript **6.0**, not 7: typescript-eslint 8 supports `<6.1`. **ts-fsrs 5.4**, not 6:
-v6 requires Node 24 and we target Node 22. Revisit both in M3 together with Angular's
-TypeScript range. Zod 4, Vitest 5, ESLint 10 (flat config).
+_Revised in M3._ The binding constraint is Node **22.21** on the dev machine:
+
+- Angular **21 LTS**, not 22: Angular 22's CLI requires Node ≥ 22.22.3.
+- TypeScript **5.9**: `@angular/build` 21 requires `<6.0` (M0–M2 used 6.0; nothing needed it).
+- Vitest **4** (Angular 21's peer range) and a root `vite@7.3.8` pin so Vitest and
+  `@angular/build` share one Vite.
+- **ts-fsrs 5.4**, not 6: v6 requires Node 24.
+- `.npmrc` sets `legacy-peer-deps=true`: npm 10 crashes (`edgesOut` of null) resolving
+  Angular's optional peer set. Every peer we use is an explicit dependency; `npm ls` is clean.
+
+Moving to Node ≥ 22.22.3 allows Angular 22 + TypeScript 6. Zod 4, ESLint 10 (flat config).
 
 ### ADR-003 Language profiles are their own layer
 
@@ -120,7 +128,8 @@ Base-language (English) forms for translations live in `WordItem.translationForm
 ### ADR-010 `apps/web` is created in M3
 
 M0/M1 have no UI. Generating the Angular app when it's needed avoids carrying an unused
-dependency tree and an outdated skeleton.
+dependency tree and an outdated skeleton. The app consumes the packages' built `dist`
+(`npm start` runs `tsc -b` first), so it sees exactly the public API.
 
 ### ADR-011 Theme pack structure
 
@@ -135,7 +144,7 @@ and an `appropriate` flag that is fixed or depends on a slot's filler (feed when
 is _hungrig_, call the vet when _krank_): this is what the reading-comprehension check
 (M3) grades. Validation requires every possible filler to leave at least one appropriate
 reaction. Effects are `resource:<id>`, `slot:<slot>.<stat>`, `global:<stat>` strings;
-only references are validated now, and the simulation gives them meaning in M4.
+only references are validated by the pack; `game/rules.ts` gives them meaning.
 
 Unlock rules: all conditions of a rule must hold; an entity is unlocked if any rule
 naming it holds; entities named by no rule start unlocked. Conditions: vocab-set mastery,
@@ -149,13 +158,61 @@ resource amount, structure count. `ruleStatus` reports progress per condition fo
 `theme-zoo` depends on `lang-de` and exports `loadZooTheme()`. A pack's content only
 makes sense for one target language, so the dependency is real. Core still knows neither.
 
+### ADR-013 Simulation is a pure reducer over JSON state
+
+`applyAction(state, action, ctx) → { ok, state, events } | { ok: false, error }` is the
+only way to change `GameState`. State is plain JSON (Zod schema, `version: 1`), including
+the RNG state, so a save is the state itself and the same state + actions always give the
+same result. Time is an action too (`advance`, one tick = one game hour). `ctx` supplies
+what the rules may know from outside: the theme, vocab mastery (for unlocks) and an
+item chooser (for event slots). Domain events (`built`, `dayEnded`, `unlocked`, …) are
+returned for the UI's feed; they are not stored.
+
+Hourly: residents get hungrier/thirstier, stress and energy random-walk around a resting
+value (crowding raises stress), happiness drifts toward a target set by needs, health,
+home quality and condition; homes decay; delayed commands come due; events expire or are
+raised. Daily: staff service the neediest homes (feed if a structure has `autoFeed`,
+clean), upkeep is paid (residents' upkeep is paid when fed), visitors = base × appeal ×
+satisfaction × buffs, income = tickets + shops, satisfaction drifts toward what the zoo
+offers, rare sickness. Unlocks are permanent once reached and are only announced for
+entities gated by a rule.
+
+Generic semantics come from pack data, not ids: resources have a `role`
+(money/food/satisfaction), agent roles (animal/staff/visitor), structure stats
+(`autoFeed`, `incomePerVisitor`, `satisfaction`), agent stats (`appeal`, `carePerDay`), and
+balancing keys with defaults (`game/balance.ts`).
+
+### ADR-014 Events are bound to the game state
+
+Triggers gate templates by state (`agent.hunger`, `resource.low.<id>`,
+`structure.has.<id>`, `staff.*`, `visitor.*`; unknown triggers such as weather always
+qualify). Slot binding: a slot naming resident species binds to an actual resident (the
+"subject"); descriptor words (moods) must be true of the subject's stats, via the pack's
+`descriptors` (_hungrig_ ⇔ hunger ≥ 60); food slots prefer what the subject `consumes`;
+remaining choices go through the chooser, which the `Game` biases toward the learner's
+due/weak items. So "Die Löwen sehen hungrig aus!" only appears when a lion is hungry, and
+reading it correctly is what makes the right reaction obvious. Reactions are logged as
+`reading-comprehension` answers (context `event`); a wrong pick is a major
+`COMPREHENSION` error for every item in the text.
+
+### ADR-015 `Game` facade and adaptive minigames
+
+`Game` (core) wires theme, language engine, learner model (replayed from the log on
+start) and weakness service, and exposes `dispatch`, `answer`, `planMinigame`,
+`academySession`, `openEvents`, `react`. Every action naming a thing (build, add an animal,
+feed) starts a minigame about that word: difficulty = 0.25 + 0.6 × mastery (hints fade,
+time limit 45 s → 20 s), article-picker for ~35 % of gendered nouns, else translate-word.
+The score feeds the action: building quality ×(1 + 0.2 × score), happier new animals,
+more effective feeding. Failing never blocks play, it just gives the base result. A good
+Academy session (≥ 5 answers, ≥ 70 %) adds +1 % visitor appeal, capped at 15 %.
+
 ## Known limitations
 
 - Masculine/neuter genitive singular exists only where stored (animals have it). A
   template using `gen.sg` with another slot filler fails validation, so this can't
   break silently.
-- Event slot fillers are only constrained by set/list. Which animal gets which food
-  ("die Löwen möchten mehr Fleisch") is the simulation's job (M4: bind from `consumes`).
+- Weather and supplier events have no simulated weather or market behind them; they
+  are flavour plus comprehension practice.
 - Reaction labels exist only in the base language.
 - Translate-word supports word items only; phrases come with the sentence builder (M6).
 - German item validation only knows nouns' features so far; verbs/adjectives get

@@ -1,0 +1,134 @@
+import { Component, computed, inject, signal } from '@angular/core';
+import { AcademyComponent } from './academy.component';
+import { EventsPanelComponent } from './events-panel.component';
+import { ExerciseComponent } from './exercise.component';
+import { GameService } from './game.service';
+import { clockLabel, languageOutcomeOf, resourceName } from './presentation';
+import { ProgressComponent } from './progress.component';
+import { ZooPanelComponent } from './zoo-panel.component';
+
+type Tab = 'zoo' | 'events' | 'academy' | 'progress';
+
+@Component({
+  selector: 'app-root',
+  imports: [
+    AcademyComponent,
+    EventsPanelComponent,
+    ExerciseComponent,
+    ProgressComponent,
+    ZooPanelComponent,
+  ],
+  template: `
+    @if (game.state(); as s) {
+      <header>
+        <h1>{{ title }}</h1>
+        @for (r of resources(); track r.id) {
+          <span class="resource" [title]="r.id"
+            ><span class="de">{{ r.name }}</span> {{ r.value }}</span
+          >
+        }
+        <span class="spacer"></span>
+        <span class="clock">{{ clock() }}</span>
+        <span class="speed">
+          @for (sp of speeds; track sp) {
+            <button type="button" [class.on]="game.speed() === sp" (click)="game.speed.set(sp)">
+              {{ sp === 0 ? '❚❚' : sp + '×' }}
+            </button>
+          }
+        </span>
+      </header>
+
+      <nav>
+        @for (t of tabs; track t.id) {
+          <button type="button" [class.on]="tab() === t.id" (click)="tab.set(t.id)">
+            {{ t.label }}
+            @if (t.id === 'events' && openEvents() > 0) {
+              <span class="badge">{{ openEvents() }}</span>
+            }
+          </button>
+        }
+      </nav>
+
+      <main>
+        <div class="content">
+          @switch (tab()) {
+            @case ('zoo') {
+              <app-zoo-panel />
+            }
+            @case ('events') {
+              <app-events-panel />
+            }
+            @case ('academy') {
+              <app-academy />
+            }
+            @case ('progress') {
+              <app-progress />
+            }
+          }
+        </div>
+        <aside class="feed">
+          <h2>News</h2>
+          @for (f of game.feed(); track f.id) {
+            <p [class]="f.tone">
+              <small>Day {{ f.day }}</small> {{ f.text }}
+            </p>
+          }
+        </aside>
+      </main>
+
+      @if (game.minigame(); as m) {
+        <div class="overlay">
+          <div class="dialog">
+            <h2>
+              <span class="de">{{ m.purpose }}</span>
+            </h2>
+            <p class="muted">Answer well for a better result. Time is paused meanwhile.</p>
+            <app-exercise [plan]="m.plan" context="minigame" (done)="m.resolve(outcome($event))" />
+            <button type="button" class="link" (click)="game.cancelMinigame()">skip</button>
+          </div>
+        </div>
+      }
+    } @else {
+      <p class="loading">{{ error() ?? 'Loading…' }}</p>
+    }
+  `,
+})
+export class App {
+  readonly game = inject(GameService);
+  readonly tab = signal<Tab>('zoo');
+  readonly error = signal<string | undefined>(undefined);
+  readonly speeds = [0, 1, 2, 4];
+  readonly tabs: readonly { id: Tab; label: string }[] = [
+    { id: 'zoo', label: 'Zoo' },
+    { id: 'events', label: 'Events' },
+    { id: 'academy', label: 'Academy' },
+    { id: 'progress', label: 'Progress' },
+  ];
+  readonly title = this.game.theme.pack.name[this.game.theme.baseLang] ?? this.game.theme.pack.id;
+  readonly outcome = languageOutcomeOf;
+
+  readonly resources = computed(() => {
+    const s = this.game.state();
+    if (!s) return [];
+    return this.game.theme.pack.resources.map((r) => ({
+      id: r.id,
+      name: resourceName(this.game.theme, r.id),
+      value: Math.floor(s.resources[r.id] ?? 0),
+    }));
+  });
+
+  readonly clock = computed(() => {
+    const s = this.game.state();
+    return s ? clockLabel(s.tick, this.game.core.balance.dayTicks) : '';
+  });
+
+  readonly openEvents = computed(
+    () => this.game.state()?.events.filter((e) => e.status === 'open').length ?? 0,
+  );
+
+  constructor() {
+    this.game.start().catch((e: unknown) => {
+      this.error.set(`Could not start the game: ${String(e)}`);
+    });
+  }
+}

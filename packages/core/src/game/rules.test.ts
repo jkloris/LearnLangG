@@ -1,0 +1,485 @@
+import { describe, expect, it } from 'vitest';
+import { itemId, type ItemId } from '../language/ids.js';
+import { InMemoryAnswerLog } from '../learner/answer-log.js';
+import { ManualClock } from '../shared/clock.js';
+import { createRng } from '../shared/rng.js';
+import { T0 } from '../testing/records.js';
+import { TOY_ITEMS, toyProfile } from '../testing/toy-language.js';
+import { loadTheme, type LoadedTheme } from '../theme/loaded-theme.js';
+import type { ThemePackInput } from '../theme/theme-pack.js';
+import { balanceOf } from './balance.js';
+import { bindTemplate, raiseEvent, triggerEligible } from './events.js';
+import { Game } from './game.js';
+import { FAILED_OUTCOME, minigameDifficulty, minigameTimeLimit } from './minigame.js';
+import {
+  applyAction,
+  applyCommand,
+  findFreeSpot,
+  initializeUnlocks,
+  type ActionResult,
+  type SimContext,
+} from './rules.js';
+import { createInitialState, GameStateSchema, type GameAction, type GameState } from './state.js';
+
+function pack(): ThemePackInput {
+  return {
+    id: 'toy',
+    version: '1.0.0',
+    name: { en: 'Toy' },
+    languages: { target: 'xx', base: 'en' },
+    items: [...TOY_ITEMS],
+    vocabSets: [
+      { id: 'animals', name: { en: 'Animals' }, itemIds: ['kato', 'hundo'] },
+      { id: 'moods', name: { en: 'Moods' }, itemIds: ['rapida'] },
+    ],
+    resources: [
+      { id: 'mono', itemId: 'mela', role: 'money', initial: 1000, min: 0 },
+      { id: 'mangxo', itemId: 'burgo', role: 'food', initial: 50, min: 0 },
+      { id: 'gxojo', itemId: 'kastelo', role: 'satisfaction', initial: 50, min: 0, max: 100 },
+    ],
+    structures: [
+      {
+        id: 'pordo',
+        itemId: 'tor',
+        category: 'habitat',
+        size: { w: 2, h: 2 },
+        cost: { mono: 100 },
+        upkeep: { mono: 5 },
+        capacity: 2,
+        sprite: 'box',
+        stats: {},
+      },
+      {
+        id: 'butiko',
+        itemId: 'katino',
+        category: 'shop',
+        size: { w: 1, h: 1 },
+        cost: { mono: 50 },
+        upkeep: {},
+        sprite: 'box',
+        stats: { incomePerVisitor: 2, satisfaction: 1, autoFeed: 1 },
+      },
+    ],
+    agents: [
+      {
+        id: 'kato',
+        itemId: 'kato',
+        role: 'animal',
+        cost: { mono: 50 },
+        upkeep: { mangxo: 3 },
+        housedIn: ['pordo'],
+        consumes: ['mela'],
+        sprite: 'dot',
+        stats: { appeal: 8 },
+      },
+      {
+        id: 'hundo',
+        itemId: 'hundo',
+        role: 'animal',
+        cost: { mono: 50 },
+        upkeep: { mangxo: 3 },
+        housedIn: ['pordo'],
+        consumes: [],
+        sprite: 'dot',
+        stats: { appeal: 8 },
+      },
+      {
+        id: 'sxafo',
+        itemId: 'sxafo',
+        role: 'staff',
+        cost: {},
+        upkeep: { mono: 10 },
+        housedIn: [],
+        consumes: [],
+        sprite: 'dot',
+        stats: { carePerDay: 2 },
+      },
+    ],
+    descriptors: [{ itemId: 'rapida', stat: 'hunger', min: 60 }],
+    eventTemplates: [
+      {
+        id: 'fast',
+        trigger: 'agent.mood',
+        weight: 1,
+        cefr: 'A1',
+        text: { xx: '{^animal} estas {mood}!', en: 'The {animal} is {mood}!' },
+        slots: { animal: { set: 'animals' }, mood: { set: 'moods' } },
+        reactions: [
+          {
+            id: 'feed',
+            label: { en: 'Feed the {animal}' },
+            appropriate: { slot: 'mood', items: ['rapida'] },
+            effects: [{ target: 'slot:animal.hunger', op: 'add', value: -50 }],
+          },
+          {
+            id: 'sell',
+            label: { en: 'Sell them' },
+            appropriate: false,
+            effects: [{ target: 'resource:mono', op: 'add', value: 50 }],
+          },
+        ],
+      },
+      {
+        id: 'broke',
+        trigger: 'resource.low.mono',
+        weight: 1,
+        cefr: 'A1',
+        text: { xx: 'Mono!', en: 'Money!' },
+        slots: {},
+        reactions: [{ id: 'ok', label: { en: 'OK' }, appropriate: true, effects: [] }],
+      },
+    ],
+    unlockRules: [
+      {
+        id: 'dogs',
+        unlocks: [{ kind: 'agent', id: 'hundo' }],
+        requires: [{ kind: 'structureCount', structure: 'pordo', min: 2 }],
+      },
+    ],
+    assets: {
+      box: { kind: 'shape', shape: 'square', color: '#336699' },
+      dot: { kind: 'shape', shape: 'circle', color: '#aa0000' },
+    },
+    balancing: {
+      'map.width': 6,
+      'map.height': 4,
+      'event.chancePerDay': 0,
+      'resource.lowThreshold.mono': 100,
+      'resource.price.mangxo': 2,
+      'agent.sicknessChancePerDay': 0,
+    },
+  };
+}
+
+function theme(overrides: Partial<ThemePackInput> = {}): LoadedTheme {
+  const r = loadTheme({ ...pack(), ...overrides }, toyProfile);
+  if (!r.ok) throw new Error(r.issues.join('\n'));
+  return r.theme;
+}
+
+const firstChoice = (candidates: readonly ItemId[]): ItemId => {
+  const first = [...candidates].sort()[0];
+  if (first === undefined) throw new Error('no candidates');
+  return first;
+};
+
+function ctx(t = theme()): SimContext {
+  return { theme: t, vocabMastery: () => 0, chooseItem: firstChoice };
+}
+
+function start(c = ctx()): GameState {
+  return initializeUnlocks(createInitialState(c.theme, 42), c);
+}
+
+function ok(result: ActionResult): Extract<ActionResult, { ok: true }> {
+  if (!result.ok) throw new Error(`action failed: ${result.error}`);
+  return result;
+}
+
+function run(state: GameState, actions: GameAction[], c = ctx()): GameState {
+  return actions.reduce((s, a) => ok(applyAction(s, a, c)).state, state);
+}
+
+const zoo = (c = ctx()): GameState =>
+  run(start(c), [
+    { type: 'build', structure: 'pordo', x: 0, y: 0 },
+    { type: 'addAgent', agent: 'kato', homeUid: 's1' },
+  ]);
+
+describe('applyAction', () => {
+  it('starts with pack resources and the ungated entities unlocked', () => {
+    const s = start();
+    expect(s.resources).toEqual({ mono: 1000, mangxo: 50, gxojo: 50 });
+    expect(s.unlocked.agents).toEqual(['kato', 'sxafo']);
+    expect(GameStateSchema.safeParse(s).success).toBe(true);
+  });
+
+  it('builds, charges the cost and scales quality by the minigame score', () => {
+    const s0 = start();
+    const r = ok(
+      applyAction(
+        s0,
+        { type: 'build', structure: 'pordo', x: 1, y: 1, language: { score: 1, severity: 'none' } },
+        ctx(),
+      ),
+    );
+    expect(r.state.resources.mono).toBe(900);
+    expect(r.state.structures[0]).toMatchObject({ defId: 'pordo', quality: 1.2, x: 1, y: 1 });
+    expect(r.events).toContainEqual({ type: 'built', uid: 's1', defId: 'pordo', quality: 1.2 });
+    expect(s0.structures).toHaveLength(0); // input untouched
+  });
+
+  it('rejects blocked, off-map, unknown and unaffordable builds', () => {
+    const s = run(start(), [{ type: 'build', structure: 'pordo', x: 0, y: 0 }]);
+    const c = ctx();
+    expect(applyAction(s, { type: 'build', structure: 'pordo', x: 1, y: 1 }, c)).toEqual({
+      ok: false,
+      error: 'blocked',
+    });
+    expect(applyAction(s, { type: 'build', structure: 'pordo', x: 5, y: 0 }, c)).toMatchObject({
+      error: 'blocked',
+    });
+    expect(applyAction(s, { type: 'build', structure: 'nope', x: 3, y: 0 }, c)).toMatchObject({
+      error: 'unknown',
+    });
+    const poor = { ...s, resources: { ...s.resources, mono: 10 } };
+    expect(applyAction(poor, { type: 'build', structure: 'pordo', x: 3, y: 0 }, c)).toMatchObject({
+      error: 'cannotAfford',
+    });
+  });
+
+  it('finds free spots', () => {
+    const t = theme();
+    const s = run(start(), [{ type: 'build', structure: 'pordo', x: 0, y: 0 }]);
+    expect(findFreeSpot(s, t, 'pordo')).toEqual({ x: 2, y: 0 });
+  });
+
+  it('houses agents only in suitable, non-full, single-species homes', () => {
+    const c = ctx();
+    let s = zoo(c);
+    expect(applyAction(s, { type: 'addAgent', agent: 'kato' }, c)).toMatchObject({
+      error: 'noHome',
+    });
+    s = run(s, [{ type: 'addAgent', agent: 'kato', homeUid: 's1' }], c);
+    expect(applyAction(s, { type: 'addAgent', agent: 'kato', homeUid: 's1' }, c)).toMatchObject({
+      error: 'homeFull',
+    });
+    expect(applyAction(s, { type: 'demolish', uid: 's1' }, c)).toMatchObject({
+      error: 'occupied',
+    });
+  });
+
+  it('keeps gated agents locked until their rule is met, then reports the unlock once', () => {
+    const c = ctx();
+    const s = start(c);
+    expect(applyAction(s, { type: 'addAgent', agent: 'hundo', homeUid: 's1' }, c)).toMatchObject({
+      error: 'locked',
+    });
+    const one = ok(applyAction(s, { type: 'build', structure: 'pordo', x: 0, y: 0 }, c));
+    expect(one.events.some((e) => e.type === 'unlocked')).toBe(false);
+    const two = ok(applyAction(one.state, { type: 'build', structure: 'pordo', x: 2, y: 0 }, c));
+    expect(two.events).toContainEqual({ type: 'unlocked', kind: 'agent', id: 'hundo' });
+    // demolishing doesn't take the unlock away
+    const three = ok(applyAction(two.state, { type: 'demolish', uid: 's2' }, c));
+    expect(three.state.unlocked.agents).toContain('hundo');
+    expect(
+      applyAction(three.state, { type: 'addAgent', agent: 'hundo', homeUid: 's1' }, c).ok,
+    ).toBe(true);
+  });
+
+  it('feeds residents from the food resource', () => {
+    const c = ctx();
+    const s = run(zoo(c), [{ type: 'advance', ticks: 12 }], c);
+    expect(s.agents[0]?.stats.hunger).toBeGreaterThan(20);
+    const fed = ok(applyAction(s, { type: 'feed', homeUid: 's1' }, c));
+    expect(fed.state.agents[0]?.stats.hunger).toBe(0);
+    expect(fed.state.resources.mangxo).toBe(47);
+  });
+
+  it('buys resources at the pack price', () => {
+    const r = ok(applyAction(start(), { type: 'buy', resource: 'mangxo', amount: 10 }, ctx()));
+    expect(r.state.resources).toMatchObject({ mono: 980, mangxo: 60 });
+    expect(
+      applyAction(start(), { type: 'buy', resource: 'gxojo', amount: 1 }, ctx()),
+    ).toMatchObject({ error: 'unknown' });
+  });
+});
+
+describe('time', () => {
+  it('ends a day with visitors, income, upkeep and a report', () => {
+    const c = ctx();
+    const r = ok(applyAction(zoo(c), { type: 'advance', ticks: 24 }, c));
+    const day = r.events.find((e) => e.type === 'dayEnded');
+    expect(day).toMatchObject({ type: 'dayEnded', day: 1, expenses: 5 });
+    expect(r.state.history[0]?.visitors).toBeGreaterThan(0);
+    expect(r.state.history).toHaveLength(1);
+    expect(r.state.tick).toBe(24);
+  });
+
+  it('has no visitors without animals', () => {
+    const r = ok(applyAction(start(), { type: 'advance', ticks: 24 }, ctx()));
+    expect(r.state.history[0]?.visitors).toBe(0);
+  });
+
+  it('is deterministic for the same state and actions', () => {
+    const c = ctx(theme({ balancing: { ...pack().balancing, 'event.chancePerDay': 5 } }));
+    const a = run(zoo(c), [{ type: 'advance', ticks: 100 }], c);
+    const b = run(zoo(c), [{ type: 'advance', ticks: 100 }], c);
+    expect(a).toEqual(b);
+    expect(GameStateSchema.safeParse(a).success).toBe(true);
+  });
+
+  it('lets staff auto-feed hungry residents when a structure allows it', () => {
+    const c = ctx();
+    let s = run(zoo(c), [{ type: 'addAgent', agent: 'sxafo' }], c);
+    s = run(s, [{ type: 'advance', ticks: 48 }], c);
+    // without a feeding structure, hunger keeps rising
+    expect(s.agents[0]?.stats.hunger).toBeGreaterThan(50);
+    let t = run(
+      zoo(c),
+      [
+        { type: 'addAgent', agent: 'sxafo' },
+        { type: 'build', structure: 'butiko', x: 5, y: 3 },
+      ],
+      c,
+    );
+    t = run(t, [{ type: 'advance', ticks: 48 }], c);
+    expect(t.agents[0]?.stats.hunger).toBe(0);
+  });
+});
+
+describe('events', () => {
+  it('binds the subject to a resident and the mood to its actual stats', () => {
+    const c = ctx();
+    const t = c.theme;
+    const template = t.eventTemplate('fast');
+    if (!template) throw new Error('missing template');
+    const rng = createRng(1);
+    const calm = zoo(c);
+    expect(bindTemplate(template, calm, t, rng, firstChoice)).toBeNull();
+    const hungry = run(calm, [{ type: 'advance', ticks: 40 }], c);
+    expect(bindTemplate(template, hungry, t, rng, firstChoice)).toEqual({
+      animal: itemId('kato'),
+      mood: itemId('rapida'),
+    });
+    expect(bindTemplate(template, start(c), t, rng, firstChoice)).toBeNull();
+  });
+
+  it('checks resource.low.<id> triggers against the pack threshold', () => {
+    const t = theme();
+    const bal = balanceOf(t.pack);
+    const s = start();
+    expect(triggerEligible('resource.low.mono', s, t, bal)).toBe(false);
+    const poor = { ...s, resources: { ...s.resources, mono: 50 } };
+    expect(triggerEligible('resource.low.mono', poor, t, bal)).toBe(true);
+    expect(triggerEligible('weather.today', s, t, bal)).toBe(true);
+  });
+
+  it('raises, resolves and penalises inappropriate reactions', () => {
+    const c = ctx();
+    const t = c.theme;
+    const s = run(zoo(c), [{ type: 'advance', ticks: 40 }], c);
+    const event = raiseEvent(s, t, balanceOf(t.pack), createRng(3), firstChoice, 'e99');
+    expect(event?.templateId).toBe('fast');
+    if (!event) return;
+    const withEvent = { ...s, events: [event] };
+    const good = ok(
+      applyAction(withEvent, { type: 'react', eventUid: 'e99', reactionId: 'feed' }, c),
+    );
+    expect(good.events).toContainEqual({
+      type: 'eventResolved',
+      uid: 'e99',
+      reactionId: 'feed',
+      appropriate: true,
+    });
+    expect(good.state.agents[0]?.stats.hunger).toBeLessThan(s.agents[0]?.stats.hunger ?? 0);
+    const bad = ok(
+      applyAction(withEvent, { type: 'react', eventUid: 'e99', reactionId: 'sell' }, c),
+    );
+    expect(bad.state.resources.gxojo).toBe((s.resources.gxojo ?? 0) - 2);
+    expect(
+      applyAction(good.state, { type: 'react', eventUid: 'e99', reactionId: 'feed' }, c),
+    ).toEqual({ ok: false, error: 'notOpen' });
+  });
+
+  it('expires ignored events with a penalty when a reaction was needed', () => {
+    const c = ctx();
+    const s = run(zoo(c), [{ type: 'advance', ticks: 40 }], c);
+    const t = c.theme;
+    const event = raiseEvent(s, t, balanceOf(t.pack), createRng(3), firstChoice, 'e99');
+    if (!event) throw new Error('no event');
+    const r = ok(applyAction({ ...s, events: [event] }, { type: 'advance', ticks: 36 }, c));
+    expect(r.events).toContainEqual({ type: 'eventExpired', uid: 'e99', templateId: 'fast' });
+  });
+});
+
+describe('commands and rewards', () => {
+  const build: GameAction = { type: 'build', structure: 'pordo', x: 0, y: 0 };
+
+  it('runs a correct command now, delays a minor error and charges a misunderstanding', () => {
+    const c = ctx();
+    const now = ok(applyCommand(start(c), build, { score: 1, severity: 'none' }, c));
+    expect(now.state.structures).toHaveLength(1);
+
+    const later = ok(applyCommand(start(c), build, { score: 0.75, severity: 'minor' }, c));
+    expect(later.state.structures).toHaveLength(0);
+    expect(later.state.pending).toHaveLength(1);
+    const done = ok(applyAction(later.state, { type: 'advance', ticks: 3 }, c));
+    expect(done.state.structures).toHaveLength(1);
+    expect(done.state.pending).toHaveLength(0);
+
+    const wrong = ok(applyCommand(start(c), build, FAILED_OUTCOME, c));
+    expect(wrong.state.structures).toHaveLength(0);
+    expect(wrong.state.resources.mono).toBe(950);
+  });
+
+  it('gives a capped appeal buff for good academy sessions only', () => {
+    const c = ctx();
+    let s = start(c);
+    s = run(s, [{ type: 'academyReward', accuracy: 0.5, answers: 10 }], c);
+    expect(s.buffs.appeal).toBeUndefined();
+    for (let i = 0; i < 30; i++)
+      s = run(s, [{ type: 'academyReward', accuracy: 0.9, answers: 10 }], c);
+    expect(s.buffs.appeal).toBe(0.15);
+  });
+});
+
+describe('minigame tuning', () => {
+  it('gets harder and shorter as mastery grows', () => {
+    expect(minigameDifficulty(0)).toBe(0.25);
+    expect(minigameDifficulty(1)).toBeCloseTo(0.85);
+    expect(minigameTimeLimit(0.25)).toBeGreaterThan(minigameTimeLimit(0.85));
+  });
+});
+
+describe('Game', () => {
+  it('plans minigames, logs answers and dispatches actions', async () => {
+    const clock = new ManualClock(T0);
+    const log = new InMemoryAnswerLog();
+    const game = await Game.create({ theme: theme(), clock, log, seed: 7 });
+    const seen: number[] = [];
+    game.onChange((s) => seen.push(s.tick));
+
+    const plan = game.planMinigame(itemId('tor'));
+    expect(plan?.exercise.itemIds).toEqual(['tor']);
+    if (!plan) return;
+    const res = await game.answer(plan.exercise, 'wrong', 'minigame', 2000);
+    expect(res.grade.severity).toBe('major');
+    expect(await log.query()).toHaveLength(1);
+    expect(game.model.isSeen(itemId('tor'))).toBe(true);
+
+    game.dispatch({ type: 'advance', ticks: 2 });
+    expect(seen).toEqual([2]);
+    expect(game.academySession(3)).toHaveLength(3);
+  });
+
+  it('replays the learner model from the log on load', async () => {
+    const clock = new ManualClock(T0);
+    const log = new InMemoryAnswerLog();
+    const first = await Game.create({ theme: theme(), clock, log });
+    const plan = first.planMinigame(itemId('kato'));
+    if (!plan) throw new Error('no plan');
+    await first.answer(plan.exercise, 'x', 'minigame', 1000);
+    const second = await Game.create({ theme: theme(), clock, log, state: first.state });
+    expect(second.model.isSeen(itemId('kato'))).toBe(true);
+    expect(second.state).toEqual(first.state);
+  });
+
+  it('logs reactions to events as comprehension answers', async () => {
+    const clock = new ManualClock(T0);
+    const log = new InMemoryAnswerLog();
+    const t = theme();
+    const c = ctx(t);
+    const s = run(zoo(c), [{ type: 'advance', ticks: 40 }], c);
+    const event = raiseEvent(s, t, balanceOf(t.pack), createRng(3), firstChoice, 'e99');
+    if (!event) throw new Error('no event');
+    const game = await Game.create({ theme: t, clock, log, state: { ...s, events: [event] } });
+    expect(game.openEvents()).toHaveLength(1);
+    const r = await game.react('e99', 'sell', 3000);
+    expect(r.submission.grade.severity).toBe('major');
+    expect(r.action.ok).toBe(true);
+    const [record] = await log.query();
+    expect(record?.context).toBe('event');
+    expect(record?.errors[0]?.code).toBe('COMPREHENSION');
+  });
+});

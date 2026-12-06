@@ -1,0 +1,31 @@
+{
+  "name": "@sprachzoo/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "ng": "ng",
+    "start": "ng serve",
+    "build": "ng build",
+    "watch": "ng build --watch --configuration development"
+  },
+  "dependencies": {
+    "@angular/common": "^21.2.0",
+    "@angular/compiler": "^21.2.0",
+    "@angular/core": "^21.2.0",
+    "@angular/forms": "^21.2.0",
+    "@angular/platform-browser": "^21.2.0",
+    "@sprachzoo/core": "*",
+    "@sprachzoo/lang-de": "*",
+    "@sprachzoo/theme-zoo": "*",
+    "dexie": "^4.4.7",
+    "phaser": "^4.2.1",
+    "rxjs": "~7.8.0",
+    "tslib": "^2.3.0"
+  },
+  "devDependencies": {
+    "@angular/build": "^21.2.32",
+    "@angular/cli": "^21.2.32",
+    "@angular/compiler-cli": "^21.2.0"
+  }
+}

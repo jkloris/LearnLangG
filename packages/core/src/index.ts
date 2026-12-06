@@ -13,6 +13,7 @@ export * from './language/items.js';
 export * from './language/profile.js';
 export * from './language/word-matcher.js';
 export * from './exercises/article-picker.js';
+export * from './exercises/reading-comprehension.js';
 export * from './exercises/translate-word.js';
 
 // learner model
@@ -33,3 +34,11 @@ export * from './theme/template.js';
 export * from './theme/theme-pack.js';
 export * from './theme/unlocks.js';
 export * from './theme/validate.js';
+
+// simulation
+export * from './game/balance.js';
+export * from './game/events.js';
+export * from './game/game.js';
+export * from './game/minigame.js';
+export * from './game/rules.js';
+export * from './game/state.js';

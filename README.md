@@ -3,8 +3,16 @@
 A browser management game (zoo tycoon) in which the player learns German by playing.
 Understanding German makes you play better; it never blocks basic play.
 
-> Status: **M0 (scaffold), M1 (language engine + learner model) and M2 (theme packs + zoo
-> content) done.** No UI yet.
+> Status: **M0–M3 done**: language engine, learner model, zoo content, simulation core and
+> a playable text UI (build → minigame → quality, events with comprehension checks,
+> Academy drills, progress report).
+
+## Play
+
+```
+npm install
+npm start          # builds the packages, then serves the app on http://localhost:4200
+```
 
 ## Layout
 
@@ -12,16 +20,17 @@ Understanding German makes you play better; it never blocks basic play.
 packages/
   core/        Pure TypeScript engine: no DOM, no rendering, no German. Fully unit-tested.
                language/   items, exercise contract, grading types, LanguageProfile interface
-               exercises/  translate-word, article-picker
+               exercises/  translate-word, article-picker, reading-comprehension
                learner/    answer log, FSRS scheduler adapter, learner model, weakness service
                engine/     LanguageEngine facade (create → grade → log → learn)
                theme/      pack schema, validation, templates, unlock rules, LoadedTheme
+               game/       game state, rules reducer (actions, ticks, economy, events), Game facade
   lang-de/     German LanguageProfile: articles, umlaut/ß equivalences, noun capitalisation,
                declension tables, case-aware wrong-form detection
   theme-zoo/   Zoo pack: 84 items in 6 vocab sets, 6 animals, 4 structures, 3 resources,
                17 event templates, 5 unlock rules. CONTENT.md = generated review sheet.
 apps/
-  web/         Angular + Phaser app (created in M3)
+  web/         Angular 21 app: renders state, dispatches actions, hosts minigames
 ```
 
 Dependency direction: `apps → theme-* → lang-* → core`. Core imports nothing from the
@@ -29,19 +38,20 @@ workspace. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and decision lo
 
 ## Requirements
 
-Node ≥ 22.12, npm ≥ 10.
+Node ≥ 22.12, npm ≥ 10. (Angular 22 would need Node ≥ 22.22.3; see ADR-002.)
 
 ## Scripts
 
 | Command              | What it does                                           |
 | -------------------- | ------------------------------------------------------ |
 | `npm install`        | Install all workspaces                                 |
-| `npm run build`      | Type-check and build all packages (`tsc -b`)           |
+| `npm start`          | Build packages and serve the app (Angular dev server)  |
+| `npm run build`      | Build all packages (`tsc -b`) and the app              |
 | `npm test`           | Run all tests once (Vitest, against sources)           |
 | `npm run test:watch` | Tests in watch mode                                    |
 | `npm run lint`       | ESLint (type-aware, layer boundaries) + Prettier check |
 | `npm run format`     | Prettier write                                         |
-| `npm run dev`        | `tsc -b --watch` (becomes the app dev server in M3)    |
+| `npm run dev`        | `tsc -b --watch` (rebuild packages while serving)      |
 | `npm run check`      | build + lint + test, for CI                            |
 
 ## Using the language engine (sketch)

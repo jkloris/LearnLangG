@@ -10,7 +10,8 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "build": "tsc -b",
+    "build": "tsc -b && npm run build -w @sprachzoo/web",
+    "start": "tsc -b && npm start -w @sprachzoo/web",
     "clean": "tsc -b --clean",
     "dev": "tsc -b --watch",
     "test": "vitest run",
@@ -25,8 +26,9 @@
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.1.9",
     "prettier": "^3.10.2",
-    "typescript": "~6.0.3",
+    "typescript": "~5.9.3",
     "typescript-eslint": "^8.74.0",
-    "vitest": "^5.1.2"
+    "vite": "7.3.8",
+    "vitest": "^4.1.0"
   }
 }

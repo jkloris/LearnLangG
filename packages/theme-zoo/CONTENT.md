@@ -119,7 +119,7 @@ Template: `Ein Lieferant bietet heute {food:acc.sg.def} besonders günstig an.`
 - Ein Lieferant bietet heute das Fleisch besonders günstig an.  _(A supplier is offering meat at a special price today.)_
 - Ein Lieferant bietet heute den Fisch besonders günstig an.  _(A supplier is offering fish at a special price today.)_
 
-### feed-low (resource.low, A2)
+### feed-low (resource.low.futter, A2)
 
 Template: `Das Futter wird knapp!`
 
@@ -153,7 +153,7 @@ Template: `Ein Besucher sagt: „{^animal:nom.pl.def} sind wunderschön!“`
 - Ein Besucher sagt: „Die Löwen sind wunderschön!“  _(A visitor says: "The lions are beautiful!")_
 - Ein Besucher sagt: „Die Elefanten sind wunderschön!“  _(A visitor says: "The elephants are beautiful!")_
 
-### kiosk-too-expensive (visitor.review, A2)
+### kiosk-too-expensive (structure.has.kiosk, A2)
 
 Template: `Eine Besucherin beschwert sich: Das Essen am Kiosk ist zu teuer.`
 
@@ -201,7 +201,7 @@ Template: `Morgen kommt {weather:nom.sg.def}.`
 - Morgen kommt der Regen.  _(Tomorrow brings rain.)_
 - Morgen kommt der Schnee.  _(Tomorrow brings snow.)_
 
-### money-low (resource.low, A2)
+### money-low (resource.low.geld, A2)
 
 Template: `Wir haben nicht genug Geld für neue Gebäude.`
 

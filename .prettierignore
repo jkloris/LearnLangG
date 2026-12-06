@@ -1,5 +1,6 @@
 dist/
 coverage/
 node_modules/
+.angular/
 package-lock.json
 packages/theme-zoo/CONTENT.md

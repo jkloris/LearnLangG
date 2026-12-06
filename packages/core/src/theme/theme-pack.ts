@@ -44,9 +44,14 @@ export type Asset = z.infer<typeof AssetSchema>;
 // Generic simulation concepts; the theme decides what they are called and mean.
 // Every entity is named by a learning item, so names are vocabulary too.
 
+/** What the simulation uses a resource for. At most one resource per role. */
+export const RESOURCE_ROLES = ['money', 'food', 'satisfaction'] as const;
+export type ResourceRole = (typeof RESOURCE_ROLES)[number];
+
 export const ResourceDefSchema = z.strictObject({
   id: ContentIdSchema,
   itemId: ItemIdSchema,
+  role: z.enum(RESOURCE_ROLES).optional(),
   initial: z.number(),
   min: z.number().optional(),
   max: z.number().optional(),
@@ -66,6 +71,11 @@ export const StructureDefSchema = z.strictObject({
   /** How many agents it can house, if any. */
   capacity: z.number().int().nonnegative().optional(),
   sprite: ContentIdSchema,
+  /**
+   * Numbers the simulation reads by name:
+   * `autoFeed` (> 0: staff can feed residents automatically),
+   * `incomePerVisitor` (shops), `satisfaction` (added to the satisfaction target).
+   */
   stats: StatsSchema,
 });
 export type StructureDef = z.infer<typeof StructureDefSchema>;
@@ -73,18 +83,39 @@ export type StructureDef = z.infer<typeof StructureDefSchema>;
 export const AgentDefSchema = z.strictObject({
   id: ContentIdSchema,
   itemId: ItemIdSchema,
-  /** Theme-defined role, e.g. `animal`, `visitor`, `staff`. */
+  /**
+   * Theme-defined role. The simulation knows `staff` (feeds and cleans) and
+   * `visitor` (counted, not simulated individually); agents with `housedIn`
+   * are residents.
+   */
   role: ContentIdSchema,
   cost: AmountsSchema,
+  /**
+   * Residents: amounts paid each time they are fed (e.g. food).
+   * Everyone else: paid daily (e.g. wages).
+   */
   upkeep: AmountsSchema,
   /** Structures this agent can live in. */
   housedIn: z.array(ContentIdSchema),
   /** Learning items for what it consumes (e.g. food words). */
   consumes: z.array(ItemIdSchema),
   sprite: ContentIdSchema,
+  /** Read by name: `appeal` (residents: draws visitors), `carePerDay` (staff: homes fed per day). */
   stats: StatsSchema,
 });
 export type AgentDef = z.infer<typeof AgentDefSchema>;
+
+/**
+ * A word that describes an agent stat range, e.g. "hungrig" ⇔ hunger ≥ 60.
+ * Lets events pick the word that matches the simulated state.
+ */
+export const DescriptorSchema = z.strictObject({
+  itemId: ItemIdSchema,
+  stat: z.string().regex(/^[a-z][A-Za-z]*$/u),
+  min: z.number().optional(),
+  max: z.number().optional(),
+});
+export type Descriptor = z.infer<typeof DescriptorSchema>;
 
 // ---------------------------------------------------------------- events
 
@@ -180,6 +211,7 @@ export const ThemePackSchema = z.strictObject({
   resources: z.array(ResourceDefSchema),
   structures: z.array(StructureDefSchema),
   agents: z.array(AgentDefSchema),
+  descriptors: z.array(DescriptorSchema).default([]),
   eventTemplates: z.array(EventTemplateSchema),
   unlockRules: z.array(UnlockRuleSchema),
   assets: z.record(ContentIdSchema, AssetSchema),

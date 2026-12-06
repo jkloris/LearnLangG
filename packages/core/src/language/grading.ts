@@ -11,6 +11,8 @@ export const ERROR_CODES = [
   'SPELLING_MINOR',
   'CAPITALISATION',
   'WRONG_CONJUGATION',
+  /** Misunderstood a text (reading comprehension). */
+  'COMPREHENSION',
 ] as const;
 export const ErrorCodeSchema = z.enum(ERROR_CODES);
 export type ErrorCode = z.infer<typeof ErrorCodeSchema>;
