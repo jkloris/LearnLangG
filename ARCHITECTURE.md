@@ -206,6 +206,20 @@ The score feeds the action: building quality ×(1 + 0.2 × score), happier new a
 more effective feeding. Failing never blocks play, it just gives the base result. A good
 Academy session (≥ 5 answers, ≥ 70 %) adds +1 % visitor appeal, capped at 15 %.
 
+### ADR-016 Persistence: answer log + save slots in IndexedDB
+
+The app stores two things in IndexedDB (Dexie, database `sprachzoo`): the answer log
+(`answers`, indexed by `timestamp`) and save slots (`saves`). A save is
+`{ format, themeId, themeVersion, savedAt, state }` (`SaveGameSchema` in core); the
+learner model is never saved, it is replayed from the log on start (ADR-005). `parseSave`
+validates untrusted data with Zod and rejects saves that name content the theme no longer
+has, instead of loading half a zoo. Core defines `SaveRepository` and `AnswerLog`; the
+Dexie implementations live in the app (`persistence.ts`) and reuse core's
+`applyAnswerQuery`, so query semantics match the in-memory log. Autosave runs 3 s after a
+change and when the page is hidden. "New zoo" deletes the save but keeps the answer log:
+vocabulary progress belongs to the player, not to one zoo. Without IndexedDB the game
+runs in memory and says so.
+
 ## Known limitations
 
 - Masculine/neuter genitive singular exists only where stored (animals have it). A

@@ -38,14 +38,22 @@ export class InMemoryAnswerLog implements AnswerLog {
   }
 
   query(query: AnswerQuery = {}): Promise<readonly AnswerRecord[]> {
-    const { since, until, itemId, context, limit } = query;
-    const matches = this.records.filter(
-      (r) =>
-        (since === undefined || r.timestamp >= since) &&
-        (until === undefined || r.timestamp < until) &&
-        (itemId === undefined || r.itemIds.includes(itemId)) &&
-        (context === undefined || r.context === context),
-    );
-    return Promise.resolve(limit === undefined ? matches : matches.slice(-limit));
+    return Promise.resolve(applyAnswerQuery(this.records, query));
   }
+}
+
+/** Reference query semantics for `AnswerLog` implementations; `sorted` must be oldest first. */
+export function applyAnswerQuery(
+  sorted: readonly AnswerRecord[],
+  query: AnswerQuery = {},
+): AnswerRecord[] {
+  const { since, until, itemId, context, limit } = query;
+  const matches = sorted.filter(
+    (r) =>
+      (since === undefined || r.timestamp >= since) &&
+      (until === undefined || r.timestamp < until) &&
+      (itemId === undefined || r.itemIds.includes(itemId)) &&
+      (context === undefined || r.context === context),
+  );
+  return limit === undefined ? matches : matches.slice(-limit);
 }

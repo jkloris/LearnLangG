@@ -342,6 +342,20 @@ li.done {
   font-size: 0.9rem;
 }
 
+.toast {
+  position: fixed;
+  top: 4.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--accent);
+  color: white;
+  padding: 0.6rem 1.2rem;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px #0003;
+  z-index: 20;
+  font-weight: 600;
+}
+
 .loading {
   padding: 2rem;
 }

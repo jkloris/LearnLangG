@@ -1,12 +1,16 @@
 import { computed, Injectable, signal, type OnDestroy } from '@angular/core';
 import {
+  createSave,
   FAILED_OUTCOME,
   Game,
   InMemoryAnswerLog,
   languageOutcome,
+  parseSave,
   systemClock,
   type ActionResult,
   type AnswerLog,
+  type AnswerRecord,
+  type SaveRepository,
   type GameAction,
   type GameState,
   type GradeResult,
@@ -15,7 +19,10 @@ import {
   type MinigamePlan,
 } from '@sprachzoo/core';
 import { loadZooTheme } from '@sprachzoo/theme-zoo';
+import { DexieAnswerLog, DexieSaveRepository, SprachzooDb } from './persistence';
 import { describeEvent, type FeedEntry } from './presentation';
+
+const AUTOSAVE = 'autosave';
 
 export interface MinigameRequest {
   readonly plan: MinigamePlan;
@@ -42,13 +49,52 @@ export class GameService implements OnDestroy {
   readonly minigame = signal<MinigameRequest | undefined>(undefined);
   readonly paused = computed(() => this.speed() === 0 || this.minigame() !== undefined);
 
+  readonly lastSaved = signal<number | undefined>(undefined);
+  /** Big news (unlocks), shown briefly over the game. */
+  readonly toast = signal<string | undefined>(undefined);
+  private toastTimer: ReturnType<typeof setTimeout> | undefined;
+
   private game: Game | undefined;
+  private unsubscribe: (() => void) | undefined;
+  private answerLog: DexieAnswerLog | undefined;
+  private saves: SaveRepository | undefined;
   private timer: ReturnType<typeof setInterval> | undefined;
+  private saveTimer: ReturnType<typeof setTimeout> | undefined;
   private lastFrame = 0;
   private carryMs = 0;
   private feedId = 0;
 
-  async start(log: AnswerLog = new InMemoryAnswerLog(), saved?: GameState): Promise<void> {
+  /** Opens storage, loads the autosave (if any) and starts the clock. */
+  async start(): Promise<void> {
+    let log: AnswerLog = new InMemoryAnswerLog();
+    let saved: GameState | undefined;
+    try {
+      const db = new SprachzooDb();
+      await db.open();
+      this.answerLog = new DexieAnswerLog(db);
+      this.saves = new DexieSaveRepository(db);
+      log = this.answerLog;
+      const raw = await this.saves.load(AUTOSAVE);
+      if (raw !== undefined) {
+        const parsed = parseSave(raw, this.theme);
+        if (parsed.ok) saved = parsed.save.state;
+        else this.note(`Could not load your zoo (${parsed.error}); starting a new one`, 'bad');
+      }
+    } catch (e) {
+      this.note(`Storage unavailable, progress won’t be kept (${String(e)})`, 'bad');
+    }
+    await this.launch(log, saved);
+    if (saved) this.note('Welcome back!', 'good');
+    else this.note('Welcome to your zoo! Build an enclosure to get started.', 'good');
+    this.timer = setInterval(() => {
+      this.frame();
+    }, 200);
+    addEventListener('visibilitychange', this.saveOnHide);
+    addEventListener('pagehide', this.saveOnHide);
+  }
+
+  private async launch(log: AnswerLog, saved: GameState | undefined): Promise<void> {
+    this.unsubscribe?.();
     const game = await Game.create({
       theme: this.theme,
       clock: systemClock,
@@ -56,19 +102,59 @@ export class GameService implements OnDestroy {
       ...(saved ? { state: saved } : { seed: Date.now() % 2_147_483_647 }),
     });
     this.game = game;
-    game.onChange((state, result) => {
+    this.unsubscribe = game.onChange((state, result) => {
       this.state.set(state);
-      if (result.ok) this.pushEvents(result);
+      if (result.ok) {
+        this.pushEvents(result);
+        this.scheduleSave();
+      }
     });
     this.state.set(game.state);
     this.lastFrame = performance.now();
-    this.timer = setInterval(() => {
-      this.frame();
-    }, 200);
+    this.learnerVersion.update((v) => v + 1);
   }
 
   ngOnDestroy(): void {
     if (this.timer !== undefined) clearInterval(this.timer);
+    removeEventListener('visibilitychange', this.saveOnHide);
+    removeEventListener('pagehide', this.saveOnHide);
+  }
+
+  private readonly saveOnHide = (): void => {
+    if (document.visibilityState === 'hidden') void this.save();
+  };
+
+  /** Autosave a few seconds after the latest change (at most one pending save). */
+  private scheduleSave(): void {
+    if (this.saveTimer !== undefined) return;
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = undefined;
+      void this.save();
+    }, 3000);
+  }
+
+  async save(): Promise<void> {
+    if (!this.saves || !this.game) return;
+    try {
+      await this.saves.save(AUTOSAVE, createSave(this.game.state, this.theme, Date.now()));
+      this.lastSaved.set(Date.now());
+    } catch (e) {
+      this.note(`Saving failed: ${String(e)}`, 'bad');
+    }
+  }
+
+  /** A fresh zoo. The learner's answer history is kept: it belongs to the player, not the zoo. */
+  async newGame(): Promise<void> {
+    await this.saves?.delete(AUTOSAVE);
+    this.feed.set([]);
+    await this.launch(this.answerLog ?? new InMemoryAnswerLog(), undefined);
+    this.note('A new zoo! Your vocabulary progress carries over.', 'good');
+    await this.save();
+  }
+
+  /** All answers, oldest first (only with persistent storage). */
+  async allAnswers(): Promise<readonly AnswerRecord[]> {
+    return this.answerLog ? this.answerLog.all() : [];
   }
 
   get core(): Game {
@@ -144,7 +230,16 @@ export class GameService implements OnDestroy {
     for (const e of result.events) {
       const line = describeEvent(e, this.theme);
       if (line) this.note(line.text, line.tone);
+      if (e.type === 'unlocked' && line) this.showToast(line.text);
     }
+  }
+
+  private showToast(text: string): void {
+    this.toast.set(text);
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => {
+      this.toast.set(undefined);
+    }, 5000);
   }
 }
 

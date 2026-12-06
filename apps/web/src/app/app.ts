@@ -29,6 +29,8 @@ type Tab = 'zoo' | 'events' | 'academy' | 'progress';
         }
         <span class="spacer"></span>
         <span class="clock">{{ clock() }}</span>
+        <button type="button" class="link" (click)="save()" [title]="savedLabel()">save</button>
+        <button type="button" class="link" (click)="newGame()">new zoo</button>
         <span class="speed">
           @for (sp of speeds; track sp) {
             <button type="button" [class.on]="game.speed() === sp" (click)="game.speed.set(sp)">
@@ -75,6 +77,10 @@ type Tab = 'zoo' | 'events' | 'academy' | 'progress';
           }
         </aside>
       </main>
+
+      @if (game.toast(); as t) {
+        <div class="toast" role="status">{{ t }}</div>
+      }
 
       @if (game.minigame(); as m) {
         <div class="overlay">
@@ -125,6 +131,23 @@ export class App {
   readonly openEvents = computed(
     () => this.game.state()?.events.filter((e) => e.status === 'open').length ?? 0,
   );
+
+  readonly savedLabel = computed(() => {
+    const t = this.game.lastSaved();
+    return t === undefined ? 'Saves automatically' : `Saved ${new Date(t).toLocaleTimeString()}`;
+  });
+
+  async save(): Promise<void> {
+    await this.game.save();
+    this.game.note('Game saved', 'info');
+  }
+
+  async newGame(): Promise<void> {
+    if (!confirm('Start a new zoo? Your current zoo is lost; your vocabulary progress stays.'))
+      return;
+    await this.game.newGame();
+    this.tab.set('zoo');
+  }
 
   constructor() {
     this.game.start().catch((e: unknown) => {

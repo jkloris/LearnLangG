@@ -3,9 +3,9 @@
 A browser management game (zoo tycoon) in which the player learns German by playing.
 Understanding German makes you play better; it never blocks basic play.
 
-> Status: **M0–M3 done**: language engine, learner model, zoo content, simulation core and
-> a playable text UI (build → minigame → quality, events with comprehension checks,
-> Academy drills, progress report).
+> Status: **M0–M4 done**: language engine, learner model, zoo content, simulation core,
+> a playable UI (build → minigame → quality, events with comprehension checks, Academy
+> drills, progress report) and saving to IndexedDB.
 
 ## Play
 

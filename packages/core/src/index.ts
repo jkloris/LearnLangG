@@ -41,4 +41,5 @@ export * from './game/events.js';
 export * from './game/game.js';
 export * from './game/minigame.js';
 export * from './game/rules.js';
+export * from './game/save.js';
 export * from './game/state.js';

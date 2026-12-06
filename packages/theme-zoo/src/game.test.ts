@@ -3,6 +3,9 @@ import {
   bindTemplate,
   createInitialState,
   createRng,
+  createSave,
+  InMemorySaveRepository,
+  parseSave,
   findFreeSpot,
   Game,
   GameStateSchema,
@@ -112,6 +115,42 @@ describe('zoo simulation', () => {
     expect([...moods].sort()).toEqual(['gelangweilt', 'gesund', 'hungrig']);
   });
 });
+describe('saves', () => {
+  it('round-trip through a repository and validate against the theme', async () => {
+    const repo = new InMemorySaveRepository();
+    const state = ok(applyAction(startedZoo(), { type: 'advance', ticks: 30 }, ctx));
+    await repo.save('auto', createSave(state, theme, 123));
+    const parsed = parseSave(await repo.load('auto'), theme);
+    expect(parsed.ok && parsed.save.state).toEqual(state);
+    // continuing from a loaded save is identical to never having saved
+    const a = ok(applyAction(state, { type: 'advance', ticks: 50 }, ctx));
+    const b = parsed.ok
+      ? ok(applyAction(parsed.save.state, { type: 'advance', ticks: 50 }, ctx))
+      : null;
+    expect(b).toEqual(a);
+  });
+
+  it('rejects broken or foreign saves', () => {
+    const state = startedZoo();
+    expect(parseSave({ format: 1 }, theme).ok).toBe(false);
+    expect(parseSave(undefined, theme).ok).toBe(false);
+    const foreign = { ...createSave(state, theme, 1), themeId: 'castle' };
+    expect(parseSave(foreign, theme)).toMatchObject({ ok: false });
+    const unknownAnimal = createSave(
+      {
+        ...state,
+        agents: [...state.agents, { uid: 'a99', defId: 'drache', homeUid: null, stats: {} }],
+      },
+      theme,
+      1,
+    );
+    expect(parseSave(unknownAnimal, theme)).toEqual({
+      ok: false,
+      error: 'save refers to unknown content: drache',
+    });
+  });
+});
+
 describe('Game with the zoo pack', () => {
   it('plans a minigame for every structure and animal', async () => {
     const game = await Game.create({
