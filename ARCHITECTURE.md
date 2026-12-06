@@ -220,6 +220,18 @@ change and when the page is hidden. "New zoo" deletes the save but keeps the ans
 vocabulary progress belongs to the player, not to one zoo. Without IndexedDB the game
 runs in memory and says so.
 
+### ADR-017 Phaser draws, Angular decides
+
+The world view (`apps/web/src/app/world/`) is a Phaser 4 scene fed by `GameState`: tiles,
+structures (asset shapes/images from the pack), residents wandering inside their home,
+staff walking the zoo, and visitor dots scaled to yesterday's visitors. Movement is
+decoration; the simulation knows nothing about pixels. The scene reports only two things
+back, a clicked structure and a chosen tile when placing, and Angular turns those into
+the inspector overlay or a build action (with its minigame). Placement previews use
+core's `fits`, so the ghost turns red exactly when the reducer would answer `blocked`.
+The Phaser loop runs outside Angular change detection, and the map is loaded with
+`@defer`, so Phaser (~1.4 MB) is a lazy chunk and the first screen stays light.
+
 ## Known limitations
 
 - Masculine/neuter genitive singular exists only where stored (animals have it). A

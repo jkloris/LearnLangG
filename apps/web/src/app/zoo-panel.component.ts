@@ -1,6 +1,5 @@
 import { Component, computed, inject, input, output } from '@angular/core';
 import {
-  findFreeSpot,
   type AgentDef,
   type AgentInstance,
   type ItemId,
@@ -9,6 +8,7 @@ import {
 } from '@sprachzoo/core';
 import { GameService } from './game.service';
 import { baseName, formatCost, targetName } from './presentation';
+import { ZooActions } from './zoo-actions.service';
 
 interface HomeView {
   readonly s: StructureInstance;
@@ -83,7 +83,11 @@ const STAT_ORDER = ['hunger', 'thirst', 'happiness', 'health', 'stress', 'energy
           <p class="muted">Nothing built yet. Start with an enclosure.</p>
         }
         @for (h of homes(); track h.s.uid) {
-          <div class="home" [class.selected]="h.s.uid === selected()">
+          <div
+            class="home"
+            [class.selected]="h.s.uid === selected()"
+            (click)="selectHome.emit(h.s.uid)"
+          >
             <div class="home-head">
               <span class="de">{{ name(h.def.itemId) }}</span>
               <small>
@@ -122,9 +126,11 @@ const STAT_ORDER = ['hunger', 'thirst', 'happiness', 'health', 'stress', 'energy
 })
 export class ZooPanelComponent {
   readonly game = inject(GameService);
+  private readonly actions = inject(ZooActions);
   /** Structure being placed on the map (M5); null when placing is not available. */
   readonly placing = input<StructureDef | undefined>(undefined);
   readonly selected = input<string | undefined>(undefined);
+  readonly selectHome = output<string>();
   /** With a map, building asks the map for a position instead of picking the first free spot. */
   readonly mapPlacement = input(false);
   readonly placeRequest = output<StructureDef>();
@@ -181,73 +187,24 @@ export class ZooPanelComponent {
     return Math.round(n);
   }
 
-  async build(def: StructureDef): Promise<void> {
-    if (this.mapPlacement()) {
-      this.placeRequest.emit(def);
-      return;
-    }
-    const state = this.game.state();
-    if (!state) return;
-    const spot = findFreeSpot(state, this.game.theme, def.id);
-    if (!spot) {
-      this.game.note('No free space left on the map', 'bad');
-      return;
-    }
-    await this.buildAt(def, spot.x, spot.y);
+  build(def: StructureDef): void {
+    if (this.mapPlacement()) this.placeRequest.emit(def);
+    else void this.actions.build(def);
   }
 
-  /** Minigame first: the score becomes the building's quality bonus. */
-  async buildAt(def: StructureDef, x: number, y: number): Promise<void> {
-    const language = await this.game.playMinigame(def.itemId, `Build: ${this.name(def.itemId)}`);
-    this.game.dispatch({ type: 'build', structure: def.id, x, y, language });
+  addAgent(def: AgentDef): void {
+    void this.actions.addAgent(def);
   }
 
-  async addAgent(def: AgentDef): Promise<void> {
-    let homeUid: string | undefined;
-    if (def.housedIn.length > 0) {
-      const home = this.homes().find(
-        (h) =>
-          def.housedIn.includes(h.def.id) &&
-          h.occupants.length < h.capacity &&
-          h.occupants.every((o) => o.defId === def.id),
-      );
-      if (!home) {
-        this.game.note(`No free enclosure for ${this.name(def.itemId)} — build one first`, 'bad');
-        return;
-      }
-      homeUid = home.s.uid;
-    }
-    const language = await this.game.playMinigame(def.itemId, `New: ${this.name(def.itemId)}`);
-    this.game.dispatch({
-      type: 'addAgent',
-      agent: def.id,
-      ...(homeUid !== undefined ? { homeUid } : {}),
-      language,
-    });
-  }
-
-  /** Feeding quizzes one of the foods the residents eat. */
-  async feed(h: HomeView): Promise<void> {
-    const first = h.occupants[0];
-    const foods = first ? (this.game.theme.agent(first.defId)?.consumes ?? []) : [];
-    const food = foods[Math.floor(Math.random() * foods.length)];
-    const language =
-      food === undefined
-        ? undefined
-        : await this.game.playMinigame(food, `Feed: ${this.name(food)}`);
-    this.game.dispatch({
-      type: 'feed',
-      homeUid: h.s.uid,
-      ...(language ? { language } : {}),
-    });
+  feed(h: HomeView): void {
+    void this.actions.feed(h.s.uid);
   }
 
   demolish(h: HomeView): void {
-    this.game.dispatch({ type: 'demolish', uid: h.s.uid });
+    this.actions.demolish(h.s.uid);
   }
 
   buyFood(): void {
-    const food = this.game.theme.pack.resources.find((r) => r.role === 'food');
-    if (food) this.game.dispatch({ type: 'buy', resource: food.id, amount: 100 });
+    this.actions.buyFood();
   }
 }

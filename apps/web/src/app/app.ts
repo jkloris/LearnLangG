@@ -5,7 +5,7 @@ import { ExerciseComponent } from './exercise.component';
 import { GameService } from './game.service';
 import { clockLabel, languageOutcomeOf, resourceName } from './presentation';
 import { ProgressComponent } from './progress.component';
-import { ZooPanelComponent } from './zoo-panel.component';
+import { ZooViewComponent } from './zoo-view.component';
 
 type Tab = 'zoo' | 'events' | 'academy' | 'progress';
 
@@ -16,7 +16,7 @@ type Tab = 'zoo' | 'events' | 'academy' | 'progress';
     EventsPanelComponent,
     ExerciseComponent,
     ProgressComponent,
-    ZooPanelComponent,
+    ZooViewComponent,
   ],
   template: `
     @if (game.state(); as s) {
@@ -55,7 +55,7 @@ type Tab = 'zoo' | 'events' | 'academy' | 'progress';
         <div class="content">
           @switch (tab()) {
             @case ('zoo') {
-              <app-zoo-panel />
+              <app-zoo-view />
             }
             @case ('events') {
               <app-events-panel />

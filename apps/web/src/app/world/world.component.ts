@@ -1,0 +1,88 @@
+import {
+  Component,
+  effect,
+  ElementRef,
+  inject,
+  input,
+  NgZone,
+  output,
+  viewChild,
+  type AfterViewInit,
+  type OnDestroy,
+} from '@angular/core';
+import type { StructureDef } from '@sprachzoo/core';
+import * as Phaser from 'phaser';
+import { GameService } from '../game.service';
+import { TILE, WorldScene } from './world-scene';
+
+/** Hosts the Phaser canvas and keeps the scene in step with the game state. */
+@Component({
+  selector: 'app-world',
+  template: `<div #host class="world"></div>`,
+})
+export class WorldComponent implements AfterViewInit, OnDestroy {
+  private readonly game = inject(GameService);
+  private readonly zone = inject(NgZone);
+  readonly placing = input<StructureDef | undefined>(undefined);
+  readonly selected = input<string | undefined>(undefined);
+  readonly select = output<string | null>();
+  readonly place = output<{ x: number; y: number }>();
+
+  private readonly host = viewChild.required<ElementRef<HTMLDivElement>>('host');
+  private phaser: Phaser.Game | undefined;
+  private scene: WorldScene | undefined;
+
+  constructor() {
+    effect(() => {
+      const state = this.game.state();
+      if (state) this.scene?.sync(state);
+    });
+    // Read the signals before `?.`: a short-circuited call would never subscribe to them.
+    effect(() => {
+      const placing = this.placing();
+      this.scene?.setPlacing(placing);
+    });
+    effect(() => {
+      const selected = this.selected();
+      this.scene?.setSelected(selected);
+    });
+  }
+
+  ngAfterViewInit(): void {
+    const { mapWidth, mapHeight } = this.game.core.balance;
+    this.scene = new WorldScene(this.game.theme, mapWidth, mapHeight, {
+      select: (uid) => {
+        this.zone.run(() => {
+          this.select.emit(uid);
+        });
+      },
+      place: (x, y) => {
+        this.zone.run(() => {
+          this.place.emit({ x, y });
+        });
+      },
+    });
+    // Phaser's game loop runs outside Angular: nothing in it needs change detection.
+    this.zone.runOutsideAngular(() => {
+      this.phaser = new Phaser.Game({
+        type: Phaser.AUTO,
+        parent: this.host().nativeElement,
+        width: mapWidth * TILE,
+        height: mapHeight * TILE,
+        backgroundColor: '#9cc97a',
+        scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_HORIZONTALLY },
+        banner: false,
+        scene: this.scene,
+      });
+    });
+    const state = this.game.state();
+    const placing = this.placing();
+    if (state) this.scene.sync(state);
+    this.scene.setPlacing(placing);
+    this.scene.setSelected(this.selected());
+  }
+
+  ngOnDestroy(): void {
+    this.phaser?.destroy(true);
+  }
+}

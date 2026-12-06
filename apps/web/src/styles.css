@@ -342,6 +342,65 @@ li.done {
   font-size: 0.9rem;
 }
 
+.map-wrap {
+  position: relative;
+  margin-bottom: 1rem;
+}
+
+.world canvas {
+  display: block;
+  max-width: 100%;
+  border-radius: 6px;
+}
+
+.inspector {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  width: 17rem;
+  max-height: calc(100% - 1rem);
+  overflow: auto;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.6rem 0.8rem;
+  box-shadow: 0 4px 16px #0002;
+  font-size: 0.85rem;
+}
+
+.inspector h3 {
+  margin-top: 0;
+  padding-right: 1.2rem;
+}
+
+.inspector h3 small {
+  margin-left: 0.4rem;
+  font-weight: normal;
+}
+
+.inspector .close {
+  position: absolute;
+  top: 0.2rem;
+  right: 0.3rem;
+  font-size: 1.1rem;
+  text-decoration: none;
+}
+
+.occupant {
+  border-top: 1px solid var(--line);
+  padding: 0.3rem 0;
+}
+
+.stat-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.stat-row meter {
+  width: 8rem;
+}
+
 .toast {
   position: fixed;
   top: 4.5rem;

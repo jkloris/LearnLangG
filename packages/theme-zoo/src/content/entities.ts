@@ -117,7 +117,7 @@ export const assets: ThemePackInput['assets'] = {
   zebra: { kind: 'shape', shape: 'circle', color: '#f2f2f2', label: 'Ze' },
   besucher: { kind: 'shape', shape: 'triangle', color: '#4a90d9', label: 'B' },
   tierpfleger: { kind: 'shape', shape: 'triangle', color: '#3c8d40', label: 'TP' },
-  gehege: { kind: 'shape', shape: 'square', color: '#7cb65a' },
+  gehege: { kind: 'shape', shape: 'square', color: '#d8c38a' },
   futterstand: { kind: 'shape', shape: 'hexagon', color: '#c0703a', label: 'F' },
   kiosk: { kind: 'shape', shape: 'square', color: '#d94a6a', label: 'K' },
   weg: { kind: 'shape', shape: 'square', color: '#c9b79c' },
