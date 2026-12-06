@@ -1,69 +1,191 @@
 import { z } from 'zod';
 import { ItemIdSchema, LangCodeSchema } from '../language/ids.js';
-import { LearningItemSchema, translationsIn } from '../language/items.js';
-import type { LanguageProfile } from '../language/profile.js';
+import { CefrSchema, LearningItemSchema } from '../language/items.js';
+
+/** Content ids: lowercase, digits, dashes (`gehege`, `visitor-phrases`). */
+export const ContentIdSchema = z.string().regex(/^[a-z][a-z0-9-]*$/u, 'must be kebab-case');
+
+const LocalizedSchema = z.record(LangCodeSchema, z.string().min(1));
+/** resource id → amount */
+const AmountsSchema = z.record(ContentIdSchema, z.number());
+const StatsSchema = z.record(z.string().min(1), z.number());
+
+// ---------------------------------------------------------------- vocabulary
 
 export const VocabSetSchema = z.strictObject({
-  id: z.string().min(1),
-  /** Display name per language. */
-  name: z.record(LangCodeSchema, z.string().min(1)),
+  id: ContentIdSchema,
+  name: LocalizedSchema,
   itemIds: z.array(ItemIdSchema).min(1),
 });
 export type VocabSet = z.infer<typeof VocabSetSchema>;
 
+// ---------------------------------------------------------------- assets
+
+export const SHAPES = ['circle', 'square', 'triangle', 'diamond', 'hexagon', 'star'] as const;
+
+export const AssetSchema = z.discriminatedUnion('kind', [
+  /** Placeholder art: a coloured shape with an optional short label. */
+  z.strictObject({
+    kind: z.literal('shape'),
+    shape: z.enum(SHAPES),
+    color: z.string().regex(/^#[0-9a-fA-F]{6}$/u),
+    label: z.string().min(1).max(3).optional(),
+  }),
+  z.strictObject({
+    kind: z.literal('image'),
+    src: z.string().min(1),
+    frameWidth: z.number().int().positive().optional(),
+    frameHeight: z.number().int().positive().optional(),
+  }),
+]);
+export type Asset = z.infer<typeof AssetSchema>;
+
+// ---------------------------------------------------------------- entities
+// Generic simulation concepts; the theme decides what they are called and mean.
+// Every entity is named by a learning item, so names are vocabulary too.
+
+export const ResourceDefSchema = z.strictObject({
+  id: ContentIdSchema,
+  itemId: ItemIdSchema,
+  initial: z.number(),
+  min: z.number().optional(),
+  max: z.number().optional(),
+  sprite: ContentIdSchema.optional(),
+});
+export type ResourceDef = z.infer<typeof ResourceDefSchema>;
+
+export const StructureDefSchema = z.strictObject({
+  id: ContentIdSchema,
+  itemId: ItemIdSchema,
+  /** Theme-defined grouping, e.g. `habitat`, `shop`, `path`. */
+  category: ContentIdSchema,
+  size: z.strictObject({ w: z.number().int().positive(), h: z.number().int().positive() }),
+  cost: AmountsSchema,
+  /** Per in-game day. */
+  upkeep: AmountsSchema,
+  /** How many agents it can house, if any. */
+  capacity: z.number().int().nonnegative().optional(),
+  sprite: ContentIdSchema,
+  stats: StatsSchema,
+});
+export type StructureDef = z.infer<typeof StructureDefSchema>;
+
+export const AgentDefSchema = z.strictObject({
+  id: ContentIdSchema,
+  itemId: ItemIdSchema,
+  /** Theme-defined role, e.g. `animal`, `visitor`, `staff`. */
+  role: ContentIdSchema,
+  cost: AmountsSchema,
+  upkeep: AmountsSchema,
+  /** Structures this agent can live in. */
+  housedIn: z.array(ContentIdSchema),
+  /** Learning items for what it consumes (e.g. food words). */
+  consumes: z.array(ItemIdSchema),
+  sprite: ContentIdSchema,
+  stats: StatsSchema,
+});
+export type AgentDef = z.infer<typeof AgentDefSchema>;
+
+// ---------------------------------------------------------------- events
+
 /**
- * Theme pack skeleton (M1): language content only. M2 adds entities,
- * event templates, unlock rules, assets and balancing.
+ * Effect on the simulation. Targets: `resource:<id>`, `slot:<slot>.<stat>`
+ * (the agent/item bound to a slot), `global:<stat>`. Interpreted by the
+ * simulation (M4); validated here only for references.
  */
+export const EffectSchema = z.strictObject({
+  target: z.string().regex(/^(resource|slot|global):[A-Za-z0-9.-]+$/u),
+  op: z.enum(['add', 'multiply']),
+  value: z.number(),
+});
+export type Effect = z.infer<typeof EffectSchema>;
+
+export const ReactionSchema = z.strictObject({
+  id: ContentIdSchema,
+  /** Per language; may use the event's slots, e.g. "Feed the {animal:pl}". */
+  label: LocalizedSchema,
+  /**
+   * Whether this is a sensible reaction to the event text. Either fixed, or
+   * depending on which item fills a slot (e.g. only when the mood is "hungrig").
+   */
+  appropriate: z.union([
+    z.boolean(),
+    z.strictObject({ slot: z.string().min(1), items: z.array(ItemIdSchema).min(1) }),
+  ]),
+  effects: z.array(EffectSchema),
+});
+export type Reaction = z.infer<typeof ReactionSchema>;
+
+/** Which items may fill a slot: a whole vocabulary set or an explicit list. */
+export const SlotSchema = z.union([
+  z.strictObject({ set: ContentIdSchema }),
+  z.strictObject({ items: z.array(ItemIdSchema).min(1) }),
+]);
+export type Slot = z.infer<typeof SlotSchema>;
+
+export const EventTemplateSchema = z.strictObject({
+  id: ContentIdSchema,
+  /** Simulation trigger key, e.g. `agent.mood`, `supplier.offer`. */
+  trigger: z.string().regex(/^[a-z]+(\.[a-z-]+)*$/u),
+  /** Relative frequency among events with the same trigger. */
+  weight: z.number().positive(),
+  cefr: CefrSchema,
+  /**
+   * Text per language; target language required, base language recommended.
+   * Placeholders: `{slot}`, `{slot:form}`, `{^slot:form}` (capitalise).
+   */
+  text: LocalizedSchema,
+  slots: z.record(z.string().regex(/^[a-zA-Z][\w-]*$/u), SlotSchema),
+  reactions: z.array(ReactionSchema),
+});
+export type EventTemplate = z.infer<typeof EventTemplateSchema>;
+
+// ---------------------------------------------------------------- unlocks
+
+export const UnlockConditionSchema = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('vocabMastery'),
+    set: ContentIdSchema,
+    min: z.number().min(0).max(1),
+  }),
+  z.strictObject({ kind: z.literal('resource'), resource: ContentIdSchema, min: z.number() }),
+  z.strictObject({
+    kind: z.literal('structureCount'),
+    structure: ContentIdSchema,
+    min: z.number().int().positive(),
+  }),
+]);
+export type UnlockCondition = z.infer<typeof UnlockConditionSchema>;
+
+export const ENTITY_KINDS = ['structure', 'agent'] as const;
+export type EntityKind = (typeof ENTITY_KINDS)[number];
+
+/** All conditions must hold. An entity is unlocked if any rule naming it holds; unnamed entities start unlocked. */
+export const UnlockRuleSchema = z.strictObject({
+  id: ContentIdSchema,
+  unlocks: z.array(z.strictObject({ kind: z.enum(ENTITY_KINDS), id: ContentIdSchema })).min(1),
+  requires: z.array(UnlockConditionSchema).min(1),
+});
+export type UnlockRule = z.infer<typeof UnlockRuleSchema>;
+
+// ---------------------------------------------------------------- pack
+
 export const ThemePackSchema = z.strictObject({
-  id: z.string().regex(/^[a-z0-9-]+$/u),
+  id: ContentIdSchema,
   version: z.string().regex(/^\d+\.\d+\.\d+$/u),
+  name: LocalizedSchema,
   languages: z.strictObject({ target: LangCodeSchema, base: LangCodeSchema }),
   items: z.array(LearningItemSchema),
   vocabSets: z.array(VocabSetSchema),
+  resources: z.array(ResourceDefSchema),
+  structures: z.array(StructureDefSchema),
+  agents: z.array(AgentDefSchema),
+  eventTemplates: z.array(EventTemplateSchema),
+  unlockRules: z.array(UnlockRuleSchema),
+  assets: z.record(ContentIdSchema, AssetSchema),
+  /** Free-form tuning numbers read by the simulation. */
+  balancing: z.record(z.string().min(1), z.number()),
 });
 export type ThemePack = z.infer<typeof ThemePackSchema>;
-
-export type ThemePackValidation =
-  | { readonly ok: true; readonly pack: ThemePack }
-  | { readonly ok: false; readonly issues: readonly string[] };
-
-/** Schema validation plus cross-reference and language-specific checks. */
-export function validateThemePack(input: unknown, profile: LanguageProfile): ThemePackValidation {
-  const parsed = ThemePackSchema.safeParse(input);
-  if (!parsed.success) {
-    return {
-      ok: false,
-      issues: parsed.error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`),
-    };
-  }
-  const pack = parsed.data;
-  const issues: string[] = [];
-
-  if (pack.languages.target !== profile.code) {
-    issues.push(
-      `pack targets "${pack.languages.target}" but the language profile is "${profile.code}"`,
-    );
-  }
-
-  const ids = new Set<string>();
-  for (const item of pack.items) {
-    if (ids.has(item.id)) issues.push(`duplicate item id "${item.id}"`);
-    ids.add(item.id);
-    if (item.kind !== 'grammar' && translationsIn(item, pack.languages.base).length === 0) {
-      issues.push(`item "${item.id}" has no "${pack.languages.base}" translation`);
-    }
-    issues.push(...profile.validateItem(item));
-  }
-
-  const setIds = new Set<string>();
-  for (const set of pack.vocabSets) {
-    if (setIds.has(set.id)) issues.push(`duplicate vocab set id "${set.id}"`);
-    setIds.add(set.id);
-    for (const id of set.itemIds) {
-      if (!ids.has(id)) issues.push(`vocab set "${set.id}" references unknown item "${id}"`);
-    }
-  }
-
-  return issues.length > 0 ? { ok: false, issues } : { ok: true, pack };
-}
+/** What pack authors write (plain strings instead of branded ids). */
+export type ThemePackInput = z.input<typeof ThemePackSchema>;

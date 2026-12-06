@@ -1,0 +1,113 @@
+import type { Cefr, ThemePackInput } from '@sprachzoo/core';
+
+export type ItemInput = ThemePackInput['items'][number];
+export type EventInput = ThemePackInput['eventTemplates'][number];
+export type ReactionInput = EventInput['reactions'][number];
+export type EffectInput = ReactionInput['effects'][number];
+
+interface CommonOptions {
+  readonly cefr?: Cefr;
+  readonly concepts?: readonly string[];
+  /** Further accepted English translations. */
+  readonly also?: readonly string[];
+}
+
+interface NounOptions extends CommonOptions {
+  /**
+   * n-declension (schwache Deklination): acc/dat/gen singular take -(e)n,
+   * which for these nouns equals the plural (der Löwe → den/dem/des Löwen).
+   */
+  readonly weak?: boolean;
+  /** Genitive singular for masculine/neuter nouns (des Pinguins). */
+  readonly genSg?: string;
+}
+
+/**
+ * A German noun. English `sg`/`pl` are bare forms used by event translations;
+ * the translate-word prompt is "the <sg>".
+ */
+export function noun(
+  id: string,
+  lemma: string,
+  gender: 'm' | 'f' | 'n',
+  plural: string | null,
+  en: { readonly sg: string; readonly pl?: string },
+  topic: string,
+  options: NounOptions = {},
+): ItemInput {
+  const forms: Record<string, string> = {};
+  if (options.weak) {
+    if (plural === null) throw new Error(`weak noun "${id}" needs a plural`);
+    forms['acc.sg'] = plural;
+    forms['dat.sg'] = plural;
+    forms['gen.sg'] = plural;
+  }
+  if (options.genSg !== undefined) forms['gen.sg'] = options.genSg;
+  const concepts = [...(options.concepts ?? []), ...(options.weak ? ['grammar.n-declension'] : [])];
+  return {
+    kind: 'word',
+    id,
+    tags: { topics: [topic], cefr: options.cefr ?? 'A1', pos: 'noun', concepts },
+    lemma,
+    features: { gender, plural },
+    ...(Object.keys(forms).length > 0 ? { forms } : {}),
+    translations: { en: [`the ${en.sg}`, ...(options.also ?? [])] },
+    translationForms: { en: { sg: en.sg, ...(en.pl !== undefined ? { pl: en.pl } : {}) } },
+  };
+}
+
+export function adjective(
+  id: string,
+  lemma: string,
+  en: string,
+  topic: string,
+  options: CommonOptions = {},
+): ItemInput {
+  return {
+    kind: 'word',
+    id,
+    tags: {
+      topics: [topic],
+      cefr: options.cefr ?? 'A1',
+      pos: 'adjective',
+      concepts: [...(options.concepts ?? [])],
+    },
+    lemma,
+    features: {},
+    translations: { en: [en, ...(options.also ?? [])] },
+  };
+}
+
+export function phrase(
+  id: string,
+  text: string,
+  en: string,
+  topic: string,
+  options: CommonOptions = {},
+): ItemInput {
+  return {
+    kind: 'phrase',
+    id,
+    tags: { topics: [topic], cefr: options.cefr ?? 'A1', concepts: [...(options.concepts ?? [])] },
+    text,
+    translations: { en: [en, ...(options.also ?? [])] },
+  };
+}
+
+/** Reaction offered for an event. `appropriate` may depend on which item fills a slot. */
+export function reaction(
+  id: string,
+  en: string,
+  appropriate: ReactionInput['appropriate'],
+  effects: readonly EffectInput[] = [],
+): ReactionInput {
+  return { id, label: { en }, appropriate, effects: [...effects] };
+}
+
+export function when(slot: string, ...items: string[]): { slot: string; items: string[] } {
+  return { slot, items };
+}
+
+export function effect(target: string, value: number, op: 'add' | 'multiply' = 'add'): EffectInput {
+  return { target, op, value };
+}

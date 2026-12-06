@@ -37,9 +37,14 @@ export const WordItemSchema = z.strictObject({
   lemma: z.string().min(1),
   /** Language-specific grammatical features, validated by the LanguageProfile (e.g. gender, plural). */
   features: z.record(z.string(), z.string().nullable()),
-  /** Precomputed inflected forms keyed by the language profile's form keys (e.g. `dat.pl`). */
+  /**
+   * Stored inflected forms keyed by the language profile's form keys (e.g. `acc.sg`).
+   * Profiles may derive regular forms; only irregular ones need storing.
+   */
   forms: z.record(z.string(), z.string().min(1)).optional(),
   translations: TranslationsSchema,
+  /** Base-language forms for templates, e.g. `{ en: { sg: 'lion', pl: 'lions' } }`. */
+  translationForms: z.record(LangCodeSchema, z.record(z.string(), z.string().min(1))).optional(),
 });
 export type WordItem = z.infer<typeof WordItemSchema>;
 

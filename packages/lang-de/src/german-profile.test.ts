@@ -162,11 +162,19 @@ describe('germanProfile.validateItem', () => {
     const pack = {
       id: 'de-test',
       version: '1.0.0',
+      name: { en: 'Test' },
       languages: { target: 'de', base: 'en' },
       items: DE_ITEMS,
       vocabSets: [],
+      resources: [],
+      structures: [],
+      agents: [],
+      eventTemplates: [],
+      unlockRules: [],
+      assets: {},
+      balancing: {},
     };
-    expect(validateThemePack(pack, germanProfile).ok).toBe(true);
+    expect(validateThemePack(pack, germanProfile)).toMatchObject({ ok: true });
   });
 
   it('requires a valid gender and a plural entry on nouns', () => {

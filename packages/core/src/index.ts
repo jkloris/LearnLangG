@@ -28,4 +28,8 @@ export * from './learner/weakness-stats.js';
 export * from './engine/language-engine.js';
 
 // theme packs
+export * from './theme/loaded-theme.js';
+export * from './theme/template.js';
 export * from './theme/theme-pack.js';
+export * from './theme/unlocks.js';
+export * from './theme/validate.js';

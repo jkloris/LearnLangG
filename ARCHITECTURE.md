@@ -2,12 +2,12 @@
 
 ## Layers
 
-| Layer          | Package(s)           | May import             | Contains                                                                 |
-| -------------- | -------------------- | ---------------------- | ------------------------------------------------------------------------ |
-| core           | `@sprachzoo/core`    | zod, ts-fsrs           | Generic simulation + language engine + learner model. No German, no DOM. |
-| language packs | `@sprachzoo/lang-*`  | core                   | One `LanguageProfile` per target language (grammar/orthography rules).   |
-| theme packs    | `@sprachzoo/theme-*` | core (lang-* in tests) | Themed content: vocabulary, entities, events, unlocks, assets.           |
-| app            | `apps/web` (M3)      | everything             | Angular UI + Phaser view. Dispatches actions, renders state; no rules.   |
+| Layer          | Package(s)           | May import       | Contains                                                                 |
+| -------------- | -------------------- | ---------------- | ------------------------------------------------------------------------ |
+| core           | `@sprachzoo/core`    | zod, ts-fsrs     | Generic simulation + language engine + learner model. No German, no DOM. |
+| language packs | `@sprachzoo/lang-*`  | core             | One `LanguageProfile` per target language (grammar/orthography rules).   |
+| theme packs    | `@sprachzoo/theme-*` | core, its lang-* | Themed content: vocabulary, entities, events, unlocks, assets.           |
+| app            | `apps/web` (M3)      | everything       | Angular UI + Phaser view. Dispatches actions, renders state; no rules.   |
 
 Enforcement: package dependencies, TS project references, and `no-restricted-imports`
 rules per layer in `eslint.config.js`. The ESLint rule is the hard guard: npm hoists
@@ -101,22 +101,62 @@ fewer than 3 attempts in either window). `pickItemsForContext` mixes due / weak 
 by per-context ratios (largest-remainder split, shortfalls filled from other buckets, CEFR
 cap for new items derived from difficulty, final order shuffled with the injected RNG).
 
-### ADR-009 Inflection: precomputed forms in the pack (decided; implemented in M2)
+### ADR-009 Inflection: irregular forms stored, regular forms derived (revised in M2)
 
-Event templates reference named forms (`{animal:nom.pl}`) stored on items (`WordItem.forms`).
-That's easier to verify than a declension engine and can be validated with Zod (every form a
-template uses must exist). Predicative adjectives don't inflect, which covers many events.
-A form generator in `lang-de` may pre-fill forms later.
+Event templates reference named forms: `{animal:dat.pl.def}` → "den Löwen". Core never
+inflects; it asks `LanguageProfile.inflect(item)`. `lang-de` derives what is mechanical
+(article tables, dat. pl. _-n_, plural = `features.plural`), and packs store only what is
+irregular: n-declension singulars (`acc.sg`/`dat.sg`/`gen.sg` = _Löwen_) and masc./neuter
+genitives (_des Pinguins_), which have no safe rule. Originally the plan was to store every
+form. Deriving the article tables removes ~8 hand-written strings per noun without adding
+guesswork, and nothing ambiguous is generated. Safety net: load-time validation renders
+every template form for **every** possible slot filler in both languages, and
+`npm run content:report -w @sprachzoo/theme-zoo` writes `CONTENT.md` (all forms + sample
+events) for native-speaker review.
+
+Base-language (English) forms for translations live in `WordItem.translationForms`
+(`{ en: { sg: 'lion', pl: 'lions' } }`).
 
 ### ADR-010 `apps/web` is created in M3
 
 M0/M1 have no UI. Generating the Angular app when it's needed avoids carrying an unused
 dependency tree and an outdated skeleton.
 
+### ADR-011 Theme pack structure
+
+A pack (`ThemePackSchema`) holds: items, vocab sets, resources, structures, agents
+(generic `role`: animal / visitor / staff), event templates, unlock rules, assets
+(placeholder shapes or images) and free-form balancing numbers. Every entity is named by a
+learning item, so entity names are vocabulary too.
+
+Event templates have slots filled from a vocab set or an explicit item list (e.g. only
+mass-noun foods for "mehr {food}"). Reactions carry base-language labels (may use slots)
+and an `appropriate` flag that is fixed or depends on a slot's filler (feed when the mood
+is _hungrig_, call the vet when _krank_): this is what the reading-comprehension check
+(M3) grades. Validation requires every possible filler to leave at least one appropriate
+reaction. Effects are `resource:<id>`, `slot:<slot>.<stat>`, `global:<stat>` strings;
+only references are validated now, and the simulation gives them meaning in M4.
+
+Unlock rules: all conditions of a rule must hold; an entity is unlocked if any rule
+naming it holds; entities named by no rule start unlocked. Conditions: vocab-set mastery,
+resource amount, structure count. `ruleStatus` reports progress per condition for the UI.
+
+`loadTheme(input, profile)` validates and returns a `LoadedTheme` (lookups,
+`instantiateEvent`, `displayName`, `setMastery`, `unlocked`).
+
+### ADR-012 Theme packs depend on their language pack
+
+`theme-zoo` depends on `lang-de` and exports `loadZooTheme()`. A pack's content only
+makes sense for one target language, so the dependency is real. Core still knows neither.
+
 ## Known limitations
 
-- `den Löwen` for "the lion" is classified `WRONG_PLURAL`; for n-declension nouns it's
-  really accusative singular. Fix in M2 once items carry case forms (`acc.sg`).
+- Masculine/neuter genitive singular exists only where stored (animals have it). A
+  template using `gen.sg` with another slot filler fails validation, so this can't
+  break silently.
+- Event slot fillers are only constrained by set/list. Which animal gets which food
+  ("die Löwen möchten mehr Fleisch") is the simulation's job (M4: bind from `consumes`).
+- Reaction labels exist only in the base language.
 - Translate-word supports word items only; phrases come with the sentence builder (M6).
 - German item validation only knows nouns' features so far; verbs/adjectives get
   feature schemas when exercises need them.

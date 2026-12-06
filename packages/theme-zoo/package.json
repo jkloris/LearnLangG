@@ -1,6 +1,6 @@
 {
   "name": "@sprachzoo/theme-zoo",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "exports": {
@@ -9,10 +9,11 @@
       "default": "./dist/index.js"
     }
   },
-  "dependencies": {
-    "@sprachzoo/core": "0.1.0"
+  "scripts": {
+    "content:report": "node scripts/content-report.mjs"
   },
-  "devDependencies": {
+  "dependencies": {
+    "@sprachzoo/core": "0.1.0",
     "@sprachzoo/lang-de": "0.1.0"
   }
 }

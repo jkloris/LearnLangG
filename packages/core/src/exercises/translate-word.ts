@@ -171,8 +171,15 @@ function gradeTranslation(
 
   if (reference === undefined) {
     // 2. A known wrong form of the target (e.g. the plural). Checked before typos
-    //    so "Affen" for "Affe" is a plural error, not a harmless typo.
-    const alternate = alternates.find((a) => sameLoose(profile, wordText, a.text));
+    //    so "Affen" for "Affe" is a plural error, not a harmless typo. If several
+    //    forms share the spelling, the one matching the typed article wins.
+    const matching = alternates.filter((a) => sameLoose(profile, wordText, a.text));
+    const alternate =
+      matching.find(
+        (a) =>
+          articleToken !== undefined &&
+          (a.articles ?? []).some((art) => sameStrict(profile, art, articleToken)),
+      ) ?? matching[0];
     if (alternate) {
       return done([
         {

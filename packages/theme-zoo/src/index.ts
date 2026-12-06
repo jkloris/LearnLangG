@@ -1,13 +1,32 @@
-import type { ThemePack } from '@sprachzoo/core';
+import { loadTheme, type LoadedTheme, type ThemePackInput } from '@sprachzoo/core';
+import { germanProfile } from '@sprachzoo/lang-de';
+import { agents, assets, balancing, resources, structures } from './content/entities.js';
+import { eventTemplates } from './content/events.js';
+import { unlockRules } from './content/unlocks.js';
+import { items, vocabSets } from './content/vocabulary.js';
 
-/**
- * Zoo theme pack. Placeholder until M2 fills in vocabulary, entities,
- * event templates and unlock rules.
- */
-export const zooPack: ThemePack = {
+/** Raw zoo pack data (German for English speakers). Validate with `loadZooTheme`. */
+export const zooPack: ThemePackInput = {
   id: 'zoo',
-  version: '0.0.1',
+  version: '0.2.0',
+  name: { de: 'Sprachzoo', en: 'Language Zoo' },
   languages: { target: 'de', base: 'en' },
-  items: [],
-  vocabSets: [],
+  items,
+  vocabSets,
+  resources,
+  structures,
+  agents,
+  eventTemplates,
+  unlockRules,
+  assets,
+  balancing,
 };
+
+/** Validates and loads the zoo pack. Throws with every issue listed if the content is broken. */
+export function loadZooTheme(): LoadedTheme {
+  const result = loadTheme(zooPack, germanProfile);
+  if (!result.ok) {
+    throw new Error(`zoo theme pack is invalid:\n- ${result.issues.join('\n- ')}`);
+  }
+  return result.theme;
+}

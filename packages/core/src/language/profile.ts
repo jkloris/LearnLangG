@@ -37,6 +37,11 @@ export interface AlternateForm {
   readonly text: string;
   readonly code: ErrorCode;
   readonly concept: ConceptId;
+  /**
+   * Articles that go with this form. When several alternates share a spelling
+   * (German "Löwen": plural and accusative singular), the typed article decides.
+   */
+  readonly articles?: readonly string[];
 }
 
 /**
@@ -57,6 +62,11 @@ export interface LanguageProfile {
   /** Dictionary form as the learner should produce it, e.g. "der Löwe". */
   citationForm(item: WordItem): string;
   alternateForms(item: WordItem): readonly AlternateForm[];
+  /**
+   * All inflected forms of a word keyed by form key (stored + derived), used by
+   * templates. Without it, templates only see `item.forms`.
+   */
+  inflect?(item: WordItem): Readonly<Record<string, string>>;
   /** Language-specific content checks; returns human-readable issues (empty = valid). */
   validateItem(item: LearningItem): readonly string[];
 }

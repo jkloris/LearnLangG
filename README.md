@@ -1,9 +1,10 @@
-# Sprachzoo (working title)
+# LearnLangG (working title)
 
 A browser management game (zoo tycoon) in which the player learns German by playing.
 Understanding German makes you play better; it never blocks basic play.
 
-> Status: **M0 (scaffold) and M1 (language engine + learner model) done.** No UI yet.
+> Status: **M0 (scaffold), M1 (language engine + learner model) and M2 (theme packs + zoo
+> content) done.** No UI yet.
 
 ## Layout
 
@@ -14,9 +15,11 @@ packages/
                exercises/  translate-word, article-picker
                learner/    answer log, FSRS scheduler adapter, learner model, weakness service
                engine/     LanguageEngine facade (create → grade → log → learn)
-               theme/      theme pack schema + validation (skeleton; extended in M2)
-  lang-de/     German LanguageProfile: articles, umlaut/ß equivalences, noun capitalisation, plurals
-  theme-zoo/   Zoo theme pack (placeholder until M2)
+               theme/      pack schema, validation, templates, unlock rules, LoadedTheme
+  lang-de/     German LanguageProfile: articles, umlaut/ß equivalences, noun capitalisation,
+               declension tables, case-aware wrong-form detection
+  theme-zoo/   Zoo pack: 84 items in 6 vocab sets, 6 animals, 4 structures, 3 resources,
+               17 event templates, 5 unlock rules. CONTENT.md = generated review sheet.
 apps/
   web/         Angular + Phaser app (created in M3)
 ```
