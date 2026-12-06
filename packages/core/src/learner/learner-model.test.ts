@@ -1,0 +1,223 @@
+import { describe, expect, it } from 'vitest';
+import { MS_PER_DAY } from '../shared/clock.js';
+import { itemId } from '../language/ids.js';
+import { ItemIndex } from '../language/item-index.js';
+import { error, record, T0 } from '../testing/records.js';
+import { TOY_CONCEPTS as C, TOY_ITEMS } from '../testing/toy-language.js';
+import { AnswerRecordSchema } from './answer-record.js';
+import { LearnerModel, LearnerSnapshotSchema, type LearnerModelDeps } from './learner-model.js';
+import { rateItem } from './rating.js';
+import { CardStateSchema, createFsrsScheduler } from './scheduler.js';
+
+const deps = (): LearnerModelDeps => ({
+  items: new ItemIndex(TOY_ITEMS),
+  scheduler: createFsrsScheduler(),
+});
+const DAY = MS_PER_DAY;
+const kato = itemId('kato');
+
+describe('rateItem', () => {
+  it('maps errors, hints and speed to ratings', () => {
+    const base = { id: 'r', at: T0, items: ['kato', 'hundo'] };
+    expect(
+      rateItem(record({ ...base, errors: [error('UNKNOWN_WORD', 'major', ['kato'])] }), kato),
+    ).toBe('again');
+    expect(
+      rateItem(record({ ...base, errors: [error('WRONG_ARTICLE', 'minor', ['kato'])] }), kato),
+    ).toBe('hard');
+    expect(rateItem(record({ ...base, hintsUsed: 1 }), kato)).toBe('hard');
+    expect(rateItem(record({ ...base, responseTimeMs: 2000 }), kato)).toBe('easy');
+    expect(rateItem(record({ ...base, responseTimeMs: 9000 }), kato)).toBe('good');
+  });
+
+  it('never rates exercise types without an easy threshold as easy', () => {
+    expect(
+      rateItem(
+        record({ id: 'r', at: T0, items: ['kato'], type: 'article-picker', responseTimeMs: 500 }),
+        kato,
+      ),
+    ).toBe('good');
+  });
+
+  it('only counts errors attributed to the item', () => {
+    const r = record({
+      id: 'r',
+      at: T0,
+      items: ['kato', 'hundo'],
+      errors: [error('UNKNOWN_WORD', 'major', ['hundo'])],
+    });
+    expect(rateItem(r, kato)).toBe('good');
+    expect(rateItem(r, itemId('hundo'))).toBe('again');
+  });
+
+  it('applies item-less errors to every item', () => {
+    const r = record({
+      id: 'r',
+      at: T0,
+      items: ['kato', 'hundo'],
+      errors: [error('WORD_ORDER', 'major', [])],
+    });
+    expect(rateItem(r, kato)).toBe('again');
+  });
+});
+
+describe('FSRS scheduler adapter', () => {
+  const scheduler = createFsrsScheduler();
+
+  it('creates new cards with zero retrievability', () => {
+    const card = scheduler.newCard(T0);
+    expect(card.state).toBe('new');
+    expect(scheduler.retrievability(card, T0)).toBe(0);
+  });
+
+  it('schedules a reviewed card into the future and serialises cleanly', () => {
+    const card = scheduler.review(scheduler.newCard(T0), 'good', T0);
+    expect(card.state).not.toBe('new');
+    expect(card.due).toBeGreaterThan(T0);
+    expect(card.lastReview).toBe(T0);
+    expect(CardStateSchema.parse(JSON.parse(JSON.stringify(card)))).toEqual(card);
+  });
+
+  it('lapses on again after graduating', () => {
+    let card = scheduler.newCard(T0);
+    let t = T0;
+    for (let i = 0; i < 4; i++) {
+      card = scheduler.review(card, 'good', t);
+      t = card.due;
+    }
+    expect(card.state).toBe('review');
+    const lapsed = scheduler.review(card, 'again', t);
+    expect(lapsed.lapses).toBe(card.lapses + 1);
+  });
+
+  it('is deterministic (fuzz off by default)', () => {
+    const a = scheduler.review(scheduler.newCard(T0), 'easy', T0);
+    const b = createFsrsScheduler().review(createFsrsScheduler().newCard(T0), 'easy', T0);
+    expect(a).toEqual(b);
+  });
+});
+
+describe('LearnerModel', () => {
+  it('tracks per-item progress and error codes', () => {
+    const model = new LearnerModel(deps());
+    model.apply(
+      record({
+        id: 'a',
+        at: T0,
+        items: ['kato'],
+        errors: [error('WRONG_ARTICLE', 'minor', ['kato'], [C.gender])],
+      }),
+    );
+    model.apply(record({ id: 'b', at: T0 + 60_000, items: ['kato'] }));
+    const p = model.progress(kato);
+    expect(p).toMatchObject({
+      reviews: 2,
+      errorCount: 1,
+      errorsByCode: { WRONG_ARTICLE: 1 },
+      lastRating: 'good',
+    });
+    expect(model.isSeen(kato)).toBe(true);
+    expect(model.isSeen(itemId('hundo'))).toBe(false);
+    expect(model.appliedRecords).toBe(2);
+  });
+
+  it('mastery is 0 for unseen items and grows with spaced successful reviews', () => {
+    const model = new LearnerModel(deps());
+    expect(model.mastery(kato, T0)).toBe(0);
+
+    model.apply(record({ id: 'r0', at: T0, items: ['kato'] }));
+    const afterOne = model.mastery(kato, T0 + 1000);
+    expect(afterOne).toBeGreaterThan(0);
+    expect(afterOne).toBeLessThan(0.2);
+
+    let t = T0;
+    for (let i = 1; i <= 6; i++) {
+      t = model.progress(kato)?.card.due ?? t;
+      model.apply(record({ id: `r${i}`, at: t, items: ['kato'] }));
+    }
+    expect(model.mastery(kato, t + DAY)).toBeGreaterThan(0.6);
+    expect(model.masteryOf([kato, itemId('hundo')], t + DAY)).toBeCloseTo(
+      model.mastery(kato, t + DAY) / 2,
+    );
+    expect(model.masteryOf([], t)).toBe(0);
+  });
+
+  it('rejects out-of-order records', () => {
+    const model = new LearnerModel(deps());
+    model.apply(record({ id: 'a', at: T0 + DAY, items: ['kato'] }));
+    expect(() => {
+      model.apply(record({ id: 'b', at: T0, items: ['kato'] }));
+    }).toThrow(/replay in order/);
+  });
+
+  it('skips items that no longer exist in the content', () => {
+    const model = new LearnerModel(deps());
+    model.apply(record({ id: 'a', at: T0, items: ['kato', 'removed-item'] }));
+    expect(model.seenItemIds()).toEqual(['kato']);
+  });
+
+  it('collects weakness observations per topic, concept and combination', () => {
+    const model = new LearnerModel(deps());
+    model.apply(
+      record({
+        id: 'a',
+        at: T0,
+        items: ['kastelo'],
+        assessed: [C.gender, C.spelling],
+        errors: [error('WRONG_ARTICLE', 'minor', ['kastelo'], [C.gender])],
+      }),
+    );
+    const day = Math.floor(T0 / DAY);
+    const buckets = model.weaknessBuckets();
+    expect(buckets.get('topic:building')?.get(day)).toEqual([1, 1]);
+    expect(buckets.get('concept:xx.gender')?.get(day)).toEqual([1, 1]);
+    expect(buckets.get('concept:xx.spelling')?.get(day)).toEqual([1, 0]);
+    expect(buckets.get('concept:xx.gender|topic:building')?.get(day)).toEqual([1, 1]);
+  });
+
+  const history = [
+    record({ id: 'h1', at: T0, items: ['kato'], assessed: [C.gender] }),
+    record({
+      id: 'h2',
+      at: T0 + 1000,
+      items: ['hundo'],
+      errors: [error('MISSING_ARTICLE', 'minor', ['hundo'], [C.gender])],
+    }),
+    record({ id: 'h3', at: T0 + DAY, items: ['kato', 'hundo'], hintsUsed: 1 }),
+    record({
+      id: 'h4',
+      at: T0 + 3 * DAY,
+      items: ['mela'],
+      errors: [error('UNKNOWN_WORD', 'major', ['mela'], [C.vocabulary])],
+    }),
+  ];
+
+  it('replay produces the same state as incremental application, in any input order', () => {
+    const incremental = new LearnerModel(deps());
+    for (const r of history) incremental.apply(r);
+    const replayed = LearnerModel.replay([...history].reverse(), deps());
+    expect(replayed.snapshot()).toEqual(incremental.snapshot());
+  });
+
+  it('snapshots round-trip through JSON and the schema', () => {
+    const model = LearnerModel.replay(history, deps());
+    const json = JSON.parse(JSON.stringify(model.snapshot())) as unknown;
+    const restored = new LearnerModel(deps(), LearnerSnapshotSchema.parse(json));
+    expect(restored.snapshot()).toEqual(model.snapshot());
+    // and keeps working after restore
+    restored.apply(record({ id: 'h5', at: T0 + 4 * DAY, items: ['kato'] }));
+    expect(restored.progress(kato)?.reviews).toBe(3);
+  });
+
+  it('snapshots are detached from the live model', () => {
+    const model = LearnerModel.replay(history, deps());
+    const snap = model.snapshot();
+    model.apply(record({ id: 'h5', at: T0 + 4 * DAY, items: ['kato'] }));
+    expect(snap.items.kato?.reviews).toBe(2);
+  });
+
+  it('answer records validate against the schema', () => {
+    for (const r of history) expect(AnswerRecordSchema.parse(r)).toEqual(r);
+    expect(AnswerRecordSchema.safeParse({ ...history[0], itemIds: [] }).success).toBe(false);
+  });
+});

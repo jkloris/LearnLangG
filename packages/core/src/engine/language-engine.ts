@@ -1,0 +1,73 @@
+import type { Clock } from '../shared/clock.js';
+import type { IdGenerator } from '../shared/ids.js';
+import type { Rng } from '../shared/rng.js';
+import type { Exercise, ExerciseRegistry, LanguageEnv } from '../language/exercise.js';
+import type { GradeResult } from '../language/grading.js';
+import type { ExerciseTypeId, ItemId } from '../language/ids.js';
+import type { AnswerLog } from '../learner/answer-log.js';
+import type { AnswerContext, AnswerRecord } from '../learner/answer-record.js';
+import type { LearnerModel } from '../learner/learner-model.js';
+
+export interface LanguageEngineDeps {
+  readonly env: LanguageEnv;
+  readonly registry: ExerciseRegistry;
+  readonly log: AnswerLog;
+  readonly model: LearnerModel;
+  readonly clock: Clock;
+  readonly rng: Rng;
+  readonly exerciseIds: IdGenerator;
+  readonly recordIds: IdGenerator;
+}
+
+export interface Submission {
+  readonly exercise: Exercise;
+  readonly response: unknown;
+  readonly context: AnswerContext;
+  readonly responseTimeMs: number;
+  readonly hintsUsed?: number;
+}
+
+export interface SubmissionResult {
+  readonly grade: GradeResult;
+  readonly record: AnswerRecord;
+}
+
+/**
+ * Facade over the language side of core: create an exercise, grade the answer,
+ * log it, update the learner model. The UI and the simulation talk to this.
+ */
+export class LanguageEngine {
+  constructor(private readonly deps: LanguageEngineDeps) {}
+
+  createExercise(typeId: ExerciseTypeId, itemId: ItemId, difficulty: number): Exercise {
+    const { env, registry, rng, exerciseIds } = this.deps;
+    const type = registry.require(typeId);
+    const item = env.items.require(itemId);
+    if (!type.supports(item, env)) {
+      throw new Error(`exercise type "${typeId}" does not support item "${itemId}"`);
+    }
+    return type.generate(item, { env, rng, difficulty, newId: exerciseIds });
+  }
+
+  /** Grades, appends to the log, then applies to the model (log first, so the model never gets ahead of it). */
+  async submit(submission: Submission): Promise<SubmissionResult> {
+    const { env, registry, log, model, clock, recordIds } = this.deps;
+    const { exercise } = submission;
+    const grade = registry.require(exercise.typeId).grade(exercise, submission.response, env);
+    const record: AnswerRecord = {
+      id: recordIds(),
+      timestamp: clock.now(),
+      exerciseTypeId: exercise.typeId,
+      itemIds: [...exercise.itemIds],
+      context: submission.context,
+      responseTimeMs: submission.responseTimeMs,
+      hintsUsed: submission.hintsUsed ?? 0,
+      result: { verdict: grade.verdict, score: grade.score, severity: grade.severity },
+      errors: [...grade.errors],
+      assessedConcepts: [...grade.assessedConcepts],
+    };
+    await log.append(record);
+    model.apply(record);
+    return { grade, record };
+  }
+}

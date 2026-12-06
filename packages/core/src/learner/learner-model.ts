@@ -1,0 +1,203 @@
+import { z } from 'zod';
+import { dayIndex } from '../shared/clock.js';
+import { ErrorCodeSchema, type ErrorCode } from '../language/grading.js';
+import type { ItemId } from '../language/ids.js';
+import type { ItemIndex } from '../language/item-index.js';
+import type { AnswerRecord } from './answer-record.js';
+import { errorsForItem } from './answer-record.js';
+import { DEFAULT_RATING_POLICY, rateItem, type RatingPolicy } from './rating.js';
+import { CardStateSchema, ItemRatingSchema, type CardState, type Scheduler } from './scheduler.js';
+import { observe, type DayBuckets } from './weakness-stats.js';
+
+export const ItemProgressSchema = z.strictObject({
+  card: CardStateSchema,
+  reviews: z.number().int().nonnegative(),
+  /** Number of answers with at least one error on this item. */
+  errorCount: z.number().int().nonnegative(),
+  errorsByCode: z.partialRecord(ErrorCodeSchema, z.number().int().nonnegative()),
+  lastSeen: z.number(),
+  lastRating: ItemRatingSchema,
+});
+export type ItemProgress = z.infer<typeof ItemProgressSchema>;
+
+const CountsSchema = z.tuple([z.number().nonnegative(), z.number().nonnegative()]);
+
+export const LearnerSnapshotSchema = z.strictObject({
+  version: z.literal(1),
+  items: z.record(z.string(), ItemProgressSchema),
+  /** weakness key → day index → [attempts, errors] */
+  stats: z.record(z.string(), z.record(z.string(), CountsSchema)),
+  recordCount: z.number().int().nonnegative(),
+  lastTimestamp: z.number(),
+});
+export type LearnerSnapshot = z.infer<typeof LearnerSnapshotSchema>;
+
+export interface MasteryConfig {
+  /** Stability (days) at which an item counts as fully consolidated. */
+  readonly stabilityTargetDays: number;
+}
+
+export const DEFAULT_MASTERY: MasteryConfig = { stabilityTargetDays: 21 };
+
+export interface LearnerModelDeps {
+  readonly items: ItemIndex;
+  readonly scheduler: Scheduler;
+  readonly ratingPolicy?: RatingPolicy;
+  readonly mastery?: MasteryConfig;
+}
+
+/**
+ * Per-item spaced-repetition state plus weakness statistics, derived only from
+ * answer records. `apply` is deterministic, so replaying the answer log always
+ * rebuilds the same model; snapshots are a cache, not the source of truth.
+ */
+export class LearnerModel {
+  private readonly progressById = new Map<ItemId, ItemProgress>();
+  private readonly stats = new Map<string, Map<number, [number, number]>>();
+  private recordCount = 0;
+  private lastTimestamp = 0;
+
+  constructor(
+    private readonly deps: LearnerModelDeps,
+    snapshot?: LearnerSnapshot,
+  ) {
+    if (snapshot) this.restore(snapshot);
+  }
+
+  static replay(records: Iterable<AnswerRecord>, deps: LearnerModelDeps): LearnerModel {
+    const model = new LearnerModel(deps);
+    const sorted = [...records].sort((a, b) => a.timestamp - b.timestamp);
+    for (const record of sorted) model.apply(record);
+    return model;
+  }
+
+  apply(record: AnswerRecord): void {
+    if (record.timestamp < this.lastTimestamp) {
+      throw new Error(
+        `answer record "${record.id}" is older than the last applied record; replay in order`,
+      );
+    }
+    const policy = this.deps.ratingPolicy ?? DEFAULT_RATING_POLICY;
+    const day = dayIndex(record.timestamp);
+
+    for (const id of new Set(record.itemIds)) {
+      const item = this.deps.items.get(id);
+      if (!item) continue; // content removed from the pack; keep old records harmless
+
+      const prev = this.progressById.get(id);
+      const rating = rateItem(record, id, policy);
+      const card = this.deps.scheduler.review(
+        prev?.card ?? this.deps.scheduler.newCard(record.timestamp),
+        rating,
+        record.timestamp,
+      );
+      const errors = errorsForItem(record, id);
+      const errorsByCode: Partial<Record<ErrorCode, number>> = { ...prev?.errorsByCode };
+      for (const e of errors) errorsByCode[e.code] = (errorsByCode[e.code] ?? 0) + 1;
+
+      this.progressById.set(id, {
+        card,
+        reviews: (prev?.reviews ?? 0) + 1,
+        errorCount: (prev?.errorCount ?? 0) + (errors.length > 0 ? 1 : 0),
+        errorsByCode,
+        lastSeen: record.timestamp,
+        lastRating: rating,
+      });
+
+      for (const { key, failed } of observe(record, item)) this.bump(key, day, failed);
+    }
+
+    this.recordCount++;
+    this.lastTimestamp = record.timestamp;
+  }
+
+  progress(id: ItemId): ItemProgress | undefined {
+    return this.progressById.get(id);
+  }
+
+  isSeen(id: ItemId): boolean {
+    return this.progressById.has(id);
+  }
+
+  seenItemIds(): ItemId[] {
+    return [...this.progressById.keys()];
+  }
+
+  retrievability(id: ItemId, now: number): number {
+    const card: CardState | undefined = this.progressById.get(id)?.card;
+    return card ? this.deps.scheduler.retrievability(card, now) : 0;
+  }
+
+  /**
+   * 0..1: recall probability now × how consolidated the memory is. Stability
+   * matters so a word seen once an hour ago doesn't count as mastered.
+   */
+  mastery(id: ItemId, now: number): number {
+    const card = this.progressById.get(id)?.card;
+    if (!card || card.state === 'new') return 0;
+    const target = (this.deps.mastery ?? DEFAULT_MASTERY).stabilityTargetDays;
+    const consolidation = Math.min(1, card.stability / target);
+    return Math.min(1, Math.max(0, this.deps.scheduler.retrievability(card, now) * consolidation));
+  }
+
+  /** Mean mastery over a set of items (unseen items count as 0). Empty set → 0. */
+  masteryOf(ids: readonly ItemId[], now: number): number {
+    if (ids.length === 0) return 0;
+    return ids.reduce((sum, id) => sum + this.mastery(id, now), 0) / ids.length;
+  }
+
+  weaknessBuckets(): ReadonlyMap<string, DayBuckets> {
+    return this.stats;
+  }
+
+  get appliedRecords(): number {
+    return this.recordCount;
+  }
+
+  snapshot(): LearnerSnapshot {
+    const items: Record<string, ItemProgress> = {};
+    for (const [id, p] of this.progressById) items[id] = cloneProgress(p);
+    const stats: Record<string, Record<string, [number, number]>> = {};
+    for (const [key, days] of this.stats) {
+      const out: Record<string, [number, number]> = {};
+      for (const [day, counts] of days) out[String(day)] = [counts[0], counts[1]];
+      stats[key] = out;
+    }
+    return {
+      version: 1,
+      items,
+      stats,
+      recordCount: this.recordCount,
+      lastTimestamp: this.lastTimestamp,
+    };
+  }
+
+  private restore(snapshot: LearnerSnapshot): void {
+    const parsed = LearnerSnapshotSchema.parse(snapshot);
+    for (const [id, p] of Object.entries(parsed.items)) {
+      this.progressById.set(id as ItemId, cloneProgress(p));
+    }
+    for (const [key, days] of Object.entries(parsed.stats)) {
+      const map = new Map<number, [number, number]>();
+      for (const [day, counts] of Object.entries(days))
+        map.set(Number(day), [counts[0], counts[1]]);
+      this.stats.set(key, map);
+    }
+    this.recordCount = parsed.recordCount;
+    this.lastTimestamp = parsed.lastTimestamp;
+  }
+
+  private bump(key: string, day: number, failed: boolean): void {
+    let days = this.stats.get(key);
+    if (!days) {
+      days = new Map();
+      this.stats.set(key, days);
+    }
+    const counts = days.get(day) ?? [0, 0];
+    days.set(day, [counts[0] + 1, counts[1] + (failed ? 1 : 0)]);
+  }
+}
+
+function cloneProgress(p: ItemProgress): ItemProgress {
+  return { ...p, card: { ...p.card }, errorsByCode: { ...p.errorsByCode } };
+}

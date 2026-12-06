@@ -1,0 +1,90 @@
+import type { ErrorCode } from './grading.js';
+import type { ConceptId, LangCode } from './ids.js';
+import type { LearningItem, WordItem } from './items.js';
+
+/**
+ * Two comparison keys for a piece of text. Both are case-insensitive.
+ * - `strict`: spellings the language treats as equivalent are unified
+ *   (e.g. German "ö" ≡ "oe", "ß" ≡ "ss"). Equal strict keys = correct.
+ * - `loose`: additionally drops distinctions a learner might miss
+ *   (e.g. umlauts). Equal loose keys only = minor spelling error.
+ */
+export interface NormalizedText {
+  readonly strict: string;
+  readonly loose: string;
+}
+
+export const CONCEPT_SLOTS = [
+  'vocabulary',
+  'gender',
+  'casing',
+  'diacritics',
+  'spelling',
+  'plural',
+] as const;
+export type ConceptSlot = (typeof CONCEPT_SLOTS)[number];
+
+export interface GenderSystem {
+  /** Key in `WordItem.features` that holds the gender value. */
+  readonly feature: string;
+  /** Gender value → definite article, in display order (e.g. m → der, f → die, n → das). */
+  readonly articles: Readonly<Record<string, string>>;
+  readonly pluralArticle?: string;
+}
+
+/** A form of a word that is a known, classifiable mistake when the base form was asked for. */
+export interface AlternateForm {
+  readonly text: string;
+  readonly code: ErrorCode;
+  readonly concept: ConceptId;
+}
+
+/**
+ * Everything language-specific the generic engine needs. Implemented by
+ * language packages (e.g. `@sprachzoo/lang-de`); core never knows German.
+ */
+export interface LanguageProfile {
+  readonly code: LangCode;
+  /** Concept ids this language uses for the generic error categories. */
+  readonly concepts: Readonly<Record<ConceptSlot, ConceptId>>;
+  readonly gender?: GenderSystem;
+
+  normalize(text: string): NormalizedText;
+  /** Whether the casing of this word is part of correct spelling (German nouns). */
+  isCaseSignificant(item: WordItem): boolean;
+  /** Called only when `isCaseSignificant`; true if `typed` is cased correctly. */
+  casingMatches(item: WordItem, typed: string): boolean;
+  /** Dictionary form as the learner should produce it, e.g. "der Löwe". */
+  citationForm(item: WordItem): string;
+  alternateForms(item: WordItem): readonly AlternateForm[];
+  /** Language-specific content checks; returns human-readable issues (empty = valid). */
+  validateItem(item: LearningItem): readonly string[];
+}
+
+export function genderOf(item: WordItem, profile: LanguageProfile): string | undefined {
+  const system = profile.gender;
+  if (!system) return undefined;
+  const value = item.features[system.feature];
+  return value != null && value in system.articles ? value : undefined;
+}
+
+export function articleFor(item: WordItem, profile: LanguageProfile): string | undefined {
+  const gender = genderOf(item, profile);
+  return gender === undefined ? undefined : profile.gender?.articles[gender];
+}
+
+export function sameStrict(profile: LanguageProfile, a: string, b: string): boolean {
+  return profile.normalize(a).strict === profile.normalize(b).strict;
+}
+
+export function sameLoose(profile: LanguageProfile, a: string, b: string): boolean {
+  const na = profile.normalize(a);
+  const nb = profile.normalize(b);
+  return na.strict === nb.strict || na.loose === nb.loose;
+}
+
+/** True if the word contains distinctions that the loose key drops (umlauts, accents). */
+export function hasDiacritics(profile: LanguageProfile, text: string): boolean {
+  const n = profile.normalize(text);
+  return n.strict !== n.loose;
+}
