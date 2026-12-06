@@ -3,10 +3,12 @@
 A browser management game (zoo tycoon) in which the player learns German by playing.
 Understanding German makes you play better; it never blocks basic play.
 
-> Status: **M0–M5 done**: language engine, learner model, zoo content, simulation core,
-> a playable UI with a Phaser map (place buildings, watch animals, click to inspect),
-> minigames that set quality, events with comprehension checks, Academy drills, progress
-> report, and saving to IndexedDB.
+> Status: **M0–M6 done.** Playable: build a zoo on a Phaser map; every building, animal and
+> feeding starts a short German minigame whose score sets quality; German events need the
+> right reaction (reading comprehension); orders are German sentences built from word
+> tiles (right = now, small slip = later, wrong word = misunderstood); the Academy drills
+> due and weak words; Progress shows mastery, weak spots, unlocks and exports weak words
+> as CSV. Everything adapts to what you know and is saved in the browser.
 
 ## Play
 
@@ -21,15 +23,16 @@ npm start          # builds the packages, then serves the app on http://localhos
 packages/
   core/        Pure TypeScript engine: no DOM, no rendering, no German. Fully unit-tested.
                language/   items, exercise contract, grading types, LanguageProfile interface
-               exercises/  translate-word, article-picker, reading-comprehension
+               exercises/  translate-word, article-picker, reading-comprehension, sentence-builder
                learner/    answer log, FSRS scheduler adapter, learner model, weakness service
                engine/     LanguageEngine facade (create → grade → log → learn)
                theme/      pack schema, validation, templates, unlock rules, LoadedTheme
-               game/       game state, rules reducer (actions, ticks, economy, events), Game facade
+               game/       state, rules reducer (actions, ticks, economy, events), commands,
+                           saves, Game facade
   lang-de/     German LanguageProfile: articles, umlaut/ß equivalences, noun capitalisation,
                declension tables, case-aware wrong-form detection
   theme-zoo/   Zoo pack: 84 items in 6 vocab sets, 6 animals, 4 structures, 3 resources,
-               17 event templates, 5 unlock rules. CONTENT.md = generated review sheet.
+               17 event templates, 5 commands, 5 unlock rules. CONTENT.md = generated review sheet.
 apps/
   web/         Angular 21 app + Phaser 4 map: renders state, dispatches actions, hosts minigames
 ```

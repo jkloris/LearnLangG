@@ -21,6 +21,12 @@ export const CONCEPT_SLOTS = [
   'diacritics',
   'spelling',
   'plural',
+  /** Sentence-level: word order (e.g. verb-second). */
+  'wordOrder',
+  /** Case / agreement endings on articles and nouns. */
+  'inflection',
+  /** Verb forms. */
+  'conjugation',
 ] as const;
 export type ConceptSlot = (typeof CONCEPT_SLOTS)[number];
 

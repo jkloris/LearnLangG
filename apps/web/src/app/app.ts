@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { AcademyComponent } from './academy.component';
+import { CommandsComponent } from './commands.component';
 import { EventsPanelComponent } from './events-panel.component';
 import { ExerciseComponent } from './exercise.component';
 import { GameService } from './game.service';
@@ -7,12 +8,13 @@ import { clockLabel, languageOutcomeOf, resourceName } from './presentation';
 import { ProgressComponent } from './progress.component';
 import { ZooViewComponent } from './zoo-view.component';
 
-type Tab = 'zoo' | 'events' | 'academy' | 'progress';
+type Tab = 'zoo' | 'events' | 'commands' | 'academy' | 'progress';
 
 @Component({
   selector: 'app-root',
   imports: [
     AcademyComponent,
+    CommandsComponent,
     EventsPanelComponent,
     ExerciseComponent,
     ProgressComponent,
@@ -59,6 +61,9 @@ type Tab = 'zoo' | 'events' | 'academy' | 'progress';
             }
             @case ('events') {
               <app-events-panel />
+            }
+            @case ('commands') {
+              <app-commands />
             }
             @case ('academy') {
               <app-academy />
@@ -107,6 +112,7 @@ export class App {
   readonly tabs: readonly { id: Tab; label: string }[] = [
     { id: 'zoo', label: 'Zoo' },
     { id: 'events', label: 'Events' },
+    { id: 'commands', label: 'Commands' },
     { id: 'academy', label: 'Academy' },
     { id: 'progress', label: 'Progress' },
   ];

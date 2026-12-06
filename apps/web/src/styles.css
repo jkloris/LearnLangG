@@ -401,6 +401,33 @@ li.done {
   width: 8rem;
 }
 
+.sentence {
+  min-height: 3rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+  padding: 0.5rem;
+  margin: 0.6rem 0;
+  border: 2px dashed var(--line);
+  border-radius: 8px;
+  background: #fbf8ee;
+}
+
+.tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.6rem;
+}
+
+.tile {
+  font-size: 1.05rem;
+  padding: 0.35rem 0.8rem;
+  background: #eef3fb;
+  border-color: #c7d5ea;
+}
+
 .toast {
   position: fixed;
   top: 4.5rem;

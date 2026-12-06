@@ -14,11 +14,13 @@ export * from './language/profile.js';
 export * from './language/word-matcher.js';
 export * from './exercises/article-picker.js';
 export * from './exercises/reading-comprehension.js';
+export * from './exercises/sentence-builder.js';
 export * from './exercises/translate-word.js';
 
 // learner model
 export * from './learner/answer-log.js';
 export * from './learner/answer-record.js';
+export * from './learner/export.js';
 export * from './learner/learner-model.js';
 export * from './learner/rating.js';
 export * from './learner/scheduler.js';
@@ -29,6 +31,7 @@ export * from './learner/weakness-stats.js';
 export * from './engine/language-engine.js';
 
 // theme packs
+export * from './theme/commands.js';
 export * from './theme/loaded-theme.js';
 export * from './theme/template.js';
 export * from './theme/theme-pack.js';
@@ -37,6 +40,7 @@ export * from './theme/validate.js';
 
 // simulation
 export * from './game/balance.js';
+export * from './game/commands.js';
 export * from './game/events.js';
 export * from './game/game.js';
 export * from './game/minigame.js';

@@ -156,6 +156,24 @@ describe('validateThemePack', () => {
     expect(issuesOf(toyPack())).toEqual([]);
   });
 
+  it('validates command templates against every possible target', () => {
+    const command = (text: Record<string, string>) => ({
+      ...toyPack(),
+      commands: [{ id: 'feed', action: 'feed' as const, cefr: 'A1' as const, text }],
+    });
+    expect(issuesOf(command({ xx: 'Mangxu {target:pl}', en: 'Feed the {target:pl}' }))).toEqual([]);
+    expect(issuesOf(command({ xx: 'Mangxu {animal}', en: 'Feed' }))).toEqual([
+      'command "feed" (xx) uses "{animal}"; commands have only {target}',
+    ]);
+    expect(issuesOf(command({ xx: 'Mangxu {target:dat.pl}', en: 'Feed {target}' }))).toEqual([
+      'command "feed" (xx) {target:dat.pl}: no form for kato',
+    ]);
+    expect(issuesOf(command({ xx: 'Mangxu!' }))).toEqual([
+      'command "feed" (xx) never uses {target}',
+      'command "feed" has no "en" text',
+    ]);
+  });
+
   it('reports schema errors with paths', () => {
     expect(issuesOf({ ...toyPack(), version: 'one' })[0]).toMatch(/^version:/);
     expect(issuesOf({ ...toyPack(), assets: { Box: { kind: 'shape' } } }).length).toBeGreaterThan(

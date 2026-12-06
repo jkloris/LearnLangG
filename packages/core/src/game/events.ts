@@ -141,6 +141,8 @@ export function raiseEvent(
   rng: Rng,
   choose: ItemChooser,
   uid: string,
+  /** Multiplies template weights, e.g. to favour texts at the learner's level. */
+  weightOf: (template: EventTemplate) => number = () => 1,
 ): ActiveEvent | null {
   const open = new Set(state.events.filter((e) => e.status === 'open').map((e) => e.templateId));
   if (open.size >= balance.eventMaxOpen) return null;
@@ -149,9 +151,10 @@ export function raiseEvent(
   );
   // A few attempts: a chosen template may not bind (e.g. no mood word fits).
   for (let attempt = 0; attempt < 4 && pool.length > 0; attempt++) {
-    const total = pool.reduce((sum, t) => sum + t.weight, 0);
+    const weight = (t: EventTemplate): number => t.weight * weightOf(t);
+    const total = pool.reduce((sum, t) => sum + weight(t), 0);
     let roll = rng.next() * total;
-    const template = pool.find((t) => (roll -= t.weight) < 0) ?? pool[pool.length - 1];
+    const template = pool.find((t) => (roll -= weight(t)) < 0) ?? pool[pool.length - 1];
     if (!template) return null;
     const bindings = bindTemplate(template, state, theme, rng, choose);
     if (bindings) {

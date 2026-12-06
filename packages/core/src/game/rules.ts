@@ -5,6 +5,7 @@ import type {
   AgentDef,
   Effect,
   EntityKind,
+  EventTemplate,
   ResourceDef,
   ResourceRole,
   StructureDef,
@@ -29,6 +30,8 @@ export interface SimContext {
   vocabMastery(setId: string): number;
   /** Chooses an item for an event slot; the Game prefers the learner's weak items. */
   readonly chooseItem: ItemChooser;
+  /** Optional weight multiplier for event templates (adaptive difficulty). */
+  readonly templateWeight?: (template: EventTemplate) => number;
 }
 
 export type DomainEvent =
@@ -510,6 +513,7 @@ function tick(sim: Sim): void {
       sim.rng,
       sim.ctx.chooseItem,
       `e${state.nextUid}`,
+      sim.ctx.templateWeight,
     );
     if (event) {
       state.nextUid++;

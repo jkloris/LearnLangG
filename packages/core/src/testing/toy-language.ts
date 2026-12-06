@@ -20,6 +20,9 @@ export const TOY_CONCEPTS = {
   diacritics: conceptId('xx.diacritics'),
   spelling: conceptId('xx.spelling'),
   plural: conceptId('xx.plural'),
+  wordOrder: conceptId('xx.word-order'),
+  inflection: conceptId('xx.inflection'),
+  conjugation: conceptId('xx.conjugation'),
 };
 
 export const toyProfile: LanguageProfile = {

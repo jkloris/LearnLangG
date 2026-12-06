@@ -47,7 +47,11 @@ export class GameService implements OnDestroy {
   /** Game hours per real tick interval: 0 = paused. */
   readonly speed = signal(1);
   readonly minigame = signal<MinigameRequest | undefined>(undefined);
-  readonly paused = computed(() => this.speed() === 0 || this.minigame() !== undefined);
+  /** Set while the player composes a command: time waits, as for minigames. */
+  readonly holdTime = signal(false);
+  readonly paused = computed(
+    () => this.speed() === 0 || this.minigame() !== undefined || this.holdTime(),
+  );
 
   readonly lastSaved = signal<number | undefined>(undefined);
   /** Big news (unlocks), shown briefly over the game. */

@@ -1,0 +1,27 @@
+import type { ItemId } from '../language/ids.js';
+import type { CommandAction, ThemePack } from './theme-pack.js';
+
+export const COMMAND_SLOT = 'target';
+
+export interface CommandTarget {
+  /** Entity id: agent, structure or resource. */
+  readonly id: string;
+  readonly itemId: ItemId;
+}
+
+/** What `{target}` can name for an action, in pack order. */
+export function commandTargets(pack: ThemePack, action: CommandAction): CommandTarget[] {
+  switch (action) {
+    case 'feed':
+    case 'addAgent':
+      return pack.agents
+        .filter((a) => a.housedIn.length > 0)
+        .map((a) => ({ id: a.id, itemId: a.itemId }));
+    case 'build':
+      return pack.structures.map((s) => ({ id: s.id, itemId: s.itemId }));
+    case 'buy':
+      return pack.resources
+        .filter((r) => pack.balancing[`resource.price.${r.id}`] !== undefined)
+        .map((r) => ({ id: r.id, itemId: r.itemId }));
+  }
+}

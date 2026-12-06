@@ -9,8 +9,10 @@ import {
   templateSyntaxIssues,
   type FormResolver,
 } from './template.js';
+import { COMMAND_SLOT, commandTargets } from './commands.js';
 import {
   ThemePackSchema,
+  type CommandTemplate,
   type EventTemplate,
   type Slot,
   type ThemePack,
@@ -62,6 +64,11 @@ class PackChecker {
     this.checkVocabSets();
     this.checkEntities();
     for (const t of this.pack.eventTemplates) this.checkTemplate(t);
+    this.unique(
+      'command',
+      this.pack.commands.map((c) => c.id),
+    );
+    for (const c of this.pack.commands) this.checkCommand(c);
     this.checkUnlocks();
     return this.issues;
   }
@@ -297,6 +304,46 @@ class PackChecker {
         );
         if (!covered) {
           this.issue(`event "${t.id}": no appropriate reaction when ${slot} = "${item.id}"`);
+        }
+      }
+    }
+  }
+
+  /** Command sentences must render for every possible target, in both languages. */
+  private checkCommand(c: CommandTemplate): void {
+    const where = `command "${c.id}"`;
+    const targets = commandTargets(this.pack, c.action).flatMap((t) => {
+      const item = this.items.get(t.itemId);
+      return item ? [item] : [];
+    });
+    if (targets.length === 0) this.issue(`${where}: nothing can be the target of "${c.action}"`);
+    const { target, base } = this.pack.languages;
+    for (const lang of [target, base]) {
+      const source = c.text[lang];
+      if (source === undefined) {
+        this.issue(`${where} has no "${lang}" text`);
+        continue;
+      }
+      for (const s of templateSyntaxIssues(source)) this.issue(`${where} (${lang}): ${s}`);
+      const resolve = lang === target ? targetFormResolver(this.profile) : baseFormResolver(lang);
+      const slots = parseTemplate(source).filter((t) => t.kind === 'slot');
+      if (lang === target && slots.length === 0) {
+        this.issue(`${where} (${lang}) never uses {${COMMAND_SLOT}}`);
+      }
+      for (const token of slots) {
+        if (token.slot !== COMMAND_SLOT) {
+          this.issue(
+            `${where} (${lang}) uses "{${token.slot}}"; commands have only {${COMMAND_SLOT}}`,
+          );
+          continue;
+        }
+        const missing = targets
+          .filter((i) => resolve(i, token.form) === undefined)
+          .map((i) => i.id);
+        if (missing.length > 0) {
+          this.issue(
+            `${where} (${lang}) {${token.slot}:${token.form ?? ''}}: no form for ${missing.join(', ')}`,
+          );
         }
       }
     }

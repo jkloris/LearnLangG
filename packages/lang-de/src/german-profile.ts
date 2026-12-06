@@ -29,6 +29,9 @@ export const GERMAN_CONCEPTS = {
   diacritics: conceptId('orthography.umlaut'),
   spelling: conceptId('orthography.spelling'),
   plural: conceptId('morphology.plural'),
+  wordOrder: conceptId('syntax.word-order'),
+  inflection: conceptId('grammar.case'),
+  conjugation: conceptId('grammar.conjugation'),
 } as const satisfies Readonly<Record<ConceptSlot, ConceptId>>;
 
 /** Further German concepts used by grading and content tags. */

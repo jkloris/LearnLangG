@@ -1,5 +1,5 @@
 import { Component, computed, inject } from '@angular/core';
-import type { UnlockCondition } from '@sprachzoo/core';
+import { itemReport, toCsv, type UnlockCondition } from '@sprachzoo/core';
 import { GameService } from './game.service';
 import { baseName, conceptLabel, entityName, percent, targetName } from './presentation';
 
@@ -49,7 +49,10 @@ import { baseName, conceptLabel, entityName, percent, targetName } from './prese
           }
         </table>
       }
-      <ng-content />
+      <p>
+        <button type="button" (click)="exportCsv()">Export weak words (CSV)</button>
+        <small class="muted"> for flashcards or a spreadsheet</small>
+      </p>
     </section>
 
     <section>
@@ -127,6 +130,50 @@ export class ProgressComponent {
       })),
     }));
   });
+
+  /**
+   * Weak words first (most errors); if there are none yet, every word seen so far,
+   * least mastered first.
+   */
+  exportCsv(): void {
+    const core = this.game.core;
+    let ids = core.weakness.getWeakItems(Infinity);
+    if (ids.length === 0) {
+      ids = core.model.seenItemIds().sort((a, b) => core.itemMastery(a) - core.itemMastery(b));
+    }
+    if (ids.length === 0) {
+      this.game.note('Nothing to export yet: answer some questions first', 'info');
+      return;
+    }
+    const rows = itemReport(ids, {
+      items: this.game.theme.items,
+      profile: this.game.theme.profile,
+      baseLang: this.game.theme.baseLang,
+      model: core.model,
+      now: Date.now(),
+    });
+    const csv = toCsv(
+      ['german', 'article', 'plural', 'english', 'topic', 'mastery', 'error_count'],
+      rows.map((r) => [
+        r.word,
+        r.article,
+        r.plural,
+        r.translation,
+        r.topic,
+        r.mastery,
+        r.errorCount,
+      ]),
+    );
+    const url = URL.createObjectURL(new Blob(['﻿', csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `weak-words-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    setTimeout(() => {
+      URL.revokeObjectURL(url);
+    }, 1000);
+    this.game.note(`Exported ${rows.length} words`, 'good');
+  }
 
   private conditionText(c: UnlockCondition): string {
     const theme = this.game.theme;

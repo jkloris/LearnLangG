@@ -1,6 +1,6 @@
 import type { Clock } from '../shared/clock.js';
 import { createRng, type Rng } from '../shared/rng.js';
-import { sequentialIds } from '../shared/ids.js';
+import { sequentialIds, type IdGenerator } from '../shared/ids.js';
 import { ExerciseRegistry, type Exercise, type LanguageEnv } from '../language/exercise.js';
 import type { ItemId } from '../language/ids.js';
 import { createArticlePicker } from '../exercises/article-picker.js';
@@ -8,7 +8,12 @@ import {
   comprehensionExercise,
   createReadingComprehension,
 } from '../exercises/reading-comprehension.js';
+import {
+  createSentenceBuilder,
+  type SentenceBuilderExercise,
+} from '../exercises/sentence-builder.js';
 import { createTranslateWord } from '../exercises/translate-word.js';
+import type { Cefr } from '../language/items.js';
 import { LanguageEngine, type SubmissionResult } from '../engine/language-engine.js';
 import type { AnswerLog } from '../learner/answer-log.js';
 import type { AnswerContext, AnswerRecord } from '../learner/answer-record.js';
@@ -18,6 +23,12 @@ import { WeaknessService } from '../learner/weakness-service.js';
 import type { EventInstance, LoadedTheme } from '../theme/loaded-theme.js';
 import { ruleStatus, type RuleStatus } from '../theme/unlocks.js';
 import { balanceOf, type Balance } from './balance.js';
+import {
+  commandExercise,
+  commandOptions,
+  commandStillPossible,
+  type CommandOption,
+} from './commands.js';
 import type { ItemChooser } from './events.js';
 import {
   chooseExerciseType,
@@ -74,6 +85,7 @@ export class Game {
   readonly balance: Balance;
   private readonly engine: LanguageEngine;
   private readonly languageRng: Rng;
+  private readonly commandIds: IdGenerator;
   private readonly listeners = new Set<StateListener>();
   private current: GameState;
 
@@ -87,7 +99,8 @@ export class Game {
     this.registry = new ExerciseRegistry()
       .register(createTranslateWord())
       .register(createArticlePicker())
-      .register(createReadingComprehension());
+      .register(createReadingComprehension())
+      .register(createSentenceBuilder());
     this.model = LearnerModel.replay(records, {
       items: theme.items,
       scheduler: createFsrsScheduler(),
@@ -101,6 +114,7 @@ export class Game {
     });
     // Ids must stay unique across sessions because the log persists.
     const session = clock.now().toString(36);
+    this.commandIds = sequentialIds(`c${session}-`);
     this.engine = new LanguageEngine({
       env: this.env,
       registry: this.registry,
@@ -160,7 +174,18 @@ export class Game {
       theme: this.theme,
       vocabMastery: (set) => this.vocabMastery(set),
       chooseItem: this.chooseItem,
+      templateWeight: (t) => levelWeight(t.cefr, this.learnerLevel()),
     };
+  }
+
+  /**
+   * The learner's rough CEFR level from mean word mastery. Events above it
+   * become rarer, so texts stay mostly understandable (adaptive difficulty).
+   */
+  learnerLevel(): Cefr {
+    const words = this.theme.items.words().map((w) => w.id);
+    const m = this.model.masteryOf(words, this.options.clock.now());
+    return m < 0.15 ? 'A1' : m < 0.4 ? 'A2' : m < 0.7 ? 'B1' : 'B2';
   }
 
   private readonly chooseItem: ItemChooser = (candidates, rng) => {
@@ -226,6 +251,45 @@ export class Game {
     return ids.map((id) => this.planMinigame(id)).filter((p) => p !== undefined);
   }
 
+  // ---------------------------------------------------------------- commands
+
+  /** Orders the player could give right now, as word-tile sentences. */
+  commandOptions(): CommandOption[] {
+    return commandOptions(this.current, this.theme);
+  }
+
+  /** The word-tile exercise for a command, harder for well-known target words. */
+  planCommand(option: CommandOption): MinigamePlan & { exercise: SentenceBuilderExercise } {
+    const config = this.options.minigame ?? DEFAULT_MINIGAME;
+    const difficulty = minigameDifficulty(this.itemMastery(option.targetItem), config);
+    const exercise = commandExercise(
+      option,
+      this.theme,
+      this.languageRng,
+      this.commandIds,
+      difficulty,
+    );
+    // Sentences take longer than single words.
+    return { exercise, difficulty, timeLimitMs: 2 * minigameTimeLimit(difficulty, config) };
+  }
+
+  /**
+   * Grades the arranged tiles (context `command`) and hands the action to the
+   * simulation: correct → now, minor slip → delayed, major → misunderstood.
+   */
+  async giveCommand(
+    option: CommandOption,
+    exercise: SentenceBuilderExercise,
+    tiles: readonly string[],
+    responseTimeMs: number,
+  ): Promise<{ submission: SubmissionResult; action: ActionResult | undefined }> {
+    const submission = await this.answer(exercise, tiles, 'command', responseTimeMs);
+    const action = commandStillPossible(option, this.current, this.theme)
+      ? this.dispatchCommand(option.action, submission.grade)
+      : undefined;
+    return { submission, action };
+  }
+
   // ---------------------------------------------------------------- events
 
   openEvents(): OpenEvent[] {
@@ -251,4 +315,12 @@ export class Game {
     const action = this.dispatch({ type: 'react', eventUid, reactionId });
     return { submission, action, instance };
   }
+}
+
+const CEFR_ORDER: readonly Cefr[] = ['A1', 'A2', 'B1', 'B2'];
+
+/** Templates at or below the learner's level: full weight; one above: rarer; more: rare. */
+export function levelWeight(template: Cefr, learner: Cefr): number {
+  const gap = CEFR_ORDER.indexOf(template) - CEFR_ORDER.indexOf(learner);
+  return gap <= 0 ? 1 : gap === 1 ? 0.35 : 0.1;
 }

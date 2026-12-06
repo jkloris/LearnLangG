@@ -199,6 +199,27 @@ export const UnlockRuleSchema = z.strictObject({
 });
 export type UnlockRule = z.infer<typeof UnlockRuleSchema>;
 
+// ---------------------------------------------------------------- commands
+
+export const COMMAND_ACTIONS = ['feed', 'build', 'addAgent', 'buy'] as const;
+export type CommandAction = (typeof COMMAND_ACTIONS)[number];
+
+/**
+ * A sentence the player builds from word tiles to give an order. `text` holds the
+ * target-language sentence and the base-language instruction; both use the one
+ * slot `{target}`, filled with what the action is about: the animal to feed or
+ * add, the structure to build, the resource to buy. `distractors` are extra wrong
+ * tiles, typically wrong verb forms (they count as conjugation slips).
+ */
+export const CommandTemplateSchema = z.strictObject({
+  id: ContentIdSchema,
+  action: z.enum(COMMAND_ACTIONS),
+  cefr: CefrSchema,
+  text: LocalizedSchema,
+  distractors: z.array(z.string().min(1)).default([]),
+});
+export type CommandTemplate = z.infer<typeof CommandTemplateSchema>;
+
 // ---------------------------------------------------------------- pack
 
 export const ThemePackSchema = z.strictObject({
@@ -214,6 +235,7 @@ export const ThemePackSchema = z.strictObject({
   descriptors: z.array(DescriptorSchema).default([]),
   eventTemplates: z.array(EventTemplateSchema),
   unlockRules: z.array(UnlockRuleSchema),
+  commands: z.array(CommandTemplateSchema).default([]),
   assets: z.record(ContentIdSchema, AssetSchema),
   /** Free-form tuning numbers read by the simulation. */
   balancing: z.record(z.string().min(1), z.number()),

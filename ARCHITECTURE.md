@@ -232,6 +232,37 @@ core's `fits`, so the ghost turns red exactly when the reducer would answer `blo
 The Phaser loop runs outside Angular change detection, and the map is loaded with
 `@defer`, so Phaser (~1.4 MB) is a lazy chunk and the first screen stays light.
 
+### ADR-018 Commands are sentences built from word tiles
+
+The spec's "severity → instant / delayed / misunderstood" lives here. Packs define command
+templates (`commands`: action, CEFR, target-language sentence + base-language instruction
+with one `{target}` slot, extra wrong verb forms). Core lists the orders possible in the
+current state (`commandOptions`: feed the hungriest home of a species, add an animal where
+there is room, build at a free spot, buy supplies) and turns one into a
+`sentence-builder` exercise: the sentence's words plus distractors chosen by difficulty:
+other forms of the target (_ein/einem_ for _einen_, _Löwe_ for _Löwen_), wrong verb forms
+from the pack, and the same form of another target.
+
+Grading compares tiles after the profile's normalisation (so _fuettern_ = _füttern_): a
+permutation is `WORD_ORDER`; a form/verb distractor is `WRONG_CASE_ENDING` /
+`WRONG_CONJUGATION` (all minor, attributed to the item whose tile was wrong); another
+word or missing words is `UNKNOWN_WORD` (major). `applyCommand` then runs the action now,
+queues it for `command.delayTicks`, or charges `command.misunderstoodCost`. `LanguageProfile`
+gained three concept slots for this (`wordOrder`, `inflection`, `conjugation`).
+
+### ADR-019 Adaptive difficulty
+
+Three dials, all driven by the learner model. Per item: minigame and command difficulty =
+0.25 + 0.6 × mastery (fewer hints, less time, more distractors). Per text: event templates
+above the learner's rough CEFR level (from mean word mastery) get weight ×0.35 (one level
+up) or ×0.1, so most events stay readable while harder ones still appear. Per content:
+event slots and Academy sessions prefer due and weak items (ADR-008).
+
+The Progress tab exports weak words as CSV (`german, article, plural, english, topic,
+mastery, error_count`; RFC 4180, UTF-8 with BOM for spreadsheet apps). Rows come from
+core's `itemReport`, which reads article and plural through the `LanguageProfile`
+(gender system, `WRONG_PLURAL` alternate form), so it is not German-specific.
+
 ## Known limitations
 
 - Masculine/neuter genitive singular exists only where stored (animals have it). A
@@ -240,6 +271,7 @@ The Phaser loop runs outside Angular change detection, and the map is loaded wit
 - Weather and supplier events have no simulated weather or market behind them; they
   are flavour plus comprehension practice.
 - Reaction labels exist only in the base language.
-- Translate-word supports word items only; phrases come with the sentence builder (M6).
+- Translate-word supports word items only. Commands cover feeding, building, buying and
+  adding animals; there are no free-form sentences.
 - German item validation only knows nouns' features so far; verbs/adjectives get
   feature schemas when exercises need them.
