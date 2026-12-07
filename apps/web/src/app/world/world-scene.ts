@@ -22,6 +22,7 @@ import {
   type Cell,
   type GameState,
   type LoadedTheme,
+  type Skin,
   type StructureDef,
   type StructureInstance,
 } from '@sprachzoo/core';
@@ -173,6 +174,8 @@ export class WorldScene extends Phaser.Scene {
   private landLayer: Phaser.GameObjects.Container | undefined;
   private landShown = '';
   private groundLayer: Phaser.GameObjects.Graphics | undefined;
+  /** Ground with a tile image, above the plain fills. */
+  private groundTiles: Phaser.GameObjects.Container | undefined;
   private groundShown = '';
   private decorLayer: Phaser.GameObjects.Container | undefined;
   private decorShown = '';
@@ -218,7 +221,14 @@ export class WorldScene extends Phaser.Scene {
     g.lineStyle(1, GRID, 0.5);
     for (let x = 0; x <= this.mapW; x++) g.lineBetween(x * TILE, 0, x * TILE, this.mapH * TILE);
     for (let y = 0; y <= this.mapH; y++) g.lineBetween(0, y * TILE, this.mapW * TILE, y * TILE);
+    // Pixel art stays crisp when zoomed.
+    for (const [key, asset] of Object.entries(this.theme.pack.assets)) {
+      if (asset.kind === 'image' && this.textures.exists(key)) {
+        this.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
+      }
+    }
     this.groundLayer = this.add.graphics().setDepth(0.5);
+    this.groundTiles = this.add.container(0, 0).setDepth(0.6);
     this.drawEntrance();
     this.decorLayer = this.add.container(0, 0).setDepth(1.5);
     this.landLayer = this.add.container(0, 0).setDepth(7);
@@ -461,20 +471,37 @@ export class WorldScene extends Phaser.Scene {
   /** Ground laid on the open land. */
   private syncGround(state: GameState): void {
     const g = this.groundLayer;
-    if (!g) return;
+    const tiles = this.groundTiles;
+    if (!g || !tiles) return;
     const signature = JSON.stringify(state.groundAt);
     if (signature === this.groundShown) return;
     this.groundShown = signature;
     g.clear();
+    tiles.removeAll(true);
     let i = 0;
     for (const [k, t] of Object.entries(state.groundAt)) {
       const [cx = 0, cy = 0] = k.split(',').map(Number);
       const def = this.theme.terrain(t);
+      const tile = this.groundTile(def?.sprite, cx * TILE, cy * TILE);
+      if (tile) {
+        tiles.add(tile);
+        continue;
+      }
       const color = def ? toColor(def.color) : GRASS;
       g.fillStyle(color);
       g.fillRect(cx * TILE, cy * TILE, TILE, TILE);
       this.groundPattern(g, t, color, cx * TILE, cy * TILE, i++);
     }
+  }
+
+  /** A ground type's tile image for one cell, if it has one. */
+  private groundTile(
+    sprite: string | undefined,
+    x: number,
+    y: number,
+  ): Phaser.GameObjects.Image | undefined {
+    if (sprite === undefined || this.theme.pack.assets[sprite]?.kind !== 'image') return undefined;
+    return this.add.image(x, y, sprite).setOrigin(0).setDisplaySize(TILE, TILE);
   }
 
   /** Natural things standing on the open land. */
@@ -560,7 +587,7 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
-  private skinOf(s: StructureInstance): { color: string; accent?: string } | undefined {
+  private skinOf(s: StructureInstance): Skin | undefined {
     return s.skin ? this.theme.pack.skins.find((k) => k.id === s.skin) : undefined;
   }
 
@@ -572,10 +599,12 @@ export class WorldScene extends Phaser.Scene {
     const { w: cw, h: ch } = sizeOf(this.theme, s);
     const w = cw * TILE;
     const h = ch * TILE;
-    const asset = this.theme.pack.assets[def.sprite];
+    // A skin may bring its own picture of the structure (another roof).
+    const key = this.skinOf(s)?.sprites?.[def.id] ?? def.sprite;
+    const asset = this.theme.pack.assets[key];
     const container = this.add.container(s.x * TILE, s.y * TILE).setDepth(1);
     if (asset?.kind === 'image') {
-      container.add(this.add.image(0, 0, def.sprite).setOrigin(0).setDisplaySize(w, h));
+      container.add(this.add.image(0, 0, key).setOrigin(0).setDisplaySize(w, h));
     } else if (def.ground !== undefined) {
       this.drawHabitat(container, def, s, cw, ch);
     } else if (def.category === 'path') {
@@ -627,6 +656,7 @@ export class WorldScene extends Phaser.Scene {
     ch: number,
   ): void {
     const g = this.add.graphics();
+    const tiles: Phaser.GameObjects.Image[] = [];
     const ground = groundOf(this.theme, s);
     const fallback = this.theme.terrain(def.ground ?? '');
     const skin = this.skinOf(s);
@@ -642,6 +672,12 @@ export class WorldScene extends Phaser.Scene {
           const mine = contains(this.theme, s, { x: s.x + cx, y: s.y + cy });
           const t = mine ? (ground[cy * cw + cx] ?? def.ground ?? '') : (def.ground ?? '');
           const tdef = mine ? this.theme.terrain(t) : fallback;
+          const tile =
+            area > 0.999 ? this.groundTile(tdef?.sprite, cx * TILE, cy * TILE) : undefined;
+          if (tile) {
+            tiles.push(tile);
+            continue;
+          }
           const color = tdef ? toColor(tdef.color) : GRASS;
           g.fillStyle(color);
           g.fillPoints(
@@ -672,6 +708,11 @@ export class WorldScene extends Phaser.Scene {
         const x = (i % cw) * TILE;
         const y = Math.floor(i / cw) * TILE;
         const tdef = this.theme.terrain(t);
+        const tile = this.groundTile(tdef?.sprite, x, y);
+        if (tile) {
+          tiles.push(tile);
+          return;
+        }
         const color = tdef ? toColor(tdef.color) : GRASS;
         g.fillStyle(color);
         g.fillRect(x, y, TILE, TILE);
@@ -690,7 +731,8 @@ export class WorldScene extends Phaser.Scene {
         g.fillRect(cw * TILE - 3, y * TILE - 2, 5, 5);
       }
     }
-    container.add(g);
+    // Tiled cells first, then the plain fills and the fence over them.
+    container.add([...tiles, g]);
     for (const item of s.items ?? []) {
       const fdef = this.theme.furnishing(item.defId);
       if (!fdef) continue;
@@ -828,7 +870,7 @@ export class WorldScene extends Phaser.Scene {
     y: number,
   ): Phaser.GameObjects.GameObject {
     const r = 11;
-    if (asset?.kind === 'image') return this.add.image(x, y, key).setDisplaySize(2 * r, 2 * r);
+    if (asset?.kind === 'image') return this.add.image(x, y, key).setDisplaySize(TILE, TILE);
     const color = asset ? toColor(asset.color) : 0x444444;
     const g = this.add.graphics({ x, y });
     g.fillStyle(0x000000, 0.2);
@@ -958,7 +1000,9 @@ export class WorldScene extends Phaser.Scene {
   ): Phaser.GameObjects.Container {
     const c = this.add.container(0, 0);
     if (asset?.kind === 'image') {
-      c.add(this.add.image(0, 0, key).setDisplaySize(r * 2, r * 2));
+      // Sprites are pixel art for a whole cell: big walkers fill one, small ones three quarters.
+      const size = r >= 10 ? TILE : (TILE * 3) / 4;
+      c.add(this.add.image(0, 0, key).setDisplaySize(size, size));
       return c;
     }
     const color = asset ? toColor(asset.color) : 0xffffff;
@@ -994,6 +1038,9 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     shape.setPosition(shape.x + (dx / dist) * step, shape.y + (dy / dist) * step);
+    // Sprites face right; turn them round when walking left.
+    const sprite = shape.list[0];
+    if (sprite instanceof Phaser.GameObjects.Image && Math.abs(dx) > 1) sprite.setFlipX(dx < 0);
   }
 
   // ------------------------------------------------------------ input

@@ -204,6 +204,7 @@ class PackChecker {
     );
     for (const t of pack.terrains) {
       ref(`terrain "${t.id}"`, t.itemId);
+      sprite(`terrain "${t.id}"`, t.sprite);
       amounts(`terrain "${t.id}"`, t.cost);
     }
     for (const f of pack.furnishings) {
@@ -617,6 +618,11 @@ class PackChecker {
       if (!this.items.has(s.itemId)) this.issue(`${where} references unknown item "${s.itemId}"`);
       for (const id of s.appliesTo) {
         if (!this.structures.has(id)) this.issue(`${where} applies to unknown structure "${id}"`);
+      }
+      for (const [id, asset] of Object.entries(s.sprites ?? {})) {
+        if (!s.appliesTo.includes(id))
+          this.issue(`${where} has a sprite for "${id}" it does not apply to`);
+        if (!(asset in pack.assets)) this.issue(`${where} references unknown asset "${asset}"`);
       }
       amounts(where, s.cost);
     }

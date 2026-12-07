@@ -162,7 +162,7 @@ export class MiniMapComponent {
     const def = theme.structure(s.defId);
     const { w, h } = sizeOf(theme, s);
     const asset = def ? theme.pack.assets[def.sprite] : undefined;
-    const color = asset?.kind === 'shape' ? asset.color : '#aaaaaa';
+    const color = asset?.color ?? '#aaaaaa';
     const kind =
       def?.ground !== undefined ? 'habitat' : def?.category === 'path' ? 'path' : 'building';
     return {

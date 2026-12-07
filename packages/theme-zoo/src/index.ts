@@ -4,9 +4,9 @@ import { commands } from './content/commands.js';
 import { directions, goals, reports } from './content/daily.js';
 import { descriptors } from './content/descriptors.js';
 import { drills } from './content/drills.js';
+import { assets, groundSprites, skinSprites } from './content/assets.js';
 import {
   agents,
-  assets,
   balancing,
   furnishings,
   resources,
@@ -19,6 +19,10 @@ import { placements } from './content/placements.js';
 import { eventTemplates } from './content/events.js';
 import { unlockRules } from './content/unlocks.js';
 import { items, vocabSets } from './content/vocabulary.js';
+
+function withSprite<T extends object>(def: T, sprite: string | undefined): T {
+  return sprite === undefined ? def : { ...def, sprite };
+}
 
 /** Raw zoo pack data (German for English speakers). Validate with `loadZooTheme`. */
 export const zooPack: ThemePackInput = {
@@ -36,14 +40,14 @@ export const zooPack: ThemePackInput = {
   unlockRules,
   commands,
   drills,
-  terrains,
+  terrains: terrains?.map((t) => withSprite(t, groundSprites[t.id])),
   furnishings,
   placements,
   reports,
   goals,
   directions,
   research,
-  skins,
+  skins: skins?.map((s) => (skinSprites[s.id] ? { ...s, sprites: skinSprites[s.id] } : s)),
   achievements,
   announcements,
   assets,

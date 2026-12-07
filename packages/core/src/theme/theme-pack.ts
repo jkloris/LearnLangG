@@ -32,11 +32,16 @@ export const AssetSchema = z.discriminatedUnion('kind', [
     color: z.string().regex(/^#[0-9a-fA-F]{6}$/u),
     label: z.string().min(1).max(3).optional(),
   }),
+  /** An image file; `color` stands in for it where only a colour fits (the mini-map). */
   z.strictObject({
     kind: z.literal('image'),
     src: z.string().min(1),
     frameWidth: z.number().int().positive().optional(),
     frameHeight: z.number().int().positive().optional(),
+    color: z
+      .string()
+      .regex(/^#[0-9a-fA-F]{6}$/u)
+      .optional(),
   }),
 ]);
 export type Asset = z.infer<typeof AssetSchema>;
@@ -113,6 +118,8 @@ export const TerrainDefSchema = z.strictObject({
   itemId: ItemIdSchema,
   /** Fill colour for the placeholder art. */
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/u),
+  /** A tile drawn once per cell instead of the plain colour. */
+  sprite: ContentIdSchema.optional(),
   cost: AmountsSchema,
 });
 export type TerrainDef = z.infer<typeof TerrainDefSchema>;
@@ -307,6 +314,8 @@ export const SkinSchema = z.strictObject({
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/u)
     .optional(),
+  /** Per structure id: the asset drawn instead of the structure's own sprite. */
+  sprites: z.record(ContentIdSchema, ContentIdSchema).optional(),
   cost: AmountsSchema.default({}),
 });
 export type Skin = z.infer<typeof SkinSchema>;

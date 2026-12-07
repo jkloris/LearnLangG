@@ -222,6 +222,40 @@ describe('validateThemePack', () => {
     );
   });
 
+  it('checks the sprites of ground types and skins', () => {
+    const pack = toyPack();
+    const [structure] = pack.structures;
+    if (!structure) throw new Error('fixture');
+    const issues = issuesOf({
+      ...pack,
+      assets: {
+        ...pack.assets,
+        tile: { kind: 'image', src: 'tile.png', color: '#00aa00' },
+      },
+      terrains: [
+        { id: 'meadow', itemId: structure.itemId, color: '#00aa00', sprite: 'tile', cost: {} },
+        { id: 'mud', itemId: structure.itemId, color: '#663300', sprite: 'nope', cost: {} },
+      ],
+      skins: [
+        {
+          id: 'red',
+          itemId: structure.itemId,
+          appliesTo: [structure.id],
+          color: '#aa0000',
+          sprites: { [structure.id]: 'gone', other: 'tile' },
+        },
+      ],
+    });
+    expect(issues).toEqual(
+      expect.arrayContaining([
+        'terrain "mud" references unknown asset "nope"',
+        'skin "red" references unknown asset "gone"',
+        'skin "red" has a sprite for "other" it does not apply to',
+      ]),
+    );
+    expect(issues.join('\n')).not.toMatch(/"meadow"|asset "tile"/u);
+  });
+
   it('checks every template form for every possible slot filler', () => {
     const pack = toyPack();
     const [event] = pack.eventTemplates;
