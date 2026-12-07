@@ -10,11 +10,21 @@ export function shortcutKey(host: HTMLElement, e: KeyboardEvent): string | undef
   if (target && (/^(INPUT|TEXTAREA|SELECT)$/u.test(target.tagName) || target.isContentEditable)) {
     return undefined;
   }
+  return onTop(host) ? e.key : undefined;
+}
+
+/** Whether `host` is visible and in the topmost overlay (or no overlay is open). */
+export function onTop(host: HTMLElement): boolean {
   const overlays = document.querySelectorAll('.overlay');
   const top = overlays[overlays.length - 1];
-  if (top && !top.contains(host)) return undefined;
-  if (!host.isConnected || host.getClientRects().length === 0) return undefined;
-  return e.key;
+  if (top && !top.contains(host)) return false;
+  return host.isConnected && host.getClientRects().length > 0;
+}
+
+/** Alt + a letter: a shortcut that also works while typing in a field. */
+export function altLetter(host: HTMLElement, e: KeyboardEvent, letter: string): boolean {
+  if (e.defaultPrevented || !e.altKey || e.ctrlKey || e.metaKey) return false;
+  return e.code === `Key${letter.toUpperCase()}` && onTop(host);
 }
 
 /** Enter on a focused button already clicks it: don't act twice. */

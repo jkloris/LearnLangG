@@ -1021,3 +1021,18 @@ button.command .icon {
 .mark-known {
   margin: 0.4rem 0 0;
 }
+
+.mark-known button {
+  font-size: 0.9em;
+}
+
+.mark-known .marked {
+  display: inline-block;
+  padding: 0.35rem 0.8rem;
+  border-radius: 999px;
+  background: #e3f4dc;
+  border: 1px solid #5aa84a;
+  color: #24601a;
+  font-weight: 600;
+  animation: pop-in 0.35s ease-out both;
+}

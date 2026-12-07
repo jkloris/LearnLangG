@@ -13,7 +13,7 @@ import {
 } from '@angular/core';
 import type { AnswerContext, GradeResult, MinigamePlan } from '@sprachzoo/core';
 import { GameService } from './game.service';
-import { digitIndex, digitLabel, enterOnButton, shortcutKey } from './keys';
+import { altLetter, digitIndex, digitLabel, enterOnButton, shortcutKey } from './keys';
 import {
   ERROR_LABELS,
   isArticlePicker,
@@ -172,19 +172,24 @@ import { TileBuilderComponent } from './tile-builder.component';
       }
       @if (masterable(); as word) {
         <p class="mark-known">
-          <button
-            type="button"
-            class="link"
-            title="You won’t be quizzed on it for a while. A wrong answer later brings it back."
-            (click)="markMastered()"
-          >
-            @if (grade()) {
-              ✓ I know <span class="de">{{ word }}</span> — mark as mastered
-            } @else {
-              ✓ I already know this word — mark as mastered
-            }
-          </button>
-          <small class="muted">(M)</small>
+          @if (markedKnown()) {
+            <span class="marked" role="status"
+              >✓ Marked as mastered: <span class="de">{{ word }}</span></span
+            >
+          } @else {
+            <button
+              type="button"
+              title="You won’t be quizzed on it for a while. A wrong answer later brings it back."
+              (click)="markMastered()"
+            >
+              @if (grade()) {
+                ✓ I know <span class="de">{{ word }}</span> — mark as mastered
+              } @else {
+                ✓ I already know this word — mark as mastered
+              }
+            </button>
+            <small class="muted"><kbd>Alt</kbd>+<kbd>M</kbd></small>
+          }
         </p>
       }
       @if (!grade()) {
@@ -294,15 +299,23 @@ export class ExerciseComponent implements OnDestroy {
     return item?.kind === 'word' ? targetName(this.game.theme, item.id) : undefined;
   });
 
+  /** Shown for a moment after marking, before the next question. */
+  readonly markedKnown = signal(false);
+
   async markMastered(): Promise<void> {
     if (this.marking) return;
     this.marking = true;
     this.stopTimer();
     const graded = this.grade();
-    await this.game.core.markMastered(this.plan().exercise, this.context());
+    const plan = this.plan();
+    await this.game.core.markMastered(plan.exercise, this.context());
     this.game.answered();
     this.game.note(`Marked as mastered: ${this.masterable() ?? ''}`, 'good');
-    this.mastered.emit(graded);
+    this.markedKnown.set(true);
+    setTimeout(() => {
+      // Still the same question (the player may have moved on meanwhile)?
+      if (this.plan() === plan) this.mastered.emit(graded);
+    }, 900);
   }
 
   revealChoices(): void {
@@ -312,6 +325,12 @@ export class ExerciseComponent implements OnDestroy {
 
   @HostListener('document:keydown', ['$event'])
   onKey(e: KeyboardEvent): void {
+    // Alt+M works while typing an answer; plain M only outside the answer field.
+    if (altLetter(this.host.nativeElement, e, 'm') && this.masterable() !== undefined) {
+      e.preventDefault();
+      void this.markMastered();
+      return;
+    }
     const key = shortcutKey(this.host.nativeElement, e);
     if (key === undefined) return;
     if ((key === 'm' || key === 'M') && this.masterable() !== undefined) {
@@ -361,6 +380,7 @@ export class ExerciseComponent implements OnDestroy {
       this.grade.set(undefined);
       this.submitting = false;
       this.marking = false;
+      this.markedKnown.set(false);
       this.started = performance.now();
       this.timeLeftPct.set(100);
       this.stopTimer();
