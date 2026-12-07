@@ -16,6 +16,7 @@ import {
   applyCommand,
   findFreeSpot,
   initializeUnlocks,
+  landmarks,
   workCapacity,
   type ActionResult,
   type SimContext,
@@ -433,6 +434,20 @@ describe('daily goals and visitor questions', () => {
     expect(wrong.events).toContainEqual({ type: 'questionAnswered', uid: 'q2', correct: false });
     expect(wrong.state.resources.gxojo).toBe((s.resources.gxojo ?? 0) + 1);
     expect(wrong.state.questions).toHaveLength(0);
+  });
+
+  it('only asks about places a visitor can name unambiguously', () => {
+    const c = ctx();
+    const s = run(start(c), [
+      { type: 'build', structure: 'pordo', x: 0, y: 0 },
+      { type: 'addAgent', agent: 'kato', homeUid: 's1' },
+      { type: 'build', structure: 'pordo', x: 2, y: 0 },
+      { type: 'build', structure: 'pordo', x: 4, y: 0 },
+      { type: 'build', structure: 'butiko', x: 0, y: 2 },
+    ]);
+    // The 2nd and 3rd are both empty "pordo": neither can be named.
+    const [lions, , , shop] = s.structures.map((x) => x.uid);
+    expect(landmarks(s, c.theme).map((l) => l.uid)).toEqual([lions, shop]);
   });
 
   it('lets unanswered questions expire with a small penalty', () => {

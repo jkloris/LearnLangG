@@ -533,8 +533,20 @@ function applyEffect(
 // ------------------------------------------------------------------ the day
 
 /** Structures worth asking the way to or naming as landmarks (not paths). */
+/**
+ * Structures a visitor can name unambiguously: not paths, and the only one
+ * called that way (by its residents' species, else by its own kind), so
+ * "wo ist das Gehege?" is never asked while there are three enclosures.
+ */
 export function landmarks(state: GameState, theme: LoadedTheme): StructureInstance[] {
-  return state.structures.filter((s) => theme.structure(s.defId)?.category !== 'path');
+  const nameOf = (s: StructureInstance): string => {
+    const resident = state.agents.find((a) => a.homeUid === s.uid);
+    return resident ? `agent:${resident.defId}` : `structure:${s.defId}`;
+  };
+  const places = state.structures.filter((s) => theme.structure(s.defId)?.category !== 'path');
+  const count = new Map<string, number>();
+  for (const s of places) count.set(nameOf(s), (count.get(nameOf(s)) ?? 0) + 1);
+  return places.filter((s) => count.get(nameOf(s)) === 1);
 }
 
 function freeHomeFor(sim: Sim, def: AgentDef): boolean {
