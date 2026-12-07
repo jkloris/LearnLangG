@@ -1,6 +1,7 @@
 import { Component, computed, inject, input, output } from '@angular/core';
 import {
   capacityOf,
+  zooRating,
   type AgentDef,
   type AgentInstance,
   type ItemId,
@@ -8,7 +9,7 @@ import {
   type StructureInstance,
 } from '@sprachzoo/core';
 import { GameService } from './game.service';
-import { baseName, formatCost, targetName } from './presentation';
+import { baseName, formatCost, stars, targetName } from './presentation';
 import type { Tool } from './world/world-scene';
 import { ZooActions } from './zoo-actions.service';
 
@@ -30,6 +31,23 @@ const STAT_ORDER = ['hunger', 'thirst', 'happiness', 'health', 'stress', 'energy
   template: `
     @let s = game.state();
     @if (s) {
+      @if (rating(); as r) {
+        <section class="rating">
+          <h2>
+            Zoo rating <span class="stars">{{ r.label }}</span>
+            <small class="muted"
+              >{{ r.points }} points{{
+                r.next !== undefined ? ' · next star at ' + r.next : ''
+              }}</small
+            >
+          </h2>
+          <p class="small muted">
+            species {{ r.parts.species }} · habitats {{ r.parts.habitats }} · satisfaction
+            {{ r.parts.satisfaction }} · places for visitors {{ r.parts.facilities }}. Rated every
+            evening; each new best star opens more land (right of the white line) and new buildings.
+          </p>
+        </section>
+      }
       <section>
         <h2>Build</h2>
         @if (hint(); as h) {
@@ -168,6 +186,13 @@ export class ZooPanelComponent {
         },
       ];
     });
+  });
+
+  readonly rating = computed(() => {
+    const s = this.game.state();
+    if (!s) return undefined;
+    const r = zooRating(s, this.game.theme);
+    return { ...r, label: stars(s.stars) };
   });
 
   readonly groups = groupStructures(this.game.theme.pack.structures);

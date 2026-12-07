@@ -1,8 +1,9 @@
 import type { ThemePackInput } from '@sprachzoo/core';
 
 /**
- * Soft gating by vocabulary mastery. Unlocked from the start: Löwe, Affe,
- * Gehege, Weg, Futterstand, visitors and keepers.
+ * Animals: soft gating by vocabulary mastery. Buildings for visitors: by the
+ * zoo rating (stars). Unlocked from the start: Löwe, Affe, Gehege, Weg,
+ * Futterstand, Bank, Toilette, Wegweiser, visitors and keepers.
  */
 export const unlockRules: ThemePackInput['unlockRules'] = [
   {
@@ -32,5 +33,35 @@ export const unlockRules: ThemePackInput['unlockRules'] = [
     id: 'kiosk',
     unlocks: [{ kind: 'structure', id: 'kiosk' }],
     requires: [{ kind: 'vocabMastery', set: 'visitors', min: 0.3 }],
+  },
+  {
+    id: 'two-stars',
+    unlocks: [
+      { kind: 'structure', id: 'kiosk' },
+      { kind: 'structure', id: 'cafe' },
+      { kind: 'structure', id: 'eisstand' },
+      { kind: 'structure', id: 'spielplatz' },
+      { kind: 'structure', id: 'pflasterweg' },
+    ],
+    requires: [{ kind: 'rating', min: 2 }],
+  },
+  {
+    id: 'three-stars',
+    unlocks: [
+      { kind: 'structure', id: 'souvenirladen' },
+      { kind: 'structure', id: 'buehne' },
+      { kind: 'structure', id: 'holzsteg' },
+    ],
+    requires: [{ kind: 'rating', min: 3 }],
+  },
+  {
+    id: 'four-stars',
+    unlocks: [{ kind: 'structure', id: 'streichelzoo' }],
+    requires: [{ kind: 'rating', min: 4 }],
+  },
+  {
+    id: 'five-stars',
+    unlocks: [{ kind: 'structure', id: 'zoobahn' }],
+    requires: [{ kind: 'rating', min: 5 }],
   },
 ];

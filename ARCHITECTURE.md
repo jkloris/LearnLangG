@@ -307,6 +307,36 @@ answer. If it fits and has at least three words, the player then builds it from 
 (`chooseReaction` → `completeReaction`). The grade scales the effects (none → full,
 minor → 60 %, major → nothing, `understood: false`). Unfitting choices resolve at once.
 
+### ADR-024 Rhythm: one interruption at a time, routines
+
+A day lasts 150 s at 1×. `interruptionOpen(state)` blocks new events and questions while
+one is open (`event.maxOpen` = 1), and the app pauses time while it shows it. Each
+error-free feed/care order of a kind counts as practice. After `routine.after` (3) the
+player may `setRoutine` for a home; routines run at dawn after the day plan, use keepers'
+time like orders, and report `routinesDone` with any skipped homes. The language work
+moves from repeating chores to new sentences.
+
+### ADR-025 Building: sizes, ground, furnishings, paths, land (`game/layout.ts`)
+
+Structures may be `resizable` (min/max). The instance stores `w`/`h`; cost and capacity
+scale with area. Habitats keep a ground terrain per cell (`paint`, paying only for changed
+cells) and furnishings at relative positions (`furnish`/`unfurnish`). Placing a furnishing
+may start a placement drill, a gap-fill about the thing and the enclosure (prepositions,
+accusative vs. dative). New words always get one; known words get one 35 % of the time.
+Paths are 1×1 structures with a `comfort` stat. `reachable` runs a BFS from the entrance
+cells over path tiles. Unconnected structures work at `path.unconnectedFactor`. Buildable
+land is `land.baseWidth + land.perStar × (bestStars − 1)` columns wide.
+
+### ADR-026 Needs, habitat score and zoo rating (`game/habitat.ts`)
+
+Agent defs may carry `needs`: space per animal, ground shares and furnishing counts, plus
+a German text shown in the inspector. `habitatScore` is the mean of the space, ground and
+furnishing parts. It moves the happiness target (±15), adds crowd stress and scales
+appeal (0.6–1.4). `zooRating` sums points for species, habitats, satisfaction and
+facility kinds into 1–5 stars. It is rated at the end of each day (`rated`), and the
+best rating so far (`bestStars`) drives unlocks (`{kind: 'rating'}`) and land. Goals can
+also ask for a better habitat or for furnishing.
+
 ## Known limitations
 
 - Masculine/neuter genitive singular exists only where stored (animals have it). A

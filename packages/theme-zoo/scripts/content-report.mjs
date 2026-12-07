@@ -100,6 +100,17 @@ if (d) {
   ]);
 }
 
+lines.push(
+  '## Animal needs (shown in the enclosure panel)',
+  '',
+  '| Animal | German | English |',
+  '| --- | --- | --- |',
+);
+for (const a of theme.pack.agents) {
+  if (a.needs) lines.push(`| ${a.id} | ${a.needs.text.de} | ${a.needs.text.en} |`);
+}
+lines.push('');
+
 lines.push('## Unlocks', '');
 for (const rule of theme.pack.unlockRules) {
   const what = rule.unlocks.map((u) => `${u.kind} ${u.id}`).join(', ');
@@ -109,7 +120,9 @@ for (const rule of theme.pack.unlockRules) {
         ? `mastery(${c.set}) ≥ ${c.min}`
         : c.kind === 'resource'
           ? `${c.resource} ≥ ${c.min}`
-          : `${c.structure} × ${c.min}`,
+          : c.kind === 'rating'
+            ? `rating ≥ ${c.min}★`
+            : `${c.structure} × ${c.min}`,
     )
     .join(' and ');
   lines.push(`- ${what}: ${needs}`);

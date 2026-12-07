@@ -19,6 +19,14 @@ Understanding German makes you play better; it never blocks basic play.
 > order), weighted towards your weak spots. Progress shows mastery, weak spots and
 > unlocks, and exports weak words as CSV. Content starts at A2/B1. Everything is saved in
 > the browser.
+>
+> The day is slow (2.5 min at 1×) and only one event or question interrupts at a time,
+> with time stopped. After three error-free orders of a kind you can make it a **daily
+> routine**. Building: drag out enclosures (3×3 to 8×8), paint the ground (grass, sand,
+> water, …), furnish them (each placement can be a preposition quiz), drag paths of three
+> kinds from the entrance, and add shops, attractions and amenities. Each animal says in
+> German what it **needs**; the habitat score drives happiness and appeal. Every evening
+> the zoo gets a **1–5 star rating**; new stars unlock buildings and land.
 
 ## Play
 
@@ -39,14 +47,17 @@ packages/
                engine/     LanguageEngine facade (create → grade → log → learn)
                theme/      pack schema, validation, templates, unlock rules, LoadedTheme
                game/       state, rules reducer (actions, ticks, economy, events, care, goals,
-                           questions), commands, sentences, daily (briefing, directions),
-                           saves, Game facade
+                           questions, routines), layout (sizes, land, paths), habitat
+                           (needs score, zoo rating), commands, sentences, daily
+                           (briefing, directions), saves, Game facade
   lang-de/     German LanguageProfile: articles, umlaut/ß equivalences, noun capitalisation,
                declension, adjective endings, verb conjugation (separable prefixes), form-aware
                error classification
-  theme-zoo/   Zoo pack: 121 items in 8 vocab sets (incl. 21 verbs, 14 adjectives), 6 animals,
-               4 structures, 18 events with German replies, 29 orders, 34 grammar drills,
-               9 report lines, 5 director's goals, directions, 5 unlock rules.
+  theme-zoo/   Zoo pack: 138 items in 9 vocab sets, 6 animals with German needs,
+               16 structures (enclosure, 3 path types, shops, attractions, amenities),
+               6 ground types, 8 furnishings, 18 events with German replies, 34 orders,
+               34 grammar drills, 10 placement quizzes, 9 report lines, 7 director's goals,
+               directions, 9 unlock rules (incl. star ratings).
                CONTENT.md = generated review sheet.
 apps/
   web/         Angular 21 app + Phaser 4 map: renders state, dispatches actions, hosts minigames

@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import {
   capacityOf,
   groundShares,
+  habitatScore,
   needsPath,
   reachable,
   ROUTINE_KINDS,
@@ -74,6 +75,36 @@ export function toolFor(def: StructureDef): Tool {
                 >
               }
             </p>
+          }
+          @if (i.needs; as n) {
+            <div class="needs">
+              <h4>What they need</h4>
+              <p class="de">{{ n.text }}</p>
+              @if (showEn()) {
+                <p class="muted small">{{ n.en }}</p>
+              }
+              <button type="button" class="link small" (click)="showEn.set(!showEn())">
+                {{ showEn() ? 'hide' : 'show' }} translation
+              </button>
+              <div class="stat-row">
+                <span>habitat</span>
+                <meter min="0" max="100" low="50" high="79" optimum="100" [value]="n.score"></meter>
+                <strong>{{ n.score }}%</strong>
+              </div>
+              <p class="small muted">
+                space {{ n.space }}% · ground {{ n.ground }}% · things {{ n.items }}%
+              </p>
+              @if (n.missing.length > 0) {
+                <p class="small">
+                  Still missing:
+                  @for (m of n.missing; track m.label) {
+                    <span class="chip"
+                      ><span class="de">{{ m.label }}</span> {{ m.detail }}</span
+                    >
+                  }
+                </p>
+              }
+            </div>
           }
           @for (a of i.occupants; track a.uid) {
             <div class="occupant">
@@ -187,6 +218,7 @@ export class ZooViewComponent {
   readonly tool = signal<Tool | undefined>(undefined);
   readonly selected = signal<string | undefined>(undefined);
   readonly editing = signal(false);
+  readonly showEn = signal(false);
   readonly stats = STATS;
   /** Which ground / furnishing the edit tool uses. */
   private readonly toolItem = signal<string | undefined>(undefined);
@@ -245,7 +277,47 @@ export class ZooViewComponent {
         };
       });
     const hasPaths = theme.pack.structures.some((d) => d.category === 'path');
+    const needs = resident ? theme.agent(resident.defId)?.needs : undefined;
+    const fit = habitatScore(state, theme, s);
+    const pct = (x: number): number => Math.round(x * 100);
+    const terrainName = (id: string): string => {
+      const def = theme.terrain(id);
+      return def ? this.name(def.itemId) : id;
+    };
+    const itemName = (id: string): string => {
+      const def = theme.furnishing(id);
+      return def ? this.name(def.itemId) : id;
+    };
     return {
+      needs:
+        needs && fit
+          ? {
+              text: needs.text[theme.targetLang] ?? '',
+              en: needs.text[theme.baseLang] ?? '',
+              score: pct(fit.score),
+              space: pct(fit.space),
+              ground: pct(fit.ground),
+              items: pct(fit.furnishings),
+              missing: [
+                ...(fit.space < 1
+                  ? [
+                      {
+                        label: 'Platz',
+                        detail: `${fit.spacePerAnimal.have.toFixed(1)} of ${fit.spacePerAnimal.want} cells per animal`,
+                      },
+                    ]
+                  : []),
+                ...fit.missingGround.map((g) => ({
+                  label: terrainName(g.id),
+                  detail: `${pct(g.have)}% of ${pct(g.want)}%`,
+                })),
+                ...fit.missingItems.map((m) => ({
+                  label: itemName(m.id),
+                  detail: `${m.have}/${m.want}`,
+                })),
+              ],
+            }
+          : undefined,
       s,
       size: sizeOf(theme, s),
       routines,

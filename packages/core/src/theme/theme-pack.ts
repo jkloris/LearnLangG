@@ -240,6 +240,8 @@ export const UnlockConditionSchema = z.discriminatedUnion('kind', [
     structure: ContentIdSchema,
     min: z.number().int().positive(),
   }),
+  /** The best zoo rating reached (stars). */
+  z.strictObject({ kind: z.literal('rating'), min: z.number().int().min(1).max(5) }),
 ]);
 export type UnlockCondition = z.infer<typeof UnlockConditionSchema>;
 
@@ -350,10 +352,12 @@ export type ReportTemplate = z.infer<typeof ReportTemplateSchema>;
  * - `feed`: feed a resident species (`{target}`) today
  * - `orders`: give `count` orders that are understood
  * - `questions`: answer `count` visitor questions
+ * - `habitat`: make a resident species' habitat good (score ≥ 0.8, `{target}`)
+ * - `furnish`: put `count` furnishings into enclosures
  */
 export const GoalTemplateSchema = z.strictObject({
   id: ContentIdSchema,
-  kind: z.enum(['build', 'addAgent', 'feed', 'orders', 'questions']),
+  kind: z.enum(['build', 'addAgent', 'feed', 'orders', 'questions', 'habitat', 'furnish']),
   target: ContentIdSchema.optional(),
   count: z.number().int().positive().default(1),
   reward: AmountsSchema,

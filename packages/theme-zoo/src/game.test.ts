@@ -13,6 +13,9 @@ import {
   InMemorySaveRepository,
   parseSave,
   findFreeSpot,
+  habitatScore,
+  landWidth,
+  zooRating,
   capacityOf,
   entranceCells,
   groundShares,
@@ -423,3 +426,89 @@ describe('building the zoo', () => {
 function never(): never {
   throw new Error('missing');
 }
+
+describe('needs and progress', () => {
+  const fresh = (): GameState => initializeUnlocks(createInitialState(theme, 4), ctx);
+  const lions = (): GameState => {
+    let s = ok(applyAction(fresh(), { type: 'build', structure: 'gehege', x: 0, y: 0 }, ctx));
+    s = ok(applyAction(s, { type: 'addAgent', agent: 'loewe', homeUid: 's1' }, ctx));
+    return ok(applyAction(s, { type: 'addAgent', agent: 'loewe', homeUid: 's1' }, ctx));
+  };
+  const home = (s: GameState) => s.structures[0] ?? never();
+
+  it('scores a habitat by space, ground and furnishings', () => {
+    let s = lions();
+    const bare = habitatScore(s, theme, home(s));
+    expect(bare).toMatchObject({ space: 1, ground: 0.5, furnishings: 0 });
+    expect(bare?.missingGround.map((g) => g.id)).toEqual(['sand']);
+    expect(bare?.missingItems.map((g) => g.id)).toEqual(['felsen', 'baum']);
+    const row = (y: number) => [0, 1, 2, 3].map((x) => ({ x, y }));
+    s = ok(
+      applyAction(
+        s,
+        { type: 'paint', uid: 's1', terrain: 'sand', cells: [...row(0), ...row(1)] },
+        ctx,
+      ),
+    );
+    s = ok(applyAction(s, { type: 'furnish', uid: 's1', item: 'felsen', x: 0, y: 0 }, ctx));
+    s = ok(applyAction(s, { type: 'furnish', uid: 's1', item: 'baum', x: 3, y: 3 }, ctx));
+    expect(habitatScore(s, theme, home(s))?.score).toBe(1);
+    // the animals end up happier in the good enclosure
+    const day = (state: GameState) => ok(applyAction(state, { type: 'advance', ticks: 24 }, ctx));
+    const happy = (state: GameState) => state.agents[0]?.stats.happiness ?? 0;
+    expect(happy(day(s))).toBeGreaterThan(happy(day(lions())));
+  });
+
+  it('rates the zoo in stars; a new best opens land and unlocks buildings', () => {
+    const s0 = fresh();
+    expect(zooRating(s0, theme).stars).toBe(1);
+    expect(landWidth(s0, theme)).toBe(18);
+    expect(applyAction(s0, { type: 'build', structure: 'weg', x: 20, y: 0 }, ctx)).toEqual({
+      ok: false,
+      error: 'blocked',
+    });
+    let s = lions();
+    s = ok(applyAction(s, { type: 'build', structure: 'gehege', x: 5, y: 0 }, ctx));
+    s = ok(applyAction(s, { type: 'addAgent', agent: 'affe', homeUid: s.structures[1]?.uid }, ctx));
+    s = { ...s, resources: { ...s.resources, zufriedenheit: 80 } };
+    const r = applyAction(s, { type: 'advance', ticks: 24 }, ctx);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.state.stars).toBeGreaterThanOrEqual(2);
+    expect(r.events).toContainEqual({ type: 'rated', stars: r.state.stars, best: true });
+    expect(landWidth(r.state, theme)).toBeGreaterThan(18);
+    expect(r.state.unlocked.structures).toContain('cafe');
+  });
+
+  it('sets a habitat goal for a poor enclosure and completes it once improved', () => {
+    let s = lions();
+    s = ok(applyAction(s, { type: 'planDay' }, ctx));
+    // force the habitat goal for the lions
+    s = {
+      ...s,
+      goal: {
+        templateId: 'better-home',
+        bindings: { target: 'loewe' as ItemId },
+        subject: 'loewe',
+        day: 0,
+        progress: 0,
+        required: 1,
+        done: false,
+      },
+    };
+    expect(goalView(s, theme)?.text).toBe(
+      'Die Löwen fühlen sich nicht wohl. Bitte machen Sie ihr Gehege schöner, damit sie glücklich sind.',
+    );
+    const row = (y: number) => [0, 1, 2, 3].map((x) => ({ x, y }));
+    s = ok(
+      applyAction(
+        s,
+        { type: 'paint', uid: 's1', terrain: 'sand', cells: [...row(0), ...row(1)] },
+        ctx,
+      ),
+    );
+    // sand fixes the ground (score 2/3); one of the two furnishings lifts it past 0.8
+    expect(s.goal?.done).toBe(false);
+    s = ok(applyAction(s, { type: 'furnish', uid: 's1', item: 'felsen', x: 0, y: 0 }, ctx));
+    expect(s.goal?.done).toBe(true);
+  });
+});

@@ -6,6 +6,8 @@ export interface UnlockState {
   vocabMastery(setId: string): number;
   resource(id: string): number;
   structureCount(id: string): number;
+  /** Best zoo rating reached (1–5 stars); 1 if not given. */
+  stars?(): number;
 }
 
 export interface ConditionStatus {
@@ -27,7 +29,9 @@ export function conditionStatus(condition: UnlockCondition, state: UnlockState):
       ? state.vocabMastery(condition.set)
       : condition.kind === 'resource'
         ? state.resource(condition.resource)
-        : state.structureCount(condition.structure);
+        : condition.kind === 'structureCount'
+          ? state.structureCount(condition.structure)
+          : (state.stars?.() ?? 1);
   return { condition, current, required: condition.min, met: current >= condition.min };
 }
 

@@ -489,6 +489,8 @@ Template: `Ein Kind gibt {animal:dat.sg.def} eine Banane, obwohl Füttern verbot
 | feed-species | B1 | `Sorgen Sie bitte dafür, dass {target:nom.pl.def} heute genug Futter bekommen.` | Please make sure that the {target:pl} get enough food today. |
 | clear-orders | A2 | `Geben Sie heute dem Team drei klare Anweisungen.` | Give the team three clear instructions today. |
 | help-visitors | B1 | `Helfen Sie heute zwei Besuchern, wenn sie den Weg nicht finden.` | Help two visitors today when they can't find their way. |
+| better-home | B1 | `{^target:nom.pl.def} fühlen sich nicht wohl. Bitte machen Sie ihr Gehege schöner, damit sie glücklich sind.` | The {target:pl} don't feel at home. Please make their enclosure nicer so that they are happy. |
+| furnish-two | A2 | `Die Gehege sind zu leer. Stellen Sie heute zwei neue Dinge hinein.` | The enclosures are too empty. Put two new things into them today. |
 
 ## Directions (visitor questions)
 
@@ -505,6 +507,17 @@ Template: `Ein Kind gibt {animal:dat.sg.def} eine Banane, obwohl Füttern verbot
 | relation behind |  | `hinter` | behind |
 | relation front |  | `vor` | in front of |
 
+## Animal needs (shown in the enclosure panel)
+
+| Animal | German | English |
+| --- | --- | --- |
+| loewe | Löwen brauchen viel Platz mit Sand und Gras. Sie liegen gern auf einem Felsen oder im Schatten unter einem Baum. | Lions need lots of space with sand and grass. They like lying on a rock or in the shade under a tree. |
+| elefant | Elefanten brauchen sehr viel Platz und Erde. Sie baden gern im Wasser und fressen die Blätter von den Bäumen. | Elephants need a great deal of space and soil. They like bathing in water and eat the leaves from the trees. |
+| pinguin | Pinguine schwimmen den ganzen Tag. Sie brauchen viel Wasser, Schnee und einen Felsen zum Ausruhen. | Penguins swim all day long. They need lots of water, snow and a rock to rest on. |
+| affe | Affen klettern sehr gern. Sie brauchen Bäume, ein Klettergerüst und Gras. | Monkeys love climbing. They need trees, a climbing frame and grass. |
+| giraffe | Giraffen sind sehr groß und brauchen viel Platz. Sie fressen die Blätter von hohen Bäumen. | Giraffes are very tall and need lots of space. They eat the leaves from tall trees. |
+| zebra | Zebras laufen gern über Gras. Wenn es regnet, stehen sie unter einem Unterstand. | Zebras like running over grass. When it rains, they stand under a shelter. |
+
 ## Unlocks
 
 - agent zebra: mastery(animals) ≥ 0.15
@@ -512,3 +525,7 @@ Template: `Ein Kind gibt {animal:dat.sg.def} eine Banane, obwohl Füttern verbot
 - agent pinguin: mastery(weather) ≥ 0.6
 - agent elefant: mastery(food) ≥ 0.5 and gehege × 2
 - structure kiosk: mastery(visitors) ≥ 0.3
+- structure kiosk, structure cafe, structure eisstand, structure spielplatz, structure pflasterweg: rating ≥ 2★
+- structure souvenirladen, structure buehne, structure holzsteg: rating ≥ 3★
+- structure streichelzoo: rating ≥ 4★
+- structure zoobahn: rating ≥ 5★

@@ -12,6 +12,7 @@ import type {
 } from '../theme/theme-pack.js';
 import { isUnlocked, rulesFor, unlockedEntities, type UnlockState } from '../theme/unlocks.js';
 import { balanceOf, type Balance } from './balance.js';
+import { appealOfScore, habitatScore, zooRating, type HabitatScore } from './habitat.js';
 import {
   capacityOf,
   contains,
@@ -115,6 +116,8 @@ export type DomainEvent =
       readonly expenses: number;
     }
   | { readonly type: 'unlocked'; readonly kind: EntityKind; readonly id: string }
+  /** The evening rating changed; est: never this good before (opens land). */
+  | { readonly type: 'rated'; readonly stars: number; readonly best: boolean }
   | { readonly type: 'buff'; readonly key: string; readonly value: number }
   | { readonly type: 'commandDelayed'; readonly dueTick: number; readonly action: GameAction }
   | { readonly type: 'commandMisunderstood'; readonly action: GameAction }
@@ -216,6 +219,7 @@ class Sim {
       vocabMastery: (set) => this.ctx.vocabMastery(set),
       resource: (id) => this.state.resources[id] ?? 0,
       structureCount: (id) => this.state.structures.filter((s) => s.defId === id).length,
+      stars: () => this.state.bestStars,
     };
   }
 
@@ -726,6 +730,29 @@ function pickGoal(sim: Sim, day: number): GoalState | null {
           options.push({ ...base, bindings: {} });
         }
         break;
+      case 'habitat':
+        // A species whose home could be better.
+        withSubject(
+          'agent',
+          [
+            ...new Set(
+              state.structures.flatMap((s) => {
+                const score = habitatScore(state, theme, s)?.score;
+                const species = sim.occupants(s.uid)[0]?.defId;
+                return score !== undefined && score < 0.8 && species ? [species] : [];
+              }),
+            ),
+          ].sort(),
+        );
+        break;
+      case 'furnish':
+        if (
+          theme.pack.furnishings.length > 0 &&
+          state.structures.some((s) => capacityOf(theme, s) > 0)
+        ) {
+          options.push({ ...base, bindings: {} });
+        }
+        break;
     }
   }
   return options.length > 0 ? sim.rng.pick(options) : null;
@@ -752,8 +779,17 @@ function updateGoal(sim: Sim): void {
       (template.kind === 'addAgent' && e.type === 'agentAdded' && e.defId === goal.subject) ||
       (template.kind === 'feed' && e.type === 'fed' && speciesOf(e.homeUid) === goal.subject) ||
       (template.kind === 'orders' && e.type === 'orderUnderstood') ||
-      (template.kind === 'questions' && e.type === 'questionAnswered' && e.correct);
+      (template.kind === 'questions' && e.type === 'questionAnswered' && e.correct) ||
+      (template.kind === 'furnish' && e.type === 'furnished');
     if (counts) goal.progress++;
+  }
+  if (template.kind === 'habitat') {
+    const good = sim.state.structures.some(
+      (s) =>
+        speciesOf(s.uid) === goal.subject &&
+        (habitatScore(sim.state, sim.theme, s)?.score ?? 0) >= 0.8,
+    );
+    if (good) goal.progress = goal.required;
   }
   if (goal.progress >= goal.required) {
     goal.done = true;
@@ -829,6 +865,11 @@ function tick(sim: Sim): void {
     ? bal.feedAssistFactor
     : 1;
 
+  const habitats = new Map<string, HabitatScore>();
+  for (const h of state.structures) {
+    const score = habitatScore(state, sim.theme, h);
+    if (score) habitats.set(h.uid, score);
+  }
   for (const a of residents(state, sim.theme)) {
     const s = a.stats;
     const home = homeOf(sim, a);
@@ -837,7 +878,13 @@ function tick(sim: Sim): void {
     const hunger = clamp((s.hunger ?? 0) + bal.hungerPerDay * perTick * assist);
     const thirst = clamp((s.thirst ?? 0) + bal.thirstPerDay * perTick);
     // Stress and energy wander around a resting value; crowded homes are stressful.
-    const crowd = home ? Math.max(0, sim.occupants(home.uid).length - 2) * 10 : 0;
+    // Crowded homes are stressful: too little space for the species (or, without needs, more than two).
+    const fit = home ? habitats.get(home.uid) : undefined;
+    const crowd = fit
+      ? (1 - fit.space) * 40
+      : home
+        ? Math.max(0, sim.occupants(home.uid).length - 2) * 10
+        : 0;
     const prevStress = s.stress ?? 0;
     const stress = clamp(
       prevStress + (20 + crowd - prevStress) * 0.03 + (sim.rng.next() - 0.5) * 8,
@@ -847,7 +894,9 @@ function tick(sim: Sim): void {
     const health = clamp((s.health ?? 0) + (hunger > 80 ? -0.5 : 0.1));
     const target =
       60 +
-      100 * (quality - 1) -
+      100 * (quality - 1) +
+      // A habitat that suits the species: up to +15, a poor one down to −15.
+      (fit ? 30 * (fit.score - 0.5) : 0) -
       Math.max(0, hunger - 50) * 0.6 -
       Math.max(0, thirst - 50) * 0.4 -
       (100 - health) * 0.3 -
@@ -974,7 +1023,7 @@ function endOfDay(sim: Sim): void {
         ((a.stats.happiness ?? 0) / 100) *
         (home?.quality ?? 1) *
         (0.5 + 0.5 * condition) *
-        (home ? reach(home) : 1)
+        (home ? habitatAppeal(state, theme, home) * reach(home) : 1)
     );
   }, 0);
   const built = state.structures.flatMap((s) => {
@@ -1032,6 +1081,23 @@ function endOfDay(sim: Sim): void {
   state.history.push(report);
   if (state.history.length > 30) state.history.shift();
   sim.events.push({ type: 'dayEnded', ...report });
+  updateRating(sim);
+}
+
+/** Evening: the zoo is rated; a new best opens land and unlocks. */
+function updateRating(sim: Sim): void {
+  const { state } = sim;
+  const { stars } = zooRating(state, sim.theme);
+  if (stars === state.stars) return;
+  const best = stars > state.bestStars;
+  state.stars = stars;
+  if (best) state.bestStars = stars;
+  sim.events.push({ type: 'rated', stars, best });
+}
+
+function habitatAppeal(state: GameState, theme: LoadedTheme, home: StructureInstance): number {
+  const score = habitatScore(state, theme, home);
+  return score ? appealOfScore(score.score) : 1;
 }
 
 // ------------------------------------------------------------------ entry points

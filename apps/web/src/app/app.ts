@@ -1,12 +1,12 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { workCapacity } from '@sprachzoo/core';
+import { workCapacity, zooRating } from '@sprachzoo/core';
 import { AcademyComponent } from './academy.component';
 import { BriefingComponent } from './briefing.component';
 import { CommandsComponent } from './commands.component';
 import { EventsPanelComponent } from './events-panel.component';
 import { ExerciseComponent } from './exercise.component';
 import { GameService } from './game.service';
-import { clockLabel, languageOutcomeOf, resourceName } from './presentation';
+import { clockLabel, languageOutcomeOf, resourceName, stars } from './presentation';
 import { ProgressComponent } from './progress.component';
 import { ZooViewComponent } from './zoo-view.component';
 
@@ -33,6 +33,7 @@ type Tab = 'zoo' | 'events' | 'commands' | 'academy' | 'progress';
           >
         }
         <span class="spacer"></span>
+        <span class="stars" [title]="ratingTitle()">{{ starsLabel() }}</span>
         <span class="work" title="Jobs your keepers can still do today"
           >keepers {{ work().used }}/{{ work().capacity }}</span
         >
@@ -165,6 +166,15 @@ export class App {
   readonly openEvents = computed(() => {
     const s = this.game.state();
     return (s?.events.filter((e) => e.status === 'open').length ?? 0) + (s?.questions.length ?? 0);
+  });
+
+  readonly starsLabel = computed(() => stars(this.game.state()?.stars ?? 1));
+
+  readonly ratingTitle = computed(() => {
+    const s = this.game.state();
+    if (!s) return '';
+    const r = zooRating(s, this.game.theme);
+    return `Zoo rating: ${r.points} points${r.next !== undefined ? ` (next star at ${r.next})` : ''}. Rated every evening.`;
   });
 
   readonly work = computed(() => {

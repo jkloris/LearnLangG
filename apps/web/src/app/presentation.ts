@@ -80,6 +80,9 @@ export function entityName(theme: LoadedTheme, kind: 'structure' | 'agent', id: 
   return item === undefined ? id : targetName(theme, item);
 }
 
+/** "★★★☆☆" for 3 of 5 stars. */
+export const stars = (n: number): string => '★'.repeat(n) + '☆'.repeat(Math.max(0, 5 - n));
+
 const signed = (n: number): string => (n >= 0 ? `+${n}` : `${n}`);
 
 const CARE_DONE: Readonly<Record<CareKind, string>> = {
@@ -188,6 +191,13 @@ export function describeEvent(
         text: `Day ${e.day}: ${e.visitors} visitors, ${signed(e.income)} income, ${signed(-e.expenses)} upkeep`,
         tone: e.income >= e.expenses ? 'good' : 'bad',
       };
+    case 'rated':
+      return e.best
+        ? {
+            text: `Your zoo now has ${stars(e.stars)} — a new best! More land and buildings open up.`,
+            tone: 'good',
+          }
+        : { text: `Zoo rating: ${stars(e.stars)}`, tone: e.stars >= 3 ? 'info' : 'bad' };
     case 'unlocked':
       return { text: `Unlocked: ${entityName(theme, e.kind, e.id)}!`, tone: 'good' };
     case 'buff':

@@ -134,12 +134,15 @@ export const furnishings: ThemePackInput['furnishings'] = [
   { id: 'spielzeug', itemId: 'spielzeug', cost: { geld: 150 }, sprite: 'f-spielzeug' },
 ];
 
+type Needs = NonNullable<ThemePackInput['agents'][number]['needs']>;
+
 const animal = (
   id: string,
   cost: number,
   feedPerDay: number,
   consumes: string[],
   appeal: number,
+  needs: Needs,
 ): ThemePackInput['agents'][number] => ({
   id,
   itemId: id,
@@ -150,15 +153,68 @@ const animal = (
   consumes,
   sprite: id,
   stats: { appeal },
+  needs,
 });
 
+/**
+ * Each species' needs, read in German in the enclosure panel: cells of space
+ * per animal, shares of ground, and furnishings. They make the habitat score.
+ */
 export const agents: ThemePackInput['agents'] = [
-  animal('loewe', 4000, 3, ['fleisch'], 9),
-  animal('elefant', 6000, 8, ['heu', 'obst', 'gemuese'], 10),
-  animal('pinguin', 2500, 2, ['fisch'], 7),
-  animal('affe', 2000, 2, ['obst', 'banane', 'blatt'], 8),
-  animal('giraffe', 5000, 5, ['blatt', 'heu'], 9),
-  animal('zebra', 2500, 4, ['gras', 'heu'], 6),
+  animal('loewe', 4000, 3, ['fleisch'], 9, {
+    space: 6,
+    ground: { sand: 0.4, gras: 0.3 },
+    furnishings: { felsen: 1, baum: 1 },
+    text: {
+      de: 'Löwen brauchen viel Platz mit Sand und Gras. Sie liegen gern auf einem Felsen oder im Schatten unter einem Baum.',
+      en: 'Lions need lots of space with sand and grass. They like lying on a rock or in the shade under a tree.',
+    },
+  }),
+  animal('elefant', 6000, 8, ['heu', 'obst', 'gemuese'], 10, {
+    space: 10,
+    ground: { erde: 0.4, wasser: 0.15 },
+    furnishings: { baum: 2 },
+    text: {
+      de: 'Elefanten brauchen sehr viel Platz und Erde. Sie baden gern im Wasser und fressen die Blätter von den Bäumen.',
+      en: 'Elephants need a great deal of space and soil. They like bathing in water and eat the leaves from the trees.',
+    },
+  }),
+  animal('pinguin', 2500, 2, ['fisch'], 7, {
+    space: 3,
+    ground: { wasser: 0.4, schnee: 0.3 },
+    furnishings: { felsen: 1 },
+    text: {
+      de: 'Pinguine schwimmen den ganzen Tag. Sie brauchen viel Wasser, Schnee und einen Felsen zum Ausruhen.',
+      en: 'Penguins swim all day long. They need lots of water, snow and a rock to rest on.',
+    },
+  }),
+  animal('affe', 2000, 2, ['obst', 'banane', 'blatt'], 8, {
+    space: 4,
+    ground: { gras: 0.5 },
+    furnishings: { baum: 2, klettergeruest: 1 },
+    text: {
+      de: 'Affen klettern sehr gern. Sie brauchen Bäume, ein Klettergerüst und Gras.',
+      en: 'Monkeys love climbing. They need trees, a climbing frame and grass.',
+    },
+  }),
+  animal('giraffe', 5000, 5, ['blatt', 'heu'], 9, {
+    space: 8,
+    ground: { gras: 0.5, erde: 0.2 },
+    furnishings: { baum: 2 },
+    text: {
+      de: 'Giraffen sind sehr groß und brauchen viel Platz. Sie fressen die Blätter von hohen Bäumen.',
+      en: 'Giraffes are very tall and need lots of space. They eat the leaves from tall trees.',
+    },
+  }),
+  animal('zebra', 2500, 4, ['gras', 'heu'], 6, {
+    space: 6,
+    ground: { gras: 0.6 },
+    furnishings: { unterstand: 1 },
+    text: {
+      de: 'Zebras laufen gern über Gras. Wenn es regnet, stehen sie unter einem Unterstand.',
+      en: 'Zebras like running over grass. When it rains, they stand under a shelter.',
+    },
+  }),
   {
     id: 'besucher',
     itemId: 'besucher',
@@ -226,6 +282,9 @@ export const balancing: ThemePackInput['balancing'] = {
   // A calmer day: 2.5 minutes at 1×, and one event or visitor at a time.
   'day.lengthMs': 150000,
   'event.maxOpen': 1,
+  // Land opens with the zoo rating: 18 columns at one star, 3 more per star.
+  'land.baseWidth': 18,
+  'land.perStar': 3,
   'ticket.price': 15,
   'visitors.basePerDay': 40,
   'minigame.qualityBonus': 0.2,

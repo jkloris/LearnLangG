@@ -237,7 +237,17 @@ describe('zoo theme pack', () => {
     expect(theme.unlocked(state(0.59)).agents).not.toContain('pinguin');
     expect(theme.unlocked(state(0.6)).agents).toContain('pinguin');
     expect(theme.unlocked(state(0)).agents).toEqual(['loewe', 'affe', 'besucher', 'tierpfleger']);
-    expect(theme.unlocked(state(0)).structures).not.toContain('kiosk');
+    expect(theme.unlocked(state(0)).structures).toEqual([
+      'gehege',
+      'futterstand',
+      'bank',
+      'toilette',
+      'wegweiser',
+      'weg',
+    ]);
+    const rated = { ...state(0), stars: () => 3 };
+    expect(theme.unlocked(rated).structures).toContain('buehne');
+    expect(theme.unlocked(rated).structures).not.toContain('streichelzoo');
   });
 
   it('every word works in the exercises', () => {

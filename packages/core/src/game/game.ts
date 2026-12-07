@@ -254,6 +254,7 @@ export class Game {
         vocabMastery: (set) => this.vocabMastery(set),
         resource: (id) => state.resources[id] ?? 0,
         structureCount: (id) => state.structures.filter((s) => s.defId === id).length,
+        stars: () => state.bestStars,
       }),
     );
   }

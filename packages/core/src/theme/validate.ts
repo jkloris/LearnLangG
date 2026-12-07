@@ -526,7 +526,7 @@ class PackChecker {
       }
       const def = this.pack.structures.find((s) => s.id === g.target);
       slots.set('target', def ? this.itemsOf([def.itemId]) : this.landmarkItems());
-    } else if (g.kind === 'addAgent' || g.kind === 'feed') {
+    } else if (g.kind === 'addAgent' || g.kind === 'feed' || g.kind === 'habitat') {
       if (g.target !== undefined && !this.agents.has(g.target)) {
         this.issue(`${where} targets unknown agent "${g.target}"`);
       }

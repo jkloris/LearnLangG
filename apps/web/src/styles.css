@@ -633,3 +633,23 @@ button.primary {
   width: auto;
   margin: 0;
 }
+
+.stars {
+  color: #d9a400;
+  letter-spacing: 0.05em;
+}
+
+.needs {
+  border-top: 1px solid #ddd;
+  margin-top: 0.4rem;
+  padding-top: 0.3rem;
+}
+
+.needs h4 {
+  margin: 0.2rem 0;
+}
+
+.rating h2 small {
+  font-weight: normal;
+  font-size: 0.8rem;
+}

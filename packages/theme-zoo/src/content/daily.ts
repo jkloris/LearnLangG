@@ -143,6 +143,27 @@ export const goals: ThemePackInput['goals'] = [
       en: "Help two visitors today when they can't find their way.",
     },
   },
+  {
+    id: 'better-home',
+    kind: 'habitat',
+    reward: { geld: 500, zufriedenheit: 3 },
+    cefr: 'B1',
+    text: {
+      de: '{^target:nom.pl.def} fühlen sich nicht wohl. Bitte machen Sie ihr Gehege schöner, damit sie glücklich sind.',
+      en: "The {target:pl} don't feel at home. Please make their enclosure nicer so that they are happy.",
+    },
+  },
+  {
+    id: 'furnish-two',
+    kind: 'furnish',
+    count: 2,
+    reward: { geld: 300 },
+    cefr: 'A2',
+    text: {
+      de: 'Die Gehege sind zu leer. Stellen Sie heute zwei neue Dinge hinein.',
+      en: 'The enclosures are too empty. Put two new things into them today.',
+    },
+  },
 ];
 
 /** Visitors ask the way; answers use two-way prepositions with the dative. */

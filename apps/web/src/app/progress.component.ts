@@ -186,6 +186,8 @@ export class ProgressComponent {
       }
       case 'structureCount':
         return `Build ${entityName(theme, 'structure', c.structure)}`;
+      case 'rating':
+        return `Reach a ${c.min}-star zoo rating`;
     }
   }
 }
