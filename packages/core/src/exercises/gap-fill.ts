@@ -1,4 +1,6 @@
-import { cleanInput } from '../shared/text.js';
+import { cleanInput, tokenize } from '../shared/text.js';
+import type { LanguageProfile } from '../language/profile.js';
+import { matchText } from '../language/word-matcher.js';
 import type { Exercise, ExerciseType } from '../language/exercise.js';
 import {
   DEFAULT_SCORING,
@@ -48,6 +50,17 @@ export type GapFillExercise = Exercise<GapFillPrompt, GapFillSolution>;
 /** One gap, one right answer: any wrong choice is a full mistake. */
 export const GAP_FILL_SEVERITY: SeverityPolicy = ARTICLE_PICKER_SEVERITY;
 
+/** Same words, each equal or differing only in diacritics. */
+function nearMiss(profile: LanguageProfile, typed: string, expected: string): boolean {
+  const a = tokenize(typed);
+  const b = tokenize(expected);
+  if (a.length !== b.length || a.length === 0) return false;
+  return b.every((word, i) => {
+    const q = matchText(profile, a[i] ?? '', word);
+    return q === 'exact' || q === 'diacritics';
+  });
+}
+
 /**
  * Response = the chosen (or typed) text for the gap. Exercises are built from
  * sentence templates (`game/sentences.ts`), so `generate` is not supported.
@@ -69,10 +82,13 @@ export function createGapFill(
       const errors: ErrorClassification[] = [];
       if (!sameStrict(profile, chosen, answer)) {
         const d = distractors.find((x) => sameStrict(profile, x.text, chosen));
-        const code = d?.code ?? 'UNKNOWN_WORD';
+        // Typed answers: a missing umlaut (Lowen, fur) is a slip; endings are the
+        // point of the drill, so any other difference is a real mistake.
+        const slip = !d && nearMiss(profile, chosen, answer);
+        const code = d?.code ?? (slip ? 'SPELLING_MINOR' : 'UNKNOWN_WORD');
         errors.push({
           code,
-          severity: policy[code],
+          severity: slip ? 'minor' : policy[code],
           itemIds: [...gapItemIds],
           concepts: [d?.concept ?? concept],
           expected: answer,

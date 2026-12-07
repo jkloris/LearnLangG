@@ -127,6 +127,18 @@ describe('grammar drills', () => {
     expect(gapFill.grade(ex, 'im', env).errors[0]?.code).toBe('WRONG_CASE_ENDING');
   });
 
+  it('grades typed gaps: a missing umlaut is a slip, a wrong ending is not', () => {
+    const ex = drillExercise('acc-feed', 1, { animal: 'loewe' });
+    if (!isGap(ex)) throw new Error('expected a gap');
+    expect(gapFill.grade(ex, 'den loewen', env).verdict).toBe('correct');
+    const slip = gapFill.grade(ex, 'den Lowen', env);
+    expect(slip.severity).toBe('minor');
+    expect(gapFill.grade(ex, 'den Löwe', env).severity).toBe('major');
+    const adj = drillExercise('adj-indef-nom', 1, { animal: 'loewe', age: 'jung' });
+    if (!isGap(adj)) throw new Error('expected a gap');
+    expect(gapFill.grade(adj, 'junges', env).severity).toBe('major');
+  });
+
   it('counts word-order slips in tile drills against the drill concept', () => {
     const ex = drillExercise('sub-weil', 1, { animal: 'affe' });
     if (isGap(ex)) throw new Error('expected tiles');

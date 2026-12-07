@@ -41,6 +41,8 @@ export interface Balance {
   readonly landPerStar: number;
   /** How much a structure no path connects to the entrance still works for visitors. */
   readonly unconnectedFactor: number;
+  /** Moving a structure costs this share of its building cost. */
+  readonly moveShare: number;
   lowThreshold(resourceId: string): number;
   /** Money per unit, or undefined if the resource can't be bought. */
   price(resourceId: string): number | undefined;
@@ -54,6 +56,7 @@ export function balanceOf(pack: ThemePack): Balance {
     landBase: n('land.baseWidth', mapWidth),
     landPerStar: n('land.perStar', 0),
     unconnectedFactor: n('path.unconnectedFactor', 0.5),
+    moveShare: n('move.costShare', 0.1),
     dayTicks: n('day.ticks', 24),
     mapWidth,
     mapHeight: n('map.height', 20),

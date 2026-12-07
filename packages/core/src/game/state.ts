@@ -120,6 +120,27 @@ export const GameActionSchema = z.discriminatedUnion('type', [
     uid: Uid,
     terrain: z.string().min(1),
     cells: z.array(z.strictObject({ x: NonNegInt, y: NonNegInt })).min(1),
+    language: LanguageOutcomeSchema.optional(),
+  }),
+  /**
+   * Moves a structure to (x, y), optionally at a new size (resizable ones).
+   * Ground and furnishings keep their place relative to the structure on a
+   * plain move, and their place on the map when resizing.
+   */
+  z.strictObject({
+    type: z.literal('move'),
+    uid: Uid,
+    x: NonNegInt,
+    y: NonNegInt,
+    w: Int.positive().optional(),
+    h: Int.positive().optional(),
+  }),
+  /** Moves a furnishing to another free cell of the same habitat (map coordinates). */
+  z.strictObject({
+    type: z.literal('moveItem'),
+    uid: Uid,
+    from: z.strictObject({ x: NonNegInt, y: NonNegInt }),
+    to: z.strictObject({ x: NonNegInt, y: NonNegInt }),
   }),
   /** Puts a furnishing into a cell of a habitat (map coordinates). */
   z.strictObject({

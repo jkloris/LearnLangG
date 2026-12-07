@@ -59,10 +59,13 @@ export function fits(
   x: number,
   y: number,
   size: Size = def.size,
+  /** A structure to leave out of the check (the one being moved). */
+  ignoreUid?: string,
 ): boolean {
   const bal = balanceOf(theme.pack);
   if (x + size.w > landWidth(state, theme) || y + size.h > bal.mapHeight) return false;
   return state.structures.every((s) => {
+    if (s.uid === ignoreUid) return true;
     const other = sizeOf(theme, s);
     return x + size.w <= s.x || s.x + other.w <= x || y + size.h <= s.y || s.y + other.h <= y;
   });
@@ -173,6 +176,49 @@ export function reachable(state: GameState, theme: LoadedTheme): Set<string> {
     }
   }
   return out;
+}
+
+/**
+ * The walk from the entrance to a structure along the paths: path cells in
+ * order, ending next to the structure. Empty if it stands at the entrance;
+ * undefined if no path leads there.
+ */
+export function routeTo(state: GameState, theme: LoadedTheme, uid: string): Cell[] | undefined {
+  const target = state.structures.find((s) => s.uid === uid);
+  if (!target) return undefined;
+  const key = (c: Cell): string => `${c.x},${c.y}`;
+  const paths = new Set(state.structures.filter((s) => isPath(theme, s)).map((s) => key(s)));
+  const around = (c: Cell): Cell[] => [
+    { x: c.x, y: c.y - 1 },
+    { x: c.x - 1, y: c.y },
+    { x: c.x + 1, y: c.y },
+    { x: c.x, y: c.y + 1 },
+  ];
+  const touches = (c: Cell): boolean => around(c).some((n) => contains(theme, target, n));
+  const entrance = entranceCells(theme);
+  if (entrance.some((c) => contains(theme, target, c))) return [];
+  const from = new Map<string, Cell | null>();
+  const queue: Cell[] = [];
+  for (const c of entrance) {
+    if (paths.has(key(c))) {
+      from.set(key(c), null);
+      queue.push(c);
+    }
+  }
+  for (let c = queue.shift(); c; c = queue.shift()) {
+    if (touches(c)) {
+      const route: Cell[] = [];
+      for (let at: Cell | null | undefined = c; at; at = from.get(key(at))) route.unshift(at);
+      return route;
+    }
+    for (const n of around(c)) {
+      if (paths.has(key(n)) && !from.has(key(n))) {
+        from.set(key(n), c);
+        queue.push(n);
+      }
+    }
+  }
+  return undefined;
 }
 
 /** Whether visitors need a path to use this structure (paths themselves and service buildings don't). */

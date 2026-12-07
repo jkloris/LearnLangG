@@ -66,6 +66,7 @@ export type DomainEvent =
       readonly cells: number;
     }
   | { readonly type: 'furnished'; readonly uid: string; readonly item: string }
+  | { readonly type: 'moved'; readonly uid: string; readonly resized: boolean }
   | { readonly type: 'agentAdded'; readonly uid: string; readonly defId: string }
   | { readonly type: 'bought'; readonly resource: string; readonly amount: number }
   | { readonly type: 'fed'; readonly homeUid: string; readonly agents: number }
@@ -140,7 +141,9 @@ export type ActionError =
   /** A routine needs more practice: give the order a few more times without mistakes. */
   | 'notReady'
   /** That size isn't possible for this structure. */
-  | 'badSize';
+  | 'badSize'
+  /** The word was not understood (a wrong answer): nothing is built or bought. */
+  | 'misunderstood';
 
 export type ActionResult =
   | { readonly ok: true; readonly state: GameState; readonly events: readonly DomainEvent[] }
@@ -266,9 +269,14 @@ function run(sim: Sim, action: GameAction): ActionError | null {
     case 'build':
       return build(sim, action);
     case 'paint':
+      if (action.language?.severity === 'major') return 'misunderstood';
       return paint(sim, action.uid, action.terrain, action.cells);
     case 'furnish':
       return furnish(sim, action.uid, action.item, action.x, action.y, action.language);
+    case 'move':
+      return move(sim, action);
+    case 'moveItem':
+      return moveItem(sim, action.uid, action.from, action.to);
     case 'unfurnish': {
       const s = sim.state.structures.find((x) => x.uid === action.uid);
       const at = s?.items?.findIndex((i) => s.x + i.x === action.x && s.y + i.y === action.y);
@@ -328,6 +336,7 @@ function build(sim: Sim, action: Extract<GameAction, { type: 'build' }>): Action
   const size = { w: action.w ?? def.size.w, h: action.h ?? def.size.h };
   if (!sizeAllowed(def, size)) return 'badSize';
   if (!fits(sim.state, sim.theme, def, x, y, size)) return 'blocked';
+  if (language?.severity === 'major') return 'misunderstood';
   const cost = costAt(def, size);
   if (!sim.canAfford(cost)) return 'cannotAfford';
   sim.pay(cost);
@@ -389,6 +398,7 @@ function furnish(
   if (!contains(sim.theme, s, { x, y })) return 'blocked';
   const items = s.items ?? [];
   if (items.some((i) => s.x + i.x === x && s.y + i.y === y)) return 'blocked';
+  if (language?.severity === 'major') return 'misunderstood';
   if (!sim.canAfford(def.cost)) return 'cannotAfford';
   sim.pay(def.cost);
   s.items = [...items, { defId: def.id, x: x - s.x, y: y - s.y }];
@@ -396,6 +406,84 @@ function furnish(
     a.stats.happiness = clamp((a.stats.happiness ?? 0) + 5 * (language?.score ?? 0));
   }
   sim.events.push({ type: 'furnished', uid, item: def.id });
+  return null;
+}
+
+/**
+ * Moves (and for resizable structures resizes) a structure. Moving costs a
+ * share of the building cost; growing costs the extra area, shrinking gives
+ * nothing back. A home can't shrink below its residents.
+ */
+function move(sim: Sim, action: Extract<GameAction, { type: 'move' }>): ActionError | null {
+  const s = sim.state.structures.find((v) => v.uid === action.uid);
+  const def = s ? sim.structureDef(s) : undefined;
+  if (!s || !def) return 'unknown';
+  const old = sizeOf(sim.theme, s);
+  const size = { w: action.w ?? old.w, h: action.h ?? old.h };
+  const resized = size.w !== old.w || size.h !== old.h;
+  const moved = action.x !== s.x || action.y !== s.y;
+  if (!resized && !moved) return null;
+  if (!sizeAllowed(def, size)) return 'badSize';
+  if (!fits(sim.state, sim.theme, def, action.x, action.y, size, s.uid)) return 'blocked';
+  if (resized) {
+    const capacity = capacityOf(sim.theme, { ...s, w: size.w, h: size.h });
+    if (sim.occupants(s.uid).length > capacity) return 'homeFull';
+  }
+  const before = costAt(def, old);
+  const after = costAt(def, size);
+  const cost = Object.fromEntries(
+    Object.keys({ ...before, ...after }).map((id) => {
+      const grow = Math.max(0, (after[id] ?? 0) - (before[id] ?? 0));
+      const fee = moved && !resized ? Math.round((before[id] ?? 0) * sim.bal.moveShare) : 0;
+      return [id, grow + fee];
+    }),
+  );
+  if (!sim.canAfford(cost)) return 'cannotAfford';
+  sim.pay(cost);
+  if (resized) {
+    // Ground and furnishings stay where they are on the map; what falls outside is dropped.
+    const dx = s.x - action.x;
+    const dy = s.y - action.y;
+    const inside = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < size.w && y < size.h;
+    if (def.ground !== undefined) {
+      const ground = groundOf(sim.theme, s);
+      s.ground = Array.from({ length: size.w * size.h }, (_, i) => {
+        const ox = (i % size.w) - dx;
+        const oy = Math.floor(i / size.w) - dy;
+        return ox >= 0 && oy >= 0 && ox < old.w && oy < old.h
+          ? (ground[oy * old.w + ox] ?? def.ground ?? '')
+          : (def.ground ?? '');
+      });
+    }
+    if (s.items) {
+      s.items = s.items
+        .map((i) => ({ ...i, x: i.x + dx, y: i.y + dy }))
+        .filter((i) => inside(i.x, i.y));
+    }
+    s.w = size.w;
+    s.h = size.h;
+  }
+  s.x = action.x;
+  s.y = action.y;
+  sim.events.push({ type: 'moved', uid: s.uid, resized });
+  return null;
+}
+
+/** Moves a furnishing within its habitat (free). */
+function moveItem(
+  sim: Sim,
+  uid: string,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+): ActionError | null {
+  const s = sim.state.structures.find((v) => v.uid === uid);
+  const item = s?.items?.find((i) => s.x + i.x === from.x && s.y + i.y === from.y);
+  if (!s?.items || !item) return 'unknown';
+  if (!contains(sim.theme, s, to)) return 'blocked';
+  if (s.items.some((i) => i !== item && s.x + i.x === to.x && s.y + i.y === to.y)) {
+    return 'blocked';
+  }
+  s.items = s.items.map((i) => (i === item ? { ...i, x: to.x - s.x, y: to.y - s.y } : i));
   return null;
 }
 
@@ -427,6 +515,7 @@ function addAgent(
     if (occupants.some((o) => o.defId !== defId)) return 'homeOccupied';
     home = homeUid;
   }
+  if (language?.severity === 'major') return 'misunderstood';
   if (!sim.canAfford(def.cost)) return 'cannotAfford';
   sim.pay(def.cost);
   const uid = sim.uid('a');

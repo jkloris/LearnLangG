@@ -18,8 +18,10 @@ import {
   zooRating,
   capacityOf,
   entranceCells,
+  groundOf,
   groundShares,
   reachable,
+  routeTo,
   sizeOf,
   Game,
   GameStateSchema,
@@ -395,6 +397,100 @@ describe('building the zoo', () => {
     }
     expect(reachable(s, theme).has('s1')).toBe(true);
     expect(entranceCells(theme)).toContainEqual({ x: ex, y: mapHeight - 1 });
+  });
+
+  it('builds nothing when the word was not understood', () => {
+    const wrong = { score: 0, severity: 'major' } as const;
+    const s0 = fresh();
+    expect(
+      applyAction(s0, { type: 'build', structure: 'gehege', x: 0, y: 0, language: wrong }, ctx),
+    ).toEqual({ ok: false, error: 'misunderstood' });
+    const s = ok(applyAction(s0, { type: 'build', structure: 'gehege', x: 0, y: 0 }, ctx));
+    for (const a of [
+      { type: 'addAgent', agent: 'affe', homeUid: 's1', language: wrong },
+      { type: 'furnish', uid: 's1', item: 'baum', x: 1, y: 1, language: wrong },
+      { type: 'paint', uid: 's1', terrain: 'sand', cells: [{ x: 1, y: 1 }], language: wrong },
+    ] satisfies GameAction[]) {
+      expect(applyAction(s, a, ctx)).toEqual({ ok: false, error: 'misunderstood' });
+    }
+    // a small slip still builds
+    const minor = { score: 0.6, severity: 'minor' } as const;
+    expect(
+      applyAction(s, { type: 'addAgent', agent: 'affe', homeUid: 's1', language: minor }, ctx).ok,
+    ).toBe(true);
+  });
+
+  it('moves and resizes structures, keeping ground and furnishings in place', () => {
+    const rich = fresh();
+    rich.resources.geld = 1_000_000;
+    let s = ok(
+      applyAction(rich, { type: 'build', structure: 'gehege', x: 0, y: 0, w: 4, h: 4 }, ctx),
+    );
+    s = ok(applyAction(s, { type: 'furnish', uid: 's1', item: 'baum', x: 3, y: 3 }, ctx));
+    s = ok(
+      applyAction(s, { type: 'paint', uid: 's1', terrain: 'sand', cells: [{ x: 0, y: 0 }] }, ctx),
+    );
+    // a plain move costs a share of the building cost and keeps the layout
+    const before = s.resources.geld ?? 0;
+    s = ok(applyAction(s, { type: 'move', uid: 's1', x: 5, y: 2 }, ctx));
+    const moved = s.structures[0] ?? never();
+    expect([moved.x, moved.y]).toEqual([5, 2]);
+    expect(moved.items).toEqual([{ defId: 'baum', x: 3, y: 3 }]);
+    expect(groundOf(theme, moved)[0]).toBe('sand');
+    expect(before - (s.resources.geld ?? 0)).toBeGreaterThan(0);
+    // growing to the left: the tree and the sand stay where they are on the map
+    s = ok(applyAction(s, { type: 'move', uid: 's1', x: 4, y: 2, w: 5, h: 4 }, ctx));
+    const grown = s.structures[0] ?? never();
+    expect(grown.items).toEqual([{ defId: 'baum', x: 4, y: 3 }]);
+    expect(groundOf(theme, grown)[1]).toBe('sand');
+    // shrinking drops what falls outside
+    s = ok(applyAction(s, { type: 'move', uid: 's1', x: 4, y: 2, w: 3, h: 3 }, ctx));
+    expect(s.structures[0]?.items).toEqual([]);
+    // can't overlap another structure, can't shrink below the residents
+    s = ok(applyAction(s, { type: 'build', structure: 'futterstand', x: 0, y: 10 }, ctx));
+    expect(applyAction(s, { type: 'move', uid: 's1', x: 0, y: 9 }, ctx)).toEqual({
+      ok: false,
+      error: 'blocked',
+    });
+    s = ok(applyAction(s, { type: 'move', uid: 's1', x: 4, y: 2, w: 8, h: 8 }, ctx));
+    const full = capacityOf(theme, s.structures[0] ?? never());
+    for (let i = 0; i < full; i++) {
+      s = ok(applyAction(s, { type: 'addAgent', agent: 'affe', homeUid: 's1' }, ctx));
+    }
+    expect(applyAction(s, { type: 'move', uid: 's1', x: 4, y: 2, w: 3, h: 3 }, ctx)).toEqual({
+      ok: false,
+      error: 'homeFull',
+    });
+  });
+
+  it('moves a furnishing to another free cell', () => {
+    let s = ok(applyAction(fresh(), { type: 'build', structure: 'gehege', x: 0, y: 0 }, ctx));
+    s = ok(applyAction(s, { type: 'furnish', uid: 's1', item: 'baum', x: 1, y: 1 }, ctx));
+    s = ok(applyAction(s, { type: 'furnish', uid: 's1', item: 'felsen', x: 2, y: 2 }, ctx));
+    const to = (x: number, y: number): GameAction => ({
+      type: 'moveItem',
+      uid: 's1',
+      from: { x: 1, y: 1 },
+      to: { x, y },
+    });
+    expect(applyAction(s, to(2, 2), ctx).ok).toBe(false);
+    expect(applyAction(s, to(9, 9), ctx).ok).toBe(false);
+    s = ok(applyAction(s, to(0, 3), ctx));
+    expect(s.structures[0]?.items).toContainEqual({ defId: 'baum', x: 0, y: 3 });
+  });
+
+  it('finds the walk from the entrance along the paths', () => {
+    const ex = 15;
+    let s = ok(applyAction(fresh(), { type: 'build', structure: 'gehege', x: ex - 2, y: 13 }, ctx));
+    expect(routeTo(s, theme, 's1')).toBeUndefined();
+    for (let y = 19; y >= 17; y--) {
+      s = ok(applyAction(s, { type: 'build', structure: 'weg', x: ex, y }, ctx));
+    }
+    expect(routeTo(s, theme, 's1')).toEqual([
+      { x: ex, y: 19 },
+      { x: ex, y: 18 },
+      { x: ex, y: 17 },
+    ]);
   });
 
   it('asks a preposition question when furnishing with a new word', async () => {

@@ -19,6 +19,11 @@ export interface MinigameConfig {
   readonly skipMastery: number;
   /** Chance of a preposition quiz when furnishing with a well-known word. */
   readonly placementShare: number;
+  /**
+   * Multiple choice (recognising a word) only below this mastery: once a word
+   * has been seen, the player types it instead of picking it.
+   */
+  readonly recognitionBelow: number;
 }
 
 export const DEFAULT_MINIGAME: MinigameConfig = {
@@ -27,10 +32,11 @@ export const DEFAULT_MINIGAME: MinigameConfig = {
   difficultySpan: 0.5,
   maxMs: 45_000,
   minMs: 20_000,
-  typeWeights: { 'word-choice': 1.2, 'article-picker': 0.8, 'translate-word': 0.8 },
+  typeWeights: { 'word-choice': 1, 'article-picker': 0.6, 'translate-word': 1.2 },
   drillShare: 0.4,
   skipMastery: 0.5,
   placementShare: 0.35,
+  recognitionBelow: 0.2,
 };
 
 export interface MinigamePlan {

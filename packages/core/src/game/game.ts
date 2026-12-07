@@ -33,7 +33,7 @@ import {
 } from './daily.js';
 import { sentenceWords } from '../theme/sentence.js';
 import { createGapFill, GAP_FILL } from '../exercises/gap-fill.js';
-import { createWordChoice } from '../exercises/word-choice.js';
+import { createWordChoice, WORD_CHOICE } from '../exercises/word-choice.js';
 import type { ExerciseTypeId } from '../language/ids.js';
 import { splitGap } from '../theme/sentence.js';
 import { parseTemplate } from '../theme/template.js';
@@ -307,12 +307,17 @@ export class Game {
       const exercise = this.drillExercise(drill, { [slot]: itemId }, difficulty);
       return plan(exercise, exercise.typeId === GAP_FILL ? 1 : 2);
     }
+    // Known words are produced (typed), not picked from a list.
+    const known = this.itemMastery(itemId) >= config.recognitionBelow;
+    const weights = known
+      ? { ...config, typeWeights: { ...config.typeWeights, [WORD_CHOICE]: 0 } }
+      : config;
     const type = chooseExerciseType(
       itemId,
       this.env,
       this.registry,
       this.languageRng,
-      config,
+      weights,
       last,
     );
     return type ? plan(this.engine.createExercise(type, itemId, difficulty)) : undefined;
