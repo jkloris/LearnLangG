@@ -61,7 +61,7 @@ export function nounForms(item: WordItem, features: NounFeatures): Record<string
 
 /**
  * All template forms of a noun:
- * `lemma`, `cite` (der Löwe), `<case>.<number>` (Löwen),
+ * `lemma`, `cite` (der Löwe), `some` (Bananen / Fleisch), `<case>.<number>` (Löwen),
  * `<case>.<number>.def` (den Löwen), `<case>.sg.indef` (einen Löwen).
  */
 export function declineNoun(item: WordItem, features: NounFeatures): Record<string, string> {
@@ -69,6 +69,9 @@ export function declineNoun(item: WordItem, features: NounFeatures): Record<stri
   const out: Record<string, string> = {
     lemma: item.lemma,
     cite: `${DEFINITE_ARTICLES[gender].nom} ${item.lemma}`,
+    // An unspecified amount: plural for countable nouns, the noun itself otherwise
+    // (Gib den Affen Bananen / Gib den Löwen Fleisch).
+    some: features.plural ?? item.lemma,
   };
   for (const [key, form] of Object.entries(nounForms(item, features))) {
     const [c, num] = key.split('.') as [Case, GrammaticalNumber];

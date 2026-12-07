@@ -73,6 +73,16 @@ export interface LanguageProfile {
    * templates. Without it, templates only see `item.forms`.
    */
   inflect?(item: WordItem): Readonly<Record<string, string>>;
+  /**
+   * What a modifier must agree with in `item` (German: the noun's gender). Templates
+   * write `{adj:acc.pl.def@noun}`; the form key becomes `acc.pl.def.<agreement>`.
+   */
+  agreement?(item: WordItem): string | undefined;
+  /**
+   * Which mistake it is to use the form `actual` where `expected` was needed
+   * (both form keys of the same word), e.g. `acc.sg.def` vs `dat.sg.def` → wrong case.
+   */
+  formError?(expected: string, actual: string): { code: ErrorCode; concept: ConceptId };
   /** Language-specific content checks; returns human-readable issues (empty = valid). */
   validateItem(item: LearningItem): readonly string[];
 }

@@ -6,12 +6,16 @@ import {
   type AlternateForm,
   type ConceptId,
   type ConceptSlot,
+  type ErrorCode,
   type LanguageProfile,
   type LearningItem,
   type NormalizedText,
   type WordItem,
 } from '@sprachzoo/core';
+import { declineAdjective, STORABLE_ADJECTIVE_FORMS } from './adjectives.js';
+import { conjugateVerb, STORABLE_VERB_FORMS } from './conjugation.js';
 import {
+  CASES,
   declineNoun,
   DEFINITE_ARTICLES,
   INDEFINITE_ARTICLES,
@@ -41,6 +45,12 @@ export const GERMAN_GRAMMAR = {
   verbSecond: conceptId('syntax.verb-second'),
   questions: conceptId('syntax.questions'),
   negation: conceptId('syntax.negation'),
+  articles: conceptId('grammar.articles'),
+  adjectiveEndings: conceptId('grammar.adjective-endings'),
+  separableVerbs: conceptId('grammar.separable-verbs'),
+  prepositions: conceptId('grammar.prepositions'),
+  subordinateClauses: conceptId('syntax.subordinate-clauses'),
+  modalVerbs: conceptId('syntax.modal-verbs'),
 } as const;
 
 export const GERMAN_ARTICLES = { m: 'der', f: 'die', n: 'das' } as const;
@@ -102,12 +112,27 @@ function validateGermanItem(item: LearningItem): string[] {
     return issues;
   }
 
-  if (Object.keys(item.features).length > 0) {
-    issues.push(
-      `${where}: only nouns carry features for now (got ${Object.keys(item.features).join(', ')})`,
-    );
+  const allowed: Partial<
+    Record<string, { features: readonly string[]; forms: readonly string[] }>
+  > = {
+    verb: { features: ['prefix'], forms: STORABLE_VERB_FORMS },
+    adjective: { features: [], forms: STORABLE_ADJECTIVE_FORMS },
+  };
+  const rules = allowed[pos] ?? { features: [], forms: [] };
+  for (const key of Object.keys(item.features)) {
+    if (!rules.features.includes(key))
+      issues.push(`${where}: unexpected feature "${key}" for ${pos}`);
   }
-  if (formKeys.length > 0) issues.push(`${where}: only nouns carry forms for now`);
+  for (const key of formKeys) {
+    if (!rules.forms.includes(key)) issues.push(`${where}: unknown ${pos} form "${key}"`);
+  }
+  const prefix = item.features.prefix;
+  if (pos === 'verb' && prefix != null && !item.lemma.startsWith(prefix)) {
+    issues.push(`${where}: separable prefix "${prefix}" is not at the start of "${item.lemma}"`);
+  }
+  if (pos === 'verb' && !item.lemma.endsWith("n")) {
+    issues.push(`${where}: German infinitives end in -n ("${item.lemma}")`);
+  }
   return issues;
 }
 
@@ -147,6 +172,39 @@ function germanAlternateForms(item: WordItem): AlternateForm[] {
   return out;
 }
 
+const isCase = (s: string | undefined): boolean => (CASES as readonly string[]).includes(s ?? '');
+const VERB_KEYS = new Set(['pres', 'sub', 'imp', 'part', 'inf', 'prefix']);
+
+/**
+ * Classifies using one form of a word for another (form keys as produced by
+ * `inflect`): `acc.sg.def` vs `dat.sg.def` is a case error, `pres.3sg` vs
+ * `pres.3pl` a conjugation error, and so on.
+ */
+export function germanFormError(
+  expected: string,
+  actual: string,
+): { code: ErrorCode; concept: ConceptId } {
+  const e = expected.split('.');
+  const a = actual.split('.');
+  if (isCase(e[0]) && isCase(a[0])) {
+    const adjective = e.length === 4;
+    if (e[1] !== a[1] && e[0] === a[0] && !adjective) {
+      return { code: 'WRONG_PLURAL', concept: GERMAN_CONCEPTS.plural };
+    }
+    if (adjective) return { code: 'WRONG_CASE_ENDING', concept: GERMAN_GRAMMAR.adjectiveEndings };
+    if (e[0] !== a[0]) return { code: 'WRONG_CASE_ENDING', concept: GERMAN_GRAMMAR.case };
+    return { code: 'WRONG_ARTICLE', concept: GERMAN_GRAMMAR.articles };
+  }
+  if (VERB_KEYS.has(e[0] ?? '') && VERB_KEYS.has(a[0] ?? '')) {
+    const separable = [e[0], a[0]].some((k) => k === 'sub' || k === 'prefix');
+    return {
+      code: 'WRONG_CONJUGATION',
+      concept: separable ? GERMAN_GRAMMAR.separableVerbs : GERMAN_CONCEPTS.conjugation,
+    };
+  }
+  return { code: 'UNKNOWN_WORD', concept: GERMAN_CONCEPTS.vocabulary };
+}
+
 export const germanProfile: LanguageProfile = {
   code: 'de',
   concepts: GERMAN_CONCEPTS,
@@ -172,8 +230,15 @@ export const germanProfile: LanguageProfile = {
 
   inflect(item: WordItem): Readonly<Record<string, string>> {
     const features = nounFeatures(item);
-    return features ? declineNoun(item, features) : { lemma: item.lemma };
+    if (features) return declineNoun(item, features);
+    if (item.tags.pos === 'verb') return conjugateVerb(item);
+    if (item.tags.pos === 'adjective') return declineAdjective(item);
+    return { lemma: item.lemma };
   },
+
+  agreement: (item: WordItem) => nounFeatures(item)?.gender,
+
+  formError: germanFormError,
 
   validateItem: validateGermanItem,
 };

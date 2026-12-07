@@ -198,7 +198,7 @@ describe('germanProfile.validateItem', () => {
 
   it('rejects features on non-nouns and missing part of speech', () => {
     expect(issues({ ...deAdjective('x', 'rot', 'red'), features: { gender: 'm' } }).join()).toMatch(
-      /only nouns/,
+      /unexpected feature "gender" for adjective/,
     );
     const noPos = deAdjective('x', 'rot', 'red');
     expect(issues({ ...noPos, tags: { ...noPos.tags, pos: undefined } })).toEqual([

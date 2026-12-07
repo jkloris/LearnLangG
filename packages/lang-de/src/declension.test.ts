@@ -88,14 +88,14 @@ describe('German noun declension', () => {
     expect(inflect(futter)['acc.sg.def']).toBe('das Futter');
   });
 
-  it('gives non-nouns only the lemma', () => {
-    const adj: WordItem = {
+  it('gives adverbs and other uninflected words only the lemma', () => {
+    const adv: WordItem = {
       ...deNoun('x', 'X', 'm', null, ['x']),
-      lemma: 'hungrig',
-      tags: { topics: [], cefr: 'A1', pos: 'adjective', concepts: [] },
+      lemma: 'heute',
+      tags: { topics: [], cefr: 'A1', pos: 'adverb', concepts: [] },
       features: {},
     };
-    expect(inflect(adj)).toEqual({ lemma: 'hungrig' });
+    expect(inflect(adv)).toEqual({ lemma: 'heute' });
   });
 });
 
@@ -147,7 +147,7 @@ describe('noun form validation', () => {
     ]);
   });
 
-  it('rejects forms on non-nouns', () => {
+  it('rejects unknown forms on non-nouns', () => {
     const adj: WordItem = {
       ...tiger,
       lemma: 'rot',
@@ -155,8 +155,7 @@ describe('noun form validation', () => {
       features: {},
       forms: { x: 'y' },
     };
-    expect(germanProfile.validateItem(adj)).toEqual([
-      'item "tiger": only nouns carry forms for now',
-    ]);
+    expect(germanProfile.validateItem(adj)).toEqual(['item "tiger": unknown adjective form "x"']);
+    expect(germanProfile.validateItem({ ...adj, forms: { stem: 'rot' } })).toEqual([]);
   });
 });
