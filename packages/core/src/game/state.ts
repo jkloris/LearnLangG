@@ -24,6 +24,15 @@ export const StructureInstanceSchema = z.strictObject({
   quality: z.number().positive(),
   /** 0..100, decays daily, restored by staff. */
   condition: z.number().min(0).max(100),
+  /** Chosen size of a resizable structure (else the definition's size). */
+  w: Int.positive().optional(),
+  h: Int.positive().optional(),
+  /** Terrain id per cell, row by row (structures with a ground only). */
+  ground: z.array(z.string().min(1)).optional(),
+  /** Furnishings, at cells relative to the structure's corner. */
+  items: z
+    .array(z.strictObject({ defId: z.string().min(1), x: NonNegInt, y: NonNegInt }))
+    .optional(),
 });
 export type StructureInstance = z.infer<typeof StructureInstanceSchema>;
 
@@ -100,8 +109,28 @@ export const GameActionSchema = z.discriminatedUnion('type', [
     structure: z.string().min(1),
     x: NonNegInt,
     y: NonNegInt,
+    /** Size for resizable structures (default: the definition's size). */
+    w: Int.positive().optional(),
+    h: Int.positive().optional(),
     language: LanguageOutcomeSchema.optional(),
   }),
+  /** Changes the ground of some cells of a structure (map coordinates). */
+  z.strictObject({
+    type: z.literal('paint'),
+    uid: Uid,
+    terrain: z.string().min(1),
+    cells: z.array(z.strictObject({ x: NonNegInt, y: NonNegInt })).min(1),
+  }),
+  /** Puts a furnishing into a cell of a habitat (map coordinates). */
+  z.strictObject({
+    type: z.literal('furnish'),
+    uid: Uid,
+    item: z.string().min(1),
+    x: NonNegInt,
+    y: NonNegInt,
+    language: LanguageOutcomeSchema.optional(),
+  }),
+  z.strictObject({ type: z.literal('unfurnish'), uid: Uid, x: NonNegInt, y: NonNegInt }),
   z.strictObject({ type: z.literal('demolish'), uid: Uid }),
   z.strictObject({
     type: z.literal('addAgent'),
@@ -197,6 +226,9 @@ export const GameStateSchema = z.strictObject({
   routines: z.array(RoutineSchema).default([]),
   /** Orders of each routine kind given without a mistake (routines need practice first). */
   practice: z.record(z.string(), NonNegInt).default({}),
+  /** Zoo rating (1–5 stars), updated each evening, and the best ever reached (opens land). */
+  stars: Int.min(1).max(5).default(1),
+  bestStars: Int.min(1).max(5).default(1),
 });
 export type GameState = z.infer<typeof GameStateSchema>;
 /** A state as stored (older saves may lack the newer fields). */
@@ -224,6 +256,8 @@ export function createInitialState(theme: LoadedTheme, seed: number): GameState 
     today: { orders: 0, questions: 0 },
     routines: [],
     practice: {},
+    stars: 1,
+    bestStars: 1,
   };
 }
 

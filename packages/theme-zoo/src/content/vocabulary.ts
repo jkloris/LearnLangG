@@ -80,6 +80,34 @@ export const weather: ItemInput[] = [
   noun('teich', 'Teich', 'm', 'Teiche', { sg: 'pond', pl: 'ponds' }, 'weather', { cefr: 'A2' }),
   noun('sand', 'Sand', 'm', null, { sg: 'sand' }, 'weather', { cefr: 'A2' }),
   noun('felsen', 'Felsen', 'm', 'Felsen', { sg: 'rock', pl: 'rocks' }, 'weather', { cefr: 'B1' }),
+  // Habitat: ground and furnishings.
+  noun('erde', 'Erde', 'f', null, { sg: 'soil' }, 'weather', {
+    cefr: 'A2',
+    also: ['the earth', 'the dirt'],
+  }),
+  noun('busch', 'Busch', 'm', 'Büsche', { sg: 'bush', pl: 'bushes' }, 'weather', {
+    cefr: 'A2',
+    also: ['the shrub'],
+  }),
+  noun('hoehle', 'Höhle', 'f', 'Höhlen', { sg: 'cave', pl: 'caves' }, 'weather', { cefr: 'A2' }),
+  noun(
+    'klettergeruest',
+    'Klettergerüst',
+    'n',
+    'Klettergerüste',
+    { sg: 'climbing frame', pl: 'climbing frames' },
+    'weather',
+    { cefr: 'B1', genSg: 'Klettergerüsts', also: ['the jungle gym'] },
+  ),
+  noun(
+    'unterstand',
+    'Unterstand',
+    'm',
+    'Unterstände',
+    { sg: 'shelter', pl: 'shelters' },
+    'weather',
+    { cefr: 'B1' },
+  ),
   adjective('kalt', 'kalt', 'cold', 'weather'),
   adjective('warm', 'warm', 'warm', 'weather'),
   adjective('sonnig', 'sonnig', 'sunny', 'weather'),
@@ -163,6 +191,90 @@ building.push(
     also: ['the toys'],
   }),
 );
+
+/** Paths, shops, attractions and amenities for visitors. */
+export const facilities: ItemInput[] = [
+  noun(
+    'pflasterweg',
+    'Pflasterweg',
+    'm',
+    'Pflasterwege',
+    { sg: 'paved path', pl: 'paved paths' },
+    'building',
+    { cefr: 'B1', also: ['the cobbled path'] },
+  ),
+  noun(
+    'holzsteg',
+    'Holzsteg',
+    'm',
+    'Holzstege',
+    { sg: 'boardwalk', pl: 'boardwalks' },
+    'building',
+    {
+      cefr: 'B1',
+      also: ['the wooden walkway'],
+    },
+  ),
+  noun('cafe', 'Café', 'n', 'Cafés', { sg: 'café', pl: 'cafés' }, 'building', {
+    genSg: 'Cafés',
+    also: ['the cafe', 'the coffee shop'],
+  }),
+  noun(
+    'eisstand',
+    'Eisstand',
+    'm',
+    'Eisstände',
+    { sg: 'ice-cream stand', pl: 'ice-cream stands' },
+    'building',
+    { cefr: 'A2', also: ['the ice cream stand'] },
+  ),
+  noun(
+    'souvenirladen',
+    'Souvenirladen',
+    'm',
+    'Souvenirläden',
+    { sg: 'souvenir shop', pl: 'souvenir shops' },
+    'building',
+    { cefr: 'A2', genSg: 'Souvenirladens', also: ['the gift shop'] },
+  ),
+  noun(
+    'spielplatz',
+    'Spielplatz',
+    'm',
+    'Spielplätze',
+    { sg: 'playground', pl: 'playgrounds' },
+    'building',
+    { cefr: 'A2' },
+  ),
+  noun(
+    'streichelzoo',
+    'Streichelzoo',
+    'm',
+    'Streichelzoos',
+    { sg: 'petting zoo', pl: 'petting zoos' },
+    'building',
+    { cefr: 'B1', genSg: 'Streichelzoos' },
+  ),
+  noun('buehne', 'Bühne', 'f', 'Bühnen', { sg: 'stage', pl: 'stages' }, 'building', {
+    cefr: 'A2',
+  }),
+  noun('zoobahn', 'Zoobahn', 'f', 'Zoobahnen', { sg: 'zoo train', pl: 'zoo trains' }, 'building', {
+    cefr: 'B1',
+  }),
+  noun('bank', 'Bank', 'f', 'Bänke', { sg: 'bench', pl: 'benches' }, 'building'),
+  noun('toilette', 'Toilette', 'f', 'Toiletten', { sg: 'toilet', pl: 'toilets' }, 'building', {
+    also: ['the restroom', 'the bathroom'],
+  }),
+  noun(
+    'wegweiser',
+    'Wegweiser',
+    'm',
+    'Wegweiser',
+    { sg: 'signpost', pl: 'signposts' },
+    'building',
+    { cefr: 'B1', genSg: 'Wegweisers', also: ['the sign'] },
+  ),
+];
 
 /** Verbs for giving orders and talking about the animals. */
 export const care: ItemInput[] = [
@@ -322,6 +434,7 @@ export const items: ItemInput[] = [
   ...weather,
   ...emotions,
   ...building,
+  ...facilities,
   ...care,
   ...traits,
   ...visitors,
@@ -340,6 +453,11 @@ export const vocabSets: ThemePackInput['vocabSets'] = [
     id: 'building',
     name: { de: 'Bauen und Material', en: 'Building and materials' },
     itemIds: ids(building),
+  },
+  {
+    id: 'facilities',
+    name: { de: 'Für Besucher', en: 'For visitors (paths, shops, attractions)' },
+    itemIds: ids(facilities),
   },
   {
     id: 'care',

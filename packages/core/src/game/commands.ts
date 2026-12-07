@@ -8,7 +8,7 @@ import type { LoadedTheme } from '../theme/loaded-theme.js';
 import type { CommandTemplate, Slot } from '../theme/theme-pack.js';
 import { slotCandidates } from '../theme/validate.js';
 import { matchesDescriptors } from './events.js';
-import { fits, findFreeSpot } from './rules.js';
+import { capacityOf, findFreeSpot, fits } from './layout.js';
 import { renderBase, tileExercise, type Bindings } from './sentences.js';
 import {
   CARE_KINDS,
@@ -160,7 +160,7 @@ function subjectFor(
         const occ = occupants(state, s.uid);
         return (
           def.housedIn.includes(s.defId) &&
-          occ.length < (theme.structure(s.defId)?.capacity ?? 0) &&
+          occ.length < capacityOf(theme, s) &&
           occ.every((a) => a.defId === def.id)
         );
       });

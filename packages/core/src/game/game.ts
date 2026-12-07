@@ -319,6 +319,39 @@ export class Game {
 
   private readonly lastType = new Map<ItemId, ExerciseTypeId>();
 
+  /**
+   * The quiz for putting a furnishing into a habitat: a preposition sentence
+   * ("Pflanz einen Baum ins Gehege der Affen!") naming the residents if there
+   * are any. Unknown words always get one, known ones only sometimes, so
+   * furnishing stays quick. Undefined: no quiz.
+   */
+  planPlacement(furnishingId: string, homeUid: string): MinigamePlan | undefined {
+    const def = this.theme.furnishing(furnishingId);
+    if (!def) return undefined;
+    const config = this.minigameConfig;
+    const needed = this.quizNeeded(def.itemId);
+    if (!needed && this.languageRng.next() >= config.placementShare) return undefined;
+    const resident = this.current.agents.find((a) => a.homeUid === homeUid);
+    const animal = resident ? this.theme.agent(resident.defId)?.itemId : undefined;
+    const sets = new Map(this.theme.pack.vocabSets.map((s) => [s.id, s]));
+    const fitting = this.theme.pack.placements.filter((d) => {
+      const thing = d.slots.thing;
+      const slot = d.slots.animal;
+      if (!thing || !slotCandidates(thing, sets).includes(def.itemId)) return false;
+      if (slot === undefined) return animal === undefined;
+      return animal !== undefined && slotCandidates(slot, sets).includes(animal);
+    });
+    if (fitting.length === 0) return needed ? this.planMinigame(def.itemId) : undefined;
+    const drill = this.languageRng.pick(fitting);
+    const difficulty = minigameDifficulty(this.itemMastery(def.itemId), config);
+    const exercise = this.drillExercise(
+      drill,
+      { thing: def.itemId, ...(animal !== undefined ? { animal } : {}) },
+      difficulty,
+    );
+    return { exercise, difficulty, timeLimitMs: minigameTimeLimit(difficulty, config) };
+  }
+
   /** Gap-fill drills whose gap slot can hold the item. */
   private drillsFeaturing(itemId: ItemId): { drill: Drill; slot: string }[] {
     return this.theme.pack.drills.flatMap((drill) => {

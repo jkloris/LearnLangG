@@ -82,6 +82,7 @@ const templates = (title, rows) => {
 };
 templates('Orders (commands)', theme.pack.commands);
 templates('Grammar drills', theme.pack.drills);
+templates('Placement quizzes (putting things into enclosures)', theme.pack.placements);
 templates('Morning report lines', theme.pack.reports);
 templates('Director’s goals', theme.pack.goals);
 const d = theme.pack.directions;

@@ -60,12 +60,25 @@ export const ResourceDefSchema = z.strictObject({
 });
 export type ResourceDef = z.infer<typeof ResourceDefSchema>;
 
+const SizeSchema = z.strictObject({
+  w: z.number().int().positive(),
+  h: z.number().int().positive(),
+});
+
 export const StructureDefSchema = z.strictObject({
   id: ContentIdSchema,
   itemId: ItemIdSchema,
-  /** Theme-defined grouping, e.g. `habitat`, `shop`, `path`. */
+  /**
+   * Theme-defined grouping, e.g. `habitat`, `shop`, `attraction`. `path` is
+   * special: paths connect the other structures to the entrance.
+   */
   category: ContentIdSchema,
-  size: z.strictObject({ w: z.number().int().positive(), h: z.number().int().positive() }),
+  /** Default size; cost and capacity are given for it. */
+  size: SizeSchema,
+  /** If set, the player chooses the size within these bounds; cost and capacity scale with the area. */
+  resizable: z.strictObject({ min: SizeSchema, max: SizeSchema }).optional(),
+  /** Ground (terrain id) a new one starts with; with it, the ground can be changed cell by cell. */
+  ground: ContentIdSchema.optional(),
   cost: AmountsSchema,
   /** Per in-game day. */
   upkeep: AmountsSchema,
@@ -75,11 +88,46 @@ export const StructureDefSchema = z.strictObject({
   /**
    * Numbers the simulation reads by name:
    * `feedAssist` (> 0: residents of the zoo get hungry 30 % slower),
-   * `incomePerVisitor` (shops), `satisfaction` (added to the satisfaction target).
+   * `incomePerVisitor` (shops), `satisfaction` (added to the satisfaction target),
+   * `appeal` (attractions: draws visitors like animals do),
+   * `comfort` (paths: nicer paths make visitors more satisfied).
+   * Everything but paths and food stands works fully only when a path connects it to the entrance.
    */
   stats: StatsSchema,
 });
 export type StructureDef = z.infer<typeof StructureDefSchema>;
+
+/** A kind of ground inside a habitat (grass, sand, water…), bought per cell. */
+export const TerrainDefSchema = z.strictObject({
+  id: ContentIdSchema,
+  itemId: ItemIdSchema,
+  /** Fill colour for the placeholder art. */
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/u),
+  cost: AmountsSchema,
+});
+export type TerrainDef = z.infer<typeof TerrainDefSchema>;
+
+/** Something placed in one cell of a habitat: a tree, a rock, a climbing frame. */
+export const FurnishingDefSchema = z.strictObject({
+  id: ContentIdSchema,
+  itemId: ItemIdSchema,
+  cost: AmountsSchema,
+  sprite: ContentIdSchema,
+});
+export type FurnishingDef = z.infer<typeof FurnishingDefSchema>;
+
+/**
+ * What a species needs from its habitat, read in the target language (`text`):
+ * `space` cells per animal, a minimum share of each ground type, a minimum
+ * number of each furnishing. Together they give the habitat score.
+ */
+export const NeedsSchema = z.strictObject({
+  space: z.number().positive(),
+  ground: z.record(ContentIdSchema, z.number().gt(0).max(1)).default({}),
+  furnishings: z.record(ContentIdSchema, z.number().int().positive()).default({}),
+  text: LocalizedSchema,
+});
+export type Needs = z.infer<typeof NeedsSchema>;
 
 export const AgentDefSchema = z.strictObject({
   id: ContentIdSchema,
@@ -103,6 +151,8 @@ export const AgentDefSchema = z.strictObject({
   sprite: ContentIdSchema,
   /** Read by name: `appeal` (residents: draws visitors), `carePerDay` (staff: care orders per day). */
   stats: StatsSchema,
+  /** Residents: what their habitat should offer. */
+  needs: NeedsSchema.optional(),
 });
 export type AgentDef = z.infer<typeof AgentDefSchema>;
 
@@ -351,6 +401,14 @@ export const ThemePackSchema = z.strictObject({
   unlockRules: z.array(UnlockRuleSchema),
   commands: z.array(CommandTemplateSchema).default([]),
   drills: z.array(DrillSchema).default([]),
+  terrains: z.array(TerrainDefSchema).default([]),
+  furnishings: z.array(FurnishingDefSchema).default([]),
+  /**
+   * Grammar quizzes for putting a furnishing into a habitat, drills with slot
+   * `thing` (the furnishing) and optionally `animal` (the residents; used only
+   * when the habitat has some, the others only when it is empty).
+   */
+  placements: z.array(DrillSchema).default([]),
   reports: z.array(ReportTemplateSchema).default([]),
   goals: z.array(GoalTemplateSchema).default([]),
   directions: DirectionsSchema.optional(),

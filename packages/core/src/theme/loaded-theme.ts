@@ -7,8 +7,10 @@ import type {
   AgentDef,
   Effect,
   EventTemplate,
+  FurnishingDef,
   ResourceDef,
   StructureDef,
+  TerrainDef,
   ThemePack,
   VocabSet,
 } from './theme-pack.js';
@@ -61,6 +63,8 @@ export class LoadedTheme {
   private readonly resourceMap: ReadonlyMap<string, ResourceDef>;
   private readonly structureMap: ReadonlyMap<string, StructureDef>;
   private readonly agentMap: ReadonlyMap<string, AgentDef>;
+  private readonly terrainMap: ReadonlyMap<string, TerrainDef>;
+  private readonly furnishingMap: ReadonlyMap<string, FurnishingDef>;
   private readonly eventMap: ReadonlyMap<string, EventTemplate>;
 
   constructor(
@@ -72,6 +76,8 @@ export class LoadedTheme {
     this.resourceMap = byId(pack.resources);
     this.structureMap = byId(pack.structures);
     this.agentMap = byId(pack.agents);
+    this.terrainMap = byId(pack.terrains);
+    this.furnishingMap = byId(pack.furnishings);
     this.eventMap = byId(pack.eventTemplates);
   }
 
@@ -97,6 +103,14 @@ export class LoadedTheme {
 
   agent(id: string): AgentDef | undefined {
     return this.agentMap.get(id);
+  }
+
+  terrain(id: string): TerrainDef | undefined {
+    return this.terrainMap.get(id);
+  }
+
+  furnishing(id: string): FurnishingDef | undefined {
+    return this.furnishingMap.get(id);
   }
 
   eventTemplate(id: string): EventTemplate | undefined {

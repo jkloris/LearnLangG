@@ -4,7 +4,16 @@ import { commands } from './content/commands.js';
 import { directions, goals, reports } from './content/daily.js';
 import { descriptors } from './content/descriptors.js';
 import { drills } from './content/drills.js';
-import { agents, assets, balancing, resources, structures } from './content/entities.js';
+import {
+  agents,
+  assets,
+  balancing,
+  furnishings,
+  resources,
+  structures,
+  terrains,
+} from './content/entities.js';
+import { placements } from './content/placements.js';
 import { eventTemplates } from './content/events.js';
 import { unlockRules } from './content/unlocks.js';
 import { items, vocabSets } from './content/vocabulary.js';
@@ -12,7 +21,7 @@ import { items, vocabSets } from './content/vocabulary.js';
 /** Raw zoo pack data (German for English speakers). Validate with `loadZooTheme`. */
 export const zooPack: ThemePackInput = {
   id: 'zoo',
-  version: '0.5.0',
+  version: '0.6.0',
   name: { de: 'Sprachzoo', en: 'Language Zoo' },
   languages: { target: 'de', base: 'en' },
   items,
@@ -25,6 +34,9 @@ export const zooPack: ThemePackInput = {
   unlockRules,
   commands,
   drills,
+  terrains,
+  furnishings,
+  placements,
   reports,
   goals,
   directions,

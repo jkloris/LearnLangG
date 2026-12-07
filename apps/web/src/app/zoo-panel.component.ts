@@ -1,5 +1,6 @@
 import { Component, computed, inject, input, output } from '@angular/core';
 import {
+  capacityOf,
   type AgentDef,
   type AgentInstance,
   type ItemId,
@@ -8,6 +9,7 @@ import {
 } from '@sprachzoo/core';
 import { GameService } from './game.service';
 import { baseName, formatCost, targetName } from './presentation';
+import type { Tool } from './world/world-scene';
 import { ZooActions } from './zoo-actions.service';
 
 interface HomeView {
@@ -30,26 +32,34 @@ const STAT_ORDER = ['hunger', 'thirst', 'happiness', 'health', 'stress', 'energy
     @if (s) {
       <section>
         <h2>Build</h2>
-        <div class="cards">
-          @for (def of game.theme.pack.structures; track def.id) {
-            @let unlocked = s.unlocked.structures.includes(def.id);
-            <button
-              type="button"
-              class="card"
-              [disabled]="!unlocked"
-              [title]="baseName(def.itemId)"
-              (click)="build(def)"
-            >
-              <span class="de">{{ name(def.itemId) }}</span>
-              <small>{{ unlocked ? cost(def.cost) : 'locked' }}</small>
-            </button>
-          }
-        </div>
-        @if (placing(); as p) {
+        @if (hint(); as h) {
           <p class="hint-line">
-            Click a free tile on the map to place <span class="de">{{ name(p.itemId) }}</span>
-            <button type="button" class="link" (click)="cancelPlacing.emit()">cancel</button>
+            {{ h.before }} <span class="de">{{ h.name }}</span> {{ h.after }}
+            <button type="button" class="link" (click)="cancelPlacing.emit()">
+              {{ h.sticky ? 'done' : 'cancel' }}
+            </button>
           </p>
+        }
+        @for (group of groups; track group.label) {
+          <h3 class="group">{{ group.label }}</h3>
+          <div class="cards">
+            @for (def of group.defs; track def.id) {
+              @let unlocked = s.unlocked.structures.includes(def.id);
+              <button
+                type="button"
+                class="card"
+                [class.on]="activeDef() === def.id"
+                [disabled]="!unlocked"
+                [title]="baseName(def.itemId) + (def.resizable ? ' · drag to size' : '')"
+                (click)="build(def)"
+              >
+                <span class="de">{{ name(def.itemId) }}</span>
+                <small>{{
+                  unlocked ? cost(def.cost) + (def.category === 'path' ? ' / tile' : '') : 'locked'
+                }}</small>
+              </button>
+            }
+          </div>
         }
       </section>
 
@@ -118,6 +128,9 @@ const STAT_ORDER = ['hunger', 'thirst', 'happiness', 'health', 'stress', 'energy
             }
           </div>
         }
+        @if (pathCount() > 0) {
+          <p class="muted">Paths: {{ pathCount() }} tiles</p>
+        }
         @let staff = staffCount();
         @if (staff > 0) {
           <p class="muted">Staff: {{ staff }}</p>
@@ -129,8 +142,8 @@ const STAT_ORDER = ['hunger', 'thirst', 'happiness', 'health', 'stress', 'energy
 export class ZooPanelComponent {
   readonly game = inject(GameService);
   private readonly actions = inject(ZooActions);
-  /** Structure being placed on the map (M5); null when placing is not available. */
-  readonly placing = input<StructureDef | undefined>(undefined);
+  /** The map tool in use (building placement or enclosure design). */
+  readonly tool = input<Tool | undefined>(undefined);
   readonly selected = input<string | undefined>(undefined);
   readonly selectHome = output<string>();
   /** With a map, building asks the map for a position instead of picking the first free spot. */
@@ -145,16 +158,48 @@ export class ZooPanelComponent {
     if (!s) return [];
     return s.structures.flatMap((inst) => {
       const def = this.game.theme.structure(inst.defId);
-      if (!def) return [];
+      if (!def || def.category === 'path') return [];
       return [
         {
           s: inst,
           def,
           occupants: s.agents.filter((a) => a.homeUid === inst.uid),
-          capacity: def.capacity ?? 0,
+          capacity: capacityOf(this.game.theme, inst),
         },
       ];
     });
+  });
+
+  readonly groups = groupStructures(this.game.theme.pack.structures);
+
+  readonly pathCount = computed(
+    () =>
+      this.game
+        .state()
+        ?.structures.filter((x) => this.game.theme.structure(x.defId)?.category === 'path')
+        .length ?? 0,
+  );
+
+  readonly activeDef = computed(() => {
+    const t = this.tool();
+    return t && 'def' in t ? t.def.id : undefined;
+  });
+
+  /** What to do on the map with the current tool. */
+  readonly hint = computed(() => {
+    const t = this.tool();
+    if (!t || !('def' in t)) return undefined;
+    const name = this.name(t.def.itemId);
+    if (t.kind === 'line')
+      return { before: 'Drag across the map to lay', name, after: 'tiles.', sticky: true };
+    if (t.kind === 'area') {
+      const r = t.def.resizable;
+      const range = r
+        ? `(${r.min.w}×${r.min.h} to ${r.max.w}×${r.max.h}; cost grows with size)`
+        : '';
+      return { before: 'Drag a rectangle on the map for', name, after: range, sticky: false };
+    }
+    return { before: 'Click a free spot on the map for', name, after: '', sticky: false };
   });
 
   readonly staffCount = computed(
@@ -205,4 +250,23 @@ export class ZooPanelComponent {
   buyFood(): void {
     this.actions.buyFood();
   }
+}
+
+const GROUPS: readonly { label: string; categories: readonly string[] }[] = [
+  { label: 'Enclosures', categories: ['habitat'] },
+  { label: 'Paths', categories: ['path'] },
+  { label: 'Food and shops', categories: ['feeding', 'shop'] },
+  { label: 'Attractions', categories: ['attraction'] },
+  { label: 'For visitors', categories: ['amenity'] },
+];
+
+/** The build menu by kind of building; categories not listed go last. */
+function groupStructures(defs: readonly StructureDef[]): { label: string; defs: StructureDef[] }[] {
+  const known = new Set(GROUPS.flatMap((g) => g.categories));
+  const groups = GROUPS.map((g) => ({
+    label: g.label,
+    defs: defs.filter((d) => g.categories.includes(d.category)),
+  }));
+  groups.push({ label: 'Other', defs: defs.filter((d) => !known.has(d.category)) });
+  return groups.filter((g) => g.defs.length > 0);
 }

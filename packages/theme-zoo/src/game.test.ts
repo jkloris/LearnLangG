@@ -13,6 +13,11 @@ import {
   InMemorySaveRepository,
   parseSave,
   findFreeSpot,
+  capacityOf,
+  entranceCells,
+  groundShares,
+  reachable,
+  sizeOf,
   Game,
   GameStateSchema,
   InMemoryAnswerLog,
@@ -298,3 +303,123 @@ describe('Game with the zoo pack', () => {
     expect(game.academySession(10)).toHaveLength(10);
   });
 });
+
+describe('building the zoo', () => {
+  const fresh = (): GameState => initializeUnlocks(createInitialState(theme, 2), ctx);
+
+  it('draws enclosures to size: cost and capacity follow the area', () => {
+    const s0 = fresh();
+    const big = ok(
+      applyAction(s0, { type: 'build', structure: 'gehege', x: 0, y: 0, w: 8, h: 6 }, ctx),
+    );
+    expect((s0.resources.geld ?? 0) - (big.resources.geld ?? 0)).toBe(6000);
+    const home = big.structures[0];
+    if (!home) throw new Error('not built');
+    expect(capacityOf(theme, home)).toBe(12);
+    expect(sizeOf(theme, home)).toEqual({ w: 8, h: 6 });
+    expect(
+      applyAction(s0, { type: 'build', structure: 'gehege', x: 0, y: 0, w: 2, h: 9 }, ctx),
+    ).toEqual({
+      ok: false,
+      error: 'badSize',
+    });
+    // fixed-size buildings keep their size
+    expect(
+      applyAction(s0, { type: 'build', structure: 'kiosk', x: 0, y: 0, w: 3, h: 3 }, ctx).ok,
+    ).toBe(false);
+  });
+
+  it('paints ground cell by cell, paying only for changed cells', () => {
+    let s = ok(
+      applyAction(fresh(), { type: 'build', structure: 'gehege', x: 2, y: 2, w: 3, h: 3 }, ctx),
+    );
+    expect(groundShares(theme, s.structures[0] ?? never())).toEqual({ gras: 1 });
+    const before = s.resources.geld ?? 0;
+    s = ok(
+      applyAction(
+        s,
+        {
+          type: 'paint',
+          uid: 's1',
+          terrain: 'wasser',
+          cells: [
+            { x: 2, y: 2 },
+            { x: 3, y: 2 },
+            { x: 3, y: 2 },
+          ],
+        },
+        ctx,
+      ),
+    );
+    expect(before - (s.resources.geld ?? 0)).toBe(80);
+    expect(groundShares(theme, s.structures[0] ?? never()).wasser).toBeCloseTo(2 / 9);
+    expect(
+      applyAction(s, { type: 'paint', uid: 's1', terrain: 'sand', cells: [{ x: 9, y: 9 }] }, ctx),
+    ).toEqual({
+      ok: false,
+      error: 'blocked',
+    });
+  });
+
+  it('puts furnishings into free cells of an enclosure and takes them out', () => {
+    let s = ok(applyAction(fresh(), { type: 'build', structure: 'gehege', x: 0, y: 0 }, ctx));
+    s = ok(applyAction(s, { type: 'furnish', uid: 's1', item: 'baum', x: 1, y: 1 }, ctx));
+    expect(s.structures[0]?.items).toEqual([{ defId: 'baum', x: 1, y: 1 }]);
+    expect(applyAction(s, { type: 'furnish', uid: 's1', item: 'felsen', x: 1, y: 1 }, ctx).ok).toBe(
+      false,
+    );
+    expect(applyAction(s, { type: 'furnish', uid: 's1', item: 'felsen', x: 5, y: 5 }, ctx).ok).toBe(
+      false,
+    );
+    s = ok(applyAction(s, { type: 'unfurnish', uid: 's1', x: 1, y: 1 }, ctx));
+    expect(s.structures[0]?.items).toEqual([]);
+  });
+
+  it('counts what a path connects to the entrance as reachable', () => {
+    const { mapWidth, mapHeight } = { mapWidth: 30, mapHeight: 20 };
+    const ex = mapWidth / 2;
+    let s = ok(
+      applyAction(
+        fresh(),
+        { type: 'build', structure: 'gehege', x: ex - 2, y: mapHeight - 8 },
+        ctx,
+      ),
+    );
+    expect(reachable(s, theme).has('s1')).toBe(false);
+    // a path from the entrance up to the enclosure (which ends at y = mapHeight - 5)
+    for (let y = mapHeight - 1; y >= mapHeight - 4; y--) {
+      s = ok(applyAction(s, { type: 'build', structure: 'weg', x: ex, y }, ctx));
+    }
+    expect(reachable(s, theme).has('s1')).toBe(true);
+    expect(entranceCells(theme)).toContainEqual({ x: ex, y: mapHeight - 1 });
+  });
+
+  it('asks a preposition question when furnishing with a new word', async () => {
+    let s = ok(applyAction(fresh(), { type: 'build', structure: 'gehege', x: 0, y: 0 }, ctx));
+    s = ok(applyAction(s, { type: 'addAgent', agent: 'affe', homeUid: 's1' }, ctx));
+    const game = await Game.create({
+      theme,
+      clock: new ManualClock(Date.UTC(2026, 0, 1)),
+      log: new InMemoryAnswerLog(),
+      state: s,
+    });
+    const plan = game.planPlacement('baum', 's1');
+    expect(plan?.exercise.typeId).toBe('gap-fill');
+    const empty = await Game.create({
+      theme,
+      clock: new ManualClock(Date.UTC(2026, 0, 1)),
+      log: new InMemoryAnswerLog(),
+      state: ok(applyAction(fresh(), { type: 'build', structure: 'gehege', x: 0, y: 0 }, ctx)),
+    });
+    for (let i = 0; i < 5; i++) {
+      const p = empty.planPlacement('teich', 's1');
+      const ex = p?.exercise as { solution?: { sentence?: string } } | undefined;
+      expect(ex?.solution?.sentence).toMatch(/Gehege/);
+      expect(ex?.solution?.sentence).not.toMatch(/Affen|Löwen/);
+    }
+  });
+});
+
+function never(): never {
+  throw new Error('missing');
+}

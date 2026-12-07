@@ -1,11 +1,20 @@
 import { inject, Injectable } from '@angular/core';
-import { findFreeSpot, type AgentDef, type ItemId, type StructureDef } from '@sprachzoo/core';
+import {
+  capacityOf,
+  findFreeSpot,
+  languageOutcome,
+  type AgentDef,
+  type Cell,
+  type ItemId,
+  type StructureDef,
+} from '@sprachzoo/core';
 import { GameService } from './game.service';
 import { targetName } from './presentation';
 
 /**
  * Player actions on the zoo. Each one that names a thing (building, animal,
- * food) plays a minigame about that word first; the score shapes the result.
+ * ground, furnishing) plays a minigame about that word first (skipped for
+ * words the player knows well); the score shapes the result.
  */
 @Injectable({ providedIn: 'root' })
 export class ZooActions {
@@ -21,15 +30,61 @@ export class ZooActions {
     if (!state) return;
     const spot = findFreeSpot(state, this.game.theme, def.id);
     if (!spot) {
-      this.game.note('No free space left on the map', 'bad');
+      this.game.note('No free space left on your land', 'bad');
       return;
     }
     await this.buildAt(def, spot.x, spot.y);
   }
 
-  async buildAt(def: StructureDef, x: number, y: number): Promise<void> {
+  async buildAt(def: StructureDef, x: number, y: number, w?: number, h?: number): Promise<void> {
     const language = await this.game.playMinigame(def.itemId, `Build: ${this.name(def.itemId)}`);
-    this.game.dispatch({ type: 'build', structure: def.id, x, y, language });
+    this.game.dispatch({
+      type: 'build',
+      structure: def.id,
+      x,
+      y,
+      ...(w !== undefined && h !== undefined ? { w, h } : {}),
+      language,
+    });
+  }
+
+  /** Lays a path over the dragged cells (one quiz for the whole stretch); occupied cells are skipped. */
+  async buildPath(def: StructureDef, cells: readonly Cell[]): Promise<void> {
+    const language = await this.game.playMinigame(def.itemId, `Build: ${this.name(def.itemId)}`);
+    let built = 0;
+    for (const c of cells) {
+      const r = this.game.core.dispatch({ type: 'build', structure: def.id, ...c, language });
+      if (r.ok) built++;
+      else if (r.error === 'cannotAfford') {
+        this.game.note('Not enough money for the rest of the path', 'bad');
+        break;
+      }
+    }
+    if (built === 0) this.game.note('No room for a path there', 'bad');
+    else this.game.note(`Built ${built} × ${this.name(def.itemId)}`, 'good');
+  }
+
+  /** New ground for cells of an enclosure (a quiz on the ground word first). */
+  async paint(uid: string, terrainId: string, cells: readonly Cell[]): Promise<void> {
+    const terrain = this.game.theme.terrain(terrainId);
+    if (!terrain) return;
+    await this.game.playMinigame(terrain.itemId, `Ground: ${this.name(terrain.itemId)}`);
+    this.game.dispatch({ type: 'paint', uid, terrain: terrainId, cells: [...cells] });
+  }
+
+  /** A furnishing into a cell: sometimes a preposition quiz ("Pflanz einen Baum ins Gehege …"). */
+  async furnish(uid: string, furnishingId: string, x: number, y: number): Promise<void> {
+    const def = this.game.theme.furnishing(furnishingId);
+    if (!def) return;
+    const plan = this.game.core.planPlacement(furnishingId, uid);
+    const language = plan
+      ? await this.game.playPlan(plan, `Put in: ${this.name(def.itemId)}`)
+      : languageOutcome({ score: this.game.core.itemMastery(def.itemId), severity: 'none' });
+    this.game.dispatch({ type: 'furnish', uid, item: furnishingId, x, y, language });
+  }
+
+  unfurnish(uid: string, x: number, y: number): void {
+    this.game.dispatch({ type: 'unfurnish', uid, x, y });
   }
 
   /** Free home for an agent: suitable, not full, no other species. */
@@ -37,11 +92,10 @@ export class ZooActions {
     const state = this.game.state();
     if (!state) return undefined;
     return state.structures.find((s) => {
-      const sdef = this.game.theme.structure(s.defId);
       const occupants = state.agents.filter((a) => a.homeUid === s.uid);
       return (
         def.housedIn.includes(s.defId) &&
-        occupants.length < (sdef?.capacity ?? 0) &&
+        occupants.length < capacityOf(this.game.theme, s) &&
         occupants.every((o) => o.defId === def.id)
       );
     })?.uid;

@@ -10,11 +10,11 @@ import type { ThemePackInput } from '../theme/theme-pack.js';
 import { balanceOf } from './balance.js';
 import { bindTemplate, raiseEvent, triggerEligible } from './events.js';
 import { Game } from './game.js';
+import { findFreeSpot } from './layout.js';
 import { FAILED_OUTCOME, minigameDifficulty, minigameTimeLimit } from './minigame.js';
 import {
   applyAction,
   applyCommand,
-  findFreeSpot,
   initializeUnlocks,
   interruptionOpen,
   landmarks,

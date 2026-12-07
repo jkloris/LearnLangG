@@ -80,6 +80,17 @@ class PackChecker {
     );
     for (const d of this.pack.drills) this.checkDrill(d);
     this.unique(
+      'placement',
+      this.pack.placements.map((d) => d.id),
+    );
+    for (const d of this.pack.placements) {
+      this.checkDrill(d, 'placement');
+      if (d.slots.thing === undefined) this.issue(`placement "${d.id}" needs a slot "thing"`);
+      if (splitGap(d.text[this.pack.languages.target] ?? '').gap === undefined) {
+        this.issue(`placement "${d.id}" needs a [gap]`);
+      }
+    }
+    this.unique(
       'report',
       this.pack.reports.map((r) => r.id),
     );
@@ -182,12 +193,52 @@ class PackChecker {
         this.issue(`${where}: initial value outside [min, max]`);
       }
     }
+    const terrains = this.unique(
+      'terrain',
+      pack.terrains.map((t) => t.id),
+    );
+    const furnishings = this.unique(
+      'furnishing',
+      pack.furnishings.map((f) => f.id),
+    );
+    for (const t of pack.terrains) {
+      ref(`terrain "${t.id}"`, t.itemId);
+      amounts(`terrain "${t.id}"`, t.cost);
+    }
+    for (const f of pack.furnishings) {
+      ref(`furnishing "${f.id}"`, f.itemId);
+      sprite(`furnishing "${f.id}"`, f.sprite);
+      amounts(`furnishing "${f.id}"`, f.cost);
+    }
     for (const s of pack.structures) {
       const where = `structure "${s.id}"`;
       ref(where, s.itemId);
       sprite(where, s.sprite);
       amounts(where, s.cost);
       amounts(where, s.upkeep);
+      if (s.ground !== undefined && !terrains.has(s.ground)) {
+        this.issue(`${where} has unknown ground "${s.ground}"`);
+      }
+      const r = s.resizable;
+      if (
+        r &&
+        !(r.min.w <= s.size.w && s.size.w <= r.max.w && r.min.h <= s.size.h && s.size.h <= r.max.h)
+      ) {
+        this.issue(`${where}: size must lie between resizable.min and resizable.max`);
+      }
+    }
+    for (const a of pack.agents) {
+      if (!a.needs) continue;
+      const where = `agent "${a.id}" needs`;
+      for (const t of Object.keys(a.needs.ground)) {
+        if (!terrains.has(t)) this.issue(`${where} unknown ground "${t}"`);
+      }
+      for (const f of Object.keys(a.needs.furnishings)) {
+        if (!furnishings.has(f)) this.issue(`${where} unknown furnishing "${f}"`);
+      }
+      if (a.needs.text[pack.languages.target] === undefined) {
+        this.issue(`${where}: text in "${pack.languages.target}" missing`);
+      }
     }
     for (const a of pack.agents) {
       const where = `agent "${a.id}"`;
@@ -423,8 +474,8 @@ class PackChecker {
       this.issue(`${where}: commands have no [gap]`);
   }
 
-  private checkDrill(d: Drill): void {
-    const where = `drill "${d.id}"`;
+  private checkDrill(d: Drill, kind = 'drill'): void {
+    const where = `${kind} "${d.id}"`;
     this.checkSentence(where, d.text, this.slotItems(where, d.slots));
     const source = d.text[this.pack.languages.target] ?? '';
     const { gap } = splitGap(source);

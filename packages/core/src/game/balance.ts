@@ -36,6 +36,11 @@ export interface Balance {
   readonly questionLifetimeTicks: number;
   /** Error-free orders of a kind needed before keepers take it on as a routine. */
   readonly routineAfter: number;
+  /** Columns of land open at one star, and more per further star (best reached). */
+  readonly landBase: number;
+  readonly landPerStar: number;
+  /** How much a structure no path connects to the entrance still works for visitors. */
+  readonly unconnectedFactor: number;
   lowThreshold(resourceId: string): number;
   /** Money per unit, or undefined if the resource can't be bought. */
   price(resourceId: string): number | undefined;
@@ -44,9 +49,13 @@ export interface Balance {
 export function balanceOf(pack: ThemePack): Balance {
   const b = pack.balancing;
   const n = (key: string, fallback: number): number => b[key] ?? fallback;
+  const mapWidth = n('map.width', 30);
   return {
+    landBase: n('land.baseWidth', mapWidth),
+    landPerStar: n('land.perStar', 0),
+    unconnectedFactor: n('path.unconnectedFactor', 0.5),
     dayTicks: n('day.ticks', 24),
-    mapWidth: n('map.width', 30),
+    mapWidth,
     mapHeight: n('map.height', 20),
     qualityBonus: n('minigame.qualityBonus', 0.2),
     eventChancePerDay: n('event.chancePerDay', 1.5),

@@ -47,6 +47,7 @@ export * from './game/commands.js';
 export * from './game/daily.js';
 export * from './game/events.js';
 export * from './game/game.js';
+export * from './game/layout.js';
 export * from './game/minigame.js';
 export * from './game/rules.js';
 export * from './game/save.js';

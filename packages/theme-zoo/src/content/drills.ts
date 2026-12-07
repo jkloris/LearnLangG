@@ -1,6 +1,6 @@
 import type { ThemePackInput } from '@sprachzoo/core';
 
-type DrillInput = ThemePackInput['drills'] extends (infer D)[] | undefined ? D : never;
+export type DrillInput = ThemePackInput['drills'] extends (infer D)[] | undefined ? D : never;
 
 // Concept ids (defined by @sprachzoo/lang-de).
 const CASE = 'grammar.case';
@@ -21,7 +21,7 @@ const ages = { items: ['jung', 'alt', 'gross', 'klein'] };
 const massFood = { items: ['fleisch', 'obst', 'gemuese', 'heu', 'futter', 'gras'] };
 const foodAdjectives = { items: ['frisch', 'lecker'] };
 
-const drill = (
+export const drill = (
   id: string,
   cefr: DrillInput['cefr'],
   concept: string,

@@ -242,6 +242,11 @@ export class GameService implements OnDestroy {
     }
     const plan = this.core.planMinigame(itemId);
     if (!plan) return Promise.resolve(languageOutcome({ score: 1, severity: 'none' }));
+    return this.playPlan(plan, purpose);
+  }
+
+  /** Opens the minigame overlay for a prepared exercise and resolves with the outcome. */
+  playPlan(plan: MinigamePlan, purpose: string): Promise<LanguageOutcome> {
     return new Promise((resolve) => {
       this.minigame.set({
         plan,

@@ -14,12 +14,47 @@ export const resources: ThemePackInput['resources'] = [
   },
 ];
 
+type StructureInput = ThemePackInput['structures'][number];
+
+/** A building for visitors: shop, attraction or amenity. */
+const visitorBuilding = (
+  id: string,
+  category: 'shop' | 'attraction' | 'amenity',
+  size: { w: number; h: number },
+  cost: number,
+  upkeep: number,
+  stats: Record<string, number>,
+): StructureInput => ({
+  id,
+  itemId: id,
+  category,
+  size,
+  cost: { geld: cost },
+  upkeep: upkeep > 0 ? { geld: upkeep } : {},
+  sprite: id,
+  stats,
+});
+
+const path = (id: string, cost: number, comfort: number): StructureInput => ({
+  id,
+  itemId: id,
+  category: 'path',
+  size: { w: 1, h: 1 },
+  cost: { geld: cost },
+  upkeep: {},
+  sprite: id,
+  stats: { comfort },
+});
+
 export const structures: ThemePackInput['structures'] = [
   {
+    // Drawn to any size from 3×3 to 8×8; cost and capacity are for 4×4.
     id: 'gehege',
     itemId: 'gehege',
     category: 'habitat',
     size: { w: 4, h: 4 },
+    resizable: { min: { w: 3, h: 3 }, max: { w: 8, h: 8 } },
+    ground: 'gras',
     cost: { geld: 2000 },
     upkeep: { geld: 20 },
     capacity: 4,
@@ -46,16 +81,57 @@ export const structures: ThemePackInput['structures'] = [
     sprite: 'kiosk',
     stats: { incomePerVisitor: 4, satisfaction: 2 },
   },
-  {
-    id: 'weg',
-    itemId: 'weg',
-    category: 'path',
-    size: { w: 1, h: 1 },
-    cost: { geld: 20 },
-    upkeep: {},
-    sprite: 'weg',
-    stats: {},
-  },
+  visitorBuilding('cafe', 'shop', { w: 3, h: 2 }, 3000, 30, {
+    incomePerVisitor: 5,
+    satisfaction: 2,
+  }),
+  visitorBuilding('eisstand', 'shop', { w: 1, h: 1 }, 800, 8, {
+    incomePerVisitor: 2,
+    satisfaction: 1,
+  }),
+  visitorBuilding('souvenirladen', 'shop', { w: 2, h: 2 }, 2500, 20, { incomePerVisitor: 6 }),
+  visitorBuilding('spielplatz', 'attraction', { w: 3, h: 3 }, 2500, 15, {
+    appeal: 5,
+    satisfaction: 2,
+  }),
+  visitorBuilding('buehne', 'attraction', { w: 3, h: 2 }, 3500, 30, {
+    appeal: 7,
+    satisfaction: 1,
+  }),
+  visitorBuilding('streichelzoo', 'attraction', { w: 3, h: 3 }, 4000, 40, { appeal: 8 }),
+  visitorBuilding('zoobahn', 'attraction', { w: 4, h: 2 }, 8000, 60, {
+    appeal: 12,
+    satisfaction: 3,
+  }),
+  visitorBuilding('bank', 'amenity', { w: 1, h: 1 }, 100, 0, { satisfaction: 1 }),
+  visitorBuilding('toilette', 'amenity', { w: 1, h: 1 }, 600, 5, { satisfaction: 3 }),
+  visitorBuilding('wegweiser', 'amenity', { w: 1, h: 1 }, 150, 0, { satisfaction: 1 }),
+  // Paths connect everything to the entrance (bottom middle); nicer ones please visitors.
+  path('weg', 20, 0),
+  path('pflasterweg', 40, 1),
+  path('holzsteg', 60, 2),
+];
+
+/** Ground inside enclosures, bought per cell. */
+export const terrains: ThemePackInput['terrains'] = [
+  { id: 'gras', itemId: 'gras', color: '#8fc36a', cost: { geld: 10 } },
+  { id: 'erde', itemId: 'erde', color: '#9a7650', cost: { geld: 10 } },
+  { id: 'sand', itemId: 'sand', color: '#e8d394', cost: { geld: 15 } },
+  { id: 'stein', itemId: 'stein', color: '#a3a3a3', cost: { geld: 20 } },
+  { id: 'wasser', itemId: 'wasser', color: '#4f9bd9', cost: { geld: 40 } },
+  { id: 'schnee', itemId: 'schnee', color: '#f1f6fa', cost: { geld: 30 } },
+];
+
+/** Things to put into enclosures. */
+export const furnishings: ThemePackInput['furnishings'] = [
+  { id: 'baum', itemId: 'baum', cost: { geld: 300 }, sprite: 'f-baum' },
+  { id: 'busch', itemId: 'busch', cost: { geld: 120 }, sprite: 'f-busch' },
+  { id: 'felsen', itemId: 'felsen', cost: { geld: 200 }, sprite: 'f-felsen' },
+  { id: 'teich', itemId: 'teich', cost: { geld: 600 }, sprite: 'f-teich' },
+  { id: 'hoehle', itemId: 'hoehle', cost: { geld: 800 }, sprite: 'f-hoehle' },
+  { id: 'klettergeruest', itemId: 'klettergeruest', cost: { geld: 700 }, sprite: 'f-kletter' },
+  { id: 'unterstand', itemId: 'unterstand', cost: { geld: 500 }, sprite: 'f-unterstand' },
+  { id: 'spielzeug', itemId: 'spielzeug', cost: { geld: 150 }, sprite: 'f-spielzeug' },
 ];
 
 const animal = (
@@ -121,6 +197,26 @@ export const assets: ThemePackInput['assets'] = {
   futterstand: { kind: 'shape', shape: 'hexagon', color: '#c0703a', label: 'F' },
   kiosk: { kind: 'shape', shape: 'square', color: '#d94a6a', label: 'K' },
   weg: { kind: 'shape', shape: 'square', color: '#c9b79c' },
+  pflasterweg: { kind: 'shape', shape: 'square', color: '#a9a39a' },
+  holzsteg: { kind: 'shape', shape: 'square', color: '#a0703c' },
+  cafe: { kind: 'shape', shape: 'square', color: '#7b4f2c', label: 'Ca' },
+  eisstand: { kind: 'shape', shape: 'square', color: '#f2a7c3', label: 'Ei' },
+  souvenirladen: { kind: 'shape', shape: 'square', color: '#7a5bc4', label: 'So' },
+  spielplatz: { kind: 'shape', shape: 'square', color: '#f0c419', label: 'Sp' },
+  buehne: { kind: 'shape', shape: 'square', color: '#b22a4a', label: 'Bü' },
+  streichelzoo: { kind: 'shape', shape: 'square', color: '#c9a36b', label: 'St' },
+  zoobahn: { kind: 'shape', shape: 'square', color: '#2a6fb2', label: 'Zb' },
+  bank: { kind: 'shape', shape: 'square', color: '#8b5a2b', label: 'B' },
+  toilette: { kind: 'shape', shape: 'square', color: '#5fa8b8', label: 'WC' },
+  wegweiser: { kind: 'shape', shape: 'diamond', color: '#d9b25a', label: 'W' },
+  'f-baum': { kind: 'shape', shape: 'circle', color: '#2f7d32' },
+  'f-busch': { kind: 'shape', shape: 'circle', color: '#5aa84a' },
+  'f-felsen': { kind: 'shape', shape: 'diamond', color: '#7d7d7d' },
+  'f-teich': { kind: 'shape', shape: 'circle', color: '#2f7fc9' },
+  'f-hoehle': { kind: 'shape', shape: 'triangle', color: '#5b4a3a' },
+  'f-kletter': { kind: 'shape', shape: 'hexagon', color: '#b5651d' },
+  'f-unterstand': { kind: 'shape', shape: 'triangle', color: '#a0522d' },
+  'f-spielzeug': { kind: 'shape', shape: 'star', color: '#e94e77' },
   'res-geld': { kind: 'shape', shape: 'circle', color: '#e0b000', label: '€' },
   'res-futter': { kind: 'shape', shape: 'diamond', color: '#9b7b3a', label: 'F' },
   'res-zufriedenheit': { kind: 'shape', shape: 'star', color: '#f06aa0' },

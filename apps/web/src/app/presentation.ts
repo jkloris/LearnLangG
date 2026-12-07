@@ -117,10 +117,21 @@ export function describeEvent(
 ): { text: string; tone: Tone } | null {
   switch (e.type) {
     case 'built':
+      // Path tiles are reported per stretch (see ZooActions.buildPath).
+      if (theme.structure(e.defId)?.category === 'path') return null;
       return {
         text: `Built ${entityName(theme, 'structure', e.defId)}${e.quality > 1 ? ` (quality ×${e.quality})` : ''}`,
         tone: 'good',
       };
+    case 'painted':
+      return null;
+    case 'furnished': {
+      const f = theme.furnishing(e.item);
+      return {
+        text: `New in the enclosure: ${f ? targetName(theme, f.itemId) : e.item}`,
+        tone: 'good',
+      };
+    }
     case 'demolished':
       return { text: `Demolished ${entityName(theme, 'structure', e.defId)}`, tone: 'info' };
     case 'agentAdded':

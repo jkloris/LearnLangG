@@ -10,10 +10,10 @@ import {
   type AfterViewInit,
   type OnDestroy,
 } from '@angular/core';
-import type { StructureDef } from '@sprachzoo/core';
+import type { Cell } from '@sprachzoo/core';
 import * as Phaser from 'phaser';
 import { GameService } from '../game.service';
-import { TILE, WorldScene } from './world-scene';
+import { TILE, WorldScene, type Tool } from './world-scene';
 
 /** Hosts the Phaser canvas and keeps the scene in step with the game state. */
 @Component({
@@ -23,10 +23,12 @@ import { TILE, WorldScene } from './world-scene';
 export class WorldComponent implements AfterViewInit, OnDestroy {
   private readonly game = inject(GameService);
   private readonly zone = inject(NgZone);
-  readonly placing = input<StructureDef | undefined>(undefined);
+  readonly tool = input<Tool | undefined>(undefined);
   readonly selected = input<string | undefined>(undefined);
   readonly select = output<string | null>();
-  readonly place = output<{ x: number; y: number }>();
+  readonly place = output<{ x: number; y: number; w?: number; h?: number }>();
+  readonly cells = output<readonly Cell[]>();
+  readonly cell = output<Cell>();
 
   private readonly host = viewChild.required<ElementRef<HTMLDivElement>>('host');
   private phaser: Phaser.Game | undefined;
@@ -39,8 +41,8 @@ export class WorldComponent implements AfterViewInit, OnDestroy {
     });
     // Read the signals before `?.`: a short-circuited call would never subscribe to them.
     effect(() => {
-      const placing = this.placing();
-      this.scene?.setPlacing(placing);
+      const tool = this.tool();
+      this.scene?.setTool(tool);
     });
     effect(() => {
       const selected = this.selected();
@@ -56,9 +58,19 @@ export class WorldComponent implements AfterViewInit, OnDestroy {
           this.select.emit(uid);
         });
       },
-      place: (x, y) => {
+      place: (x, y, w, h) => {
         this.zone.run(() => {
-          this.place.emit({ x, y });
+          this.place.emit({ x, y, ...(w !== undefined && h !== undefined ? { w, h } : {}) });
+        });
+      },
+      cells: (cells) => {
+        this.zone.run(() => {
+          this.cells.emit(cells);
+        });
+      },
+      cell: (x, y) => {
+        this.zone.run(() => {
+          this.cell.emit({ x, y });
         });
       },
     });
@@ -76,9 +88,9 @@ export class WorldComponent implements AfterViewInit, OnDestroy {
       });
     });
     const state = this.game.state();
-    const placing = this.placing();
+    const tool = this.tool();
     if (state) this.scene.sync(state);
-    this.scene.setPlacing(placing);
+    this.scene.setTool(tool);
     this.scene.setSelected(this.selected());
   }
 

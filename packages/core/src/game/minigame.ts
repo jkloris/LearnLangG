@@ -17,6 +17,8 @@ export interface MinigameConfig {
   readonly drillShare: number;
   /** From this mastery on, placing something needs no quiz (the word is known). */
   readonly skipMastery: number;
+  /** Chance of a preposition quiz when furnishing with a well-known word. */
+  readonly placementShare: number;
 }
 
 export const DEFAULT_MINIGAME: MinigameConfig = {
@@ -28,6 +30,7 @@ export const DEFAULT_MINIGAME: MinigameConfig = {
   typeWeights: { 'word-choice': 1.2, 'article-picker': 0.8, 'translate-word': 0.8 },
   drillShare: 0.4,
   skipMastery: 0.5,
+  placementShare: 0.35,
 };
 
 export interface MinigamePlan {

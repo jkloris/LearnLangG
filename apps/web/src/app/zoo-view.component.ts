@@ -1,13 +1,31 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { ROUTINE_KINDS, type ItemId, type RoutineKind, type StructureDef } from '@sprachzoo/core';
+import {
+  capacityOf,
+  groundShares,
+  needsPath,
+  reachable,
+  ROUTINE_KINDS,
+  sizeOf,
+  type Cell,
+  type ItemId,
+  type RoutineKind,
+  type StructureDef,
+} from '@sprachzoo/core';
 import { CommandsComponent } from './commands.component';
 import { GameService } from './game.service';
-import { baseName, ROUTINE_DONE, targetName } from './presentation';
+import { baseName, formatCost, ROUTINE_DONE, targetName } from './presentation';
+import type { Tool } from './world/world-scene';
 import { WorldComponent } from './world/world.component';
 import { ZooActions } from './zoo-actions.service';
 import { ZooPanelComponent } from './zoo-panel.component';
 
 const STATS = ['hunger', 'thirst', 'happiness', 'health', 'stress', 'energy'] as const;
+
+/** How a building is placed on the map. */
+export function toolFor(def: StructureDef): Tool {
+  if (def.category === 'path') return { kind: 'line', def };
+  return def.resizable ? { kind: 'area', def } : { kind: 'place', def };
+}
 
 /** The Zoo tab: Phaser map with an inspector overlay, and the build/animal panel. */
 @Component({
@@ -17,26 +35,46 @@ const STATS = ['hunger', 'thirst', 'happiness', 'health', 'stress', 'energy'] as
     <div class="map-wrap">
       @defer {
         <app-world
-          [placing]="placing()"
+          [tool]="tool()"
           [selected]="selected()"
           (select)="onSelect($event)"
-          (place)="onPlace($event.x, $event.y)"
+          (place)="onPlace($event.x, $event.y, $event.w, $event.h)"
+          (cells)="onCells($event)"
+          (cell)="onCell($event)"
         />
       } @placeholder {
         <p class="muted">Loading map…</p>
       }
       @if (inspected(); as i) {
         <div class="inspector">
-          <button type="button" class="link close" (click)="selected.set(undefined)">×</button>
+          <button type="button" class="link close" (click)="close()">×</button>
           <h3>
             <span class="de">{{ i.name }}</span> <small class="muted">{{ i.en }}</small>
           </h3>
           <p class="muted">
-            quality ×{{ i.s.quality }} · condition {{ round(i.s.condition) }}%
+            {{ i.size.w }}×{{ i.size.h }} · quality ×{{ i.s.quality }} · condition
+            {{ round(i.s.condition) }}%
             @if (i.capacity > 0) {
-              · {{ i.occupants.length }}/{{ i.capacity }}
+              · {{ i.occupants.length }}/{{ i.capacity }} animals
             }
           </p>
+          @if (i.cut) {
+            <p class="bad small">
+              No path connects this to the entrance (bottom middle): visitors barely use it. Lay a
+              path from the entrance to it.
+            </p>
+          }
+          @if (i.ground.length > 0) {
+            <p class="small">
+              Ground:
+              @for (g of i.ground; track g.name) {
+                <span class="chip"
+                  ><span class="swatch" [style.background]="g.color"></span>
+                  <span class="de">{{ g.name }}</span> {{ g.pct }}%</span
+                >
+              }
+            </p>
+          }
           @for (a of i.occupants; track a.uid) {
             <div class="occupant">
               <span class="de">{{ a.name }}</span>
@@ -47,6 +85,49 @@ const STATS = ['hunger', 'thirst', 'happiness', 'health', 'stress', 'energy'] as
                 </div>
               }
             </div>
+          }
+          @if (i.capacity > 0) {
+            <details class="editor" [open]="editing()" (toggle)="onToggleEditor($event)">
+              <summary>Design the enclosure</summary>
+              <p class="muted small">
+                Pick ground and drag over the enclosure, or pick a thing and click a cell.
+              </p>
+              <div class="palette">
+                @for (t of terrains; track t.id) {
+                  <button
+                    type="button"
+                    [class.on]="isTool('paint', t.id)"
+                    [title]="t.en + ' · ' + t.cost + ' per cell'"
+                    (click)="usePaint(i.s.uid, t.id, t.color)"
+                  >
+                    <span class="swatch" [style.background]="t.color"></span>
+                    <span class="de">{{ t.name }}</span>
+                  </button>
+                }
+              </div>
+              <div class="palette">
+                @for (f of furnishings; track f.id) {
+                  <button
+                    type="button"
+                    [class.on]="isTool('furnish', f.id)"
+                    [title]="f.en + ' · ' + f.cost"
+                    (click)="useFurnish(i.s.uid, f.id)"
+                  >
+                    <span class="de">{{ f.name }}</span>
+                  </button>
+                }
+                <button
+                  type="button"
+                  [class.on]="tool()?.kind === 'remove'"
+                  (click)="useRemove(i.s.uid)"
+                >
+                  take out
+                </button>
+              </div>
+              @if (editTool()) {
+                <button type="button" class="link" (click)="stopTool()">done</button>
+              }
+            </details>
           }
           @if (i.occupants.length > 0) {
             <h4>Orders</h4>
@@ -92,10 +173,10 @@ const STATS = ['hunger', 'thirst', 'happiness', 'health', 'stress', 'energy'] as
     </div>
     <app-zoo-panel
       [mapPlacement]="true"
-      [placing]="placing()"
+      [tool]="tool()"
       [selected]="selected()"
-      (placeRequest)="placing.set($event)"
-      (cancelPlacing)="placing.set(undefined)"
+      (placeRequest)="startBuilding($event)"
+      (cancelPlacing)="tool.set(undefined)"
       (selectHome)="selected.set($event)"
     />
   `,
@@ -103,9 +184,32 @@ const STATS = ['hunger', 'thirst', 'happiness', 'health', 'stress', 'energy'] as
 export class ZooViewComponent {
   readonly game = inject(GameService);
   readonly actions = inject(ZooActions);
-  readonly placing = signal<StructureDef | undefined>(undefined);
+  readonly tool = signal<Tool | undefined>(undefined);
   readonly selected = signal<string | undefined>(undefined);
+  readonly editing = signal(false);
   readonly stats = STATS;
+  /** Which ground / furnishing the edit tool uses. */
+  private readonly toolItem = signal<string | undefined>(undefined);
+
+  readonly terrains = this.game.theme.pack.terrains.map((t) => ({
+    id: t.id,
+    color: t.color,
+    name: this.name(t.itemId),
+    en: baseName(this.game.theme, t.itemId),
+    cost: formatCost(this.game.theme, t.cost),
+  }));
+
+  readonly furnishings = this.game.theme.pack.furnishings.map((f) => ({
+    id: f.id,
+    name: this.name(f.itemId),
+    en: baseName(this.game.theme, f.itemId),
+    cost: formatCost(this.game.theme, f.cost),
+  }));
+
+  readonly editTool = computed(() => {
+    const k = this.tool()?.kind;
+    return k === 'paint' || k === 'furnish' || k === 'remove';
+  });
 
   readonly inspected = computed(() => {
     const state = this.game.state();
@@ -130,12 +234,26 @@ export class ZooViewComponent {
       on: state.routines.some((r) => r.homeUid === s.uid && r.kind === kind),
       practice: state.practice[kind] ?? 0,
     }));
+    const ground = Object.entries(groundShares(theme, s))
+      .sort((a, b) => b[1] - a[1])
+      .map(([id, share]) => {
+        const t = theme.terrain(id);
+        return {
+          name: t ? this.name(t.itemId) : id,
+          color: t?.color ?? '#999999',
+          pct: Math.round(share * 100),
+        };
+      });
+    const hasPaths = theme.pack.structures.some((d) => d.category === 'path');
     return {
-      routines,
       s,
+      size: sizeOf(theme, s),
+      routines,
+      ground,
+      cut: hasPaths && needsPath(theme, s) && !reachable(state, theme).has(s.uid),
       name: this.name(def.itemId),
       en: baseName(theme, def.itemId),
-      capacity: def.capacity ?? 0,
+      capacity: capacityOf(theme, s),
       occupants,
       canHouse,
       more: canHouse.find((a) => a.id === resident?.defId),
@@ -150,19 +268,77 @@ export class ZooViewComponent {
     return Math.round(n);
   }
 
+  get routineAfter(): number {
+    return this.game.core.balance.routineAfter;
+  }
+
+  isTool(kind: 'paint' | 'furnish', id: string): boolean {
+    return this.tool()?.kind === kind && this.toolItem() === id;
+  }
+
   onSelect(uid: string | null): void {
     this.selected.set(uid ?? undefined);
   }
 
-  async onPlace(x: number, y: number): Promise<void> {
-    const def = this.placing();
-    if (!def) return;
-    this.placing.set(undefined);
-    await this.actions.buildAt(def, x, y);
+  close(): void {
+    this.selected.set(undefined);
+    if (this.editTool()) this.stopTool();
   }
 
-  get routineAfter(): number {
-    return this.game.core.balance.routineAfter;
+  onToggleEditor(e: Event): void {
+    const open = (e.target as HTMLDetailsElement).open;
+    this.editing.set(open);
+    if (!open && this.editTool()) this.stopTool();
+  }
+
+  startBuilding(def: StructureDef): void {
+    this.toolItem.set(undefined);
+    this.tool.set(toolFor(def));
+  }
+
+  usePaint(uid: string, terrain: string, color: string): void {
+    this.toolItem.set(terrain);
+    this.tool.set({ kind: 'paint', uid, color });
+  }
+
+  useFurnish(uid: string, furnishing: string): void {
+    this.toolItem.set(furnishing);
+    this.tool.set({ kind: 'furnish', uid });
+  }
+
+  useRemove(uid: string): void {
+    this.toolItem.set(undefined);
+    this.tool.set({ kind: 'remove', uid });
+  }
+
+  stopTool(): void {
+    this.tool.set(undefined);
+    this.toolItem.set(undefined);
+  }
+
+  async onPlace(x: number, y: number, w?: number, h?: number): Promise<void> {
+    const tool = this.tool();
+    if (tool?.kind !== 'place' && tool?.kind !== 'area') return;
+    this.tool.set(undefined);
+    await this.actions.buildAt(tool.def, x, y, w, h);
+  }
+
+  async onCells(cells: readonly Cell[]): Promise<void> {
+    const tool = this.tool();
+    const item = this.toolItem();
+    // Paths and ground stay selected, so the player can keep drawing.
+    if (tool?.kind === 'line') await this.actions.buildPath(tool.def, cells);
+    if (tool?.kind === 'paint' && item !== undefined)
+      await this.actions.paint(tool.uid, item, cells);
+  }
+
+  async onCell(c: Cell): Promise<void> {
+    const tool = this.tool();
+    const item = this.toolItem();
+    if (tool?.kind === 'furnish' && item !== undefined) {
+      await this.actions.furnish(tool.uid, item, c.x, c.y);
+    }
+    if (tool?.kind === 'remove') this.actions.unfurnish(tool.uid, c.x, c.y);
   }
 
   dropRoutine(homeUid: string, kind: RoutineKind): void {

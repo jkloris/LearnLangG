@@ -12,6 +12,18 @@ import type {
 } from '../theme/theme-pack.js';
 import { isUnlocked, rulesFor, unlockedEntities, type UnlockState } from '../theme/unlocks.js';
 import { balanceOf, type Balance } from './balance.js';
+import {
+  capacityOf,
+  contains,
+  costAt,
+  findFreeSpot,
+  fits,
+  groundOf,
+  needsPath,
+  reachable,
+  sizeAllowed,
+  sizeOf,
+} from './layout.js';
 import { agentsWithRole, raiseEvent, residents, type ItemChooser } from './events.js';
 import {
   cloneState,
@@ -46,6 +58,13 @@ export type DomainEvent =
       readonly quality: number;
     }
   | { readonly type: 'demolished'; readonly uid: string; readonly defId: string }
+  | {
+      readonly type: 'painted';
+      readonly uid: string;
+      readonly terrain: string;
+      readonly cells: number;
+    }
+  | { readonly type: 'furnished'; readonly uid: string; readonly item: string }
   | { readonly type: 'agentAdded'; readonly uid: string; readonly defId: string }
   | { readonly type: 'bought'; readonly resource: string; readonly amount: number }
   | { readonly type: 'fed'; readonly homeUid: string; readonly agents: number }
@@ -116,7 +135,9 @@ export type ActionError =
   /** The keepers have no time left today: hire more. */
   | 'noStaff'
   /** A routine needs more practice: give the order a few more times without mistakes. */
-  | 'notReady';
+  | 'notReady'
+  /** That size isn't possible for this structure. */
+  | 'badSize';
 
 export type ActionResult =
   | { readonly ok: true; readonly state: GameState; readonly events: readonly DomainEvent[] }
@@ -234,52 +255,23 @@ class Sim {
   }
 }
 
-// ------------------------------------------------------------------ geometry
-
-export function fits(
-  state: GameState,
-  theme: LoadedTheme,
-  def: StructureDef,
-  x: number,
-  y: number,
-): boolean {
-  const bal = balanceOf(theme.pack);
-  if (x + def.size.w > bal.mapWidth || y + def.size.h > bal.mapHeight) return false;
-  return state.structures.every((s) => {
-    const other = theme.structure(s.defId);
-    if (!other) return true;
-    return (
-      x + def.size.w <= s.x ||
-      s.x + other.size.w <= x ||
-      y + def.size.h <= s.y ||
-      s.y + other.size.h <= y
-    );
-  });
-}
-
-/** First free position scanning row by row, or null if the map is full. */
-export function findFreeSpot(
-  state: GameState,
-  theme: LoadedTheme,
-  defId: string,
-): { x: number; y: number } | null {
-  const def = theme.structure(defId);
-  if (!def) return null;
-  const bal = balanceOf(theme.pack);
-  for (let y = 0; y + def.size.h <= bal.mapHeight; y++) {
-    for (let x = 0; x + def.size.w <= bal.mapWidth; x++) {
-      if (fits(state, theme, def, x, y)) return { x, y };
-    }
-  }
-  return null;
-}
-
 // ------------------------------------------------------------------ actions
 
 function run(sim: Sim, action: GameAction): ActionError | null {
   switch (action.type) {
     case 'build':
-      return build(sim, action.structure, action.x, action.y, action.language);
+      return build(sim, action);
+    case 'paint':
+      return paint(sim, action.uid, action.terrain, action.cells);
+    case 'furnish':
+      return furnish(sim, action.uid, action.item, action.x, action.y, action.language);
+    case 'unfurnish': {
+      const s = sim.state.structures.find((x) => x.uid === action.uid);
+      const at = s?.items?.findIndex((i) => s.x + i.x === action.x && s.y + i.y === action.y);
+      if (!s?.items || at === undefined || at < 0) return 'unknown';
+      s.items.splice(at, 1);
+      return null;
+    }
     case 'demolish':
       return demolish(sim, action.uid);
     case 'addAgent':
@@ -324,23 +316,82 @@ function run(sim: Sim, action: GameAction): ActionError | null {
   }
 }
 
-function build(
+function build(sim: Sim, action: Extract<GameAction, { type: 'build' }>): ActionError | null {
+  const { structure: defId, x, y, language } = action;
+  const def = sim.theme.structure(defId);
+  if (!def) return 'unknown';
+  if (!sim.unlocked('structure', def.id)) return 'locked';
+  const size = { w: action.w ?? def.size.w, h: action.h ?? def.size.h };
+  if (!sizeAllowed(def, size)) return 'badSize';
+  if (!fits(sim.state, sim.theme, def, x, y, size)) return 'blocked';
+  const cost = costAt(def, size);
+  if (!sim.canAfford(cost)) return 'cannotAfford';
+  sim.pay(cost);
+  const quality = round2(1 + sim.bal.qualityBonus * (language?.score ?? 0));
+  const uid = sim.uid('s');
+  sim.state.structures.push({
+    uid,
+    defId,
+    x,
+    y,
+    quality,
+    condition: 100,
+    ...(def.resizable ? { w: size.w, h: size.h } : {}),
+  });
+  sim.events.push({ type: 'built', uid, defId, quality });
+  return null;
+}
+
+/** New ground for some cells of a structure; only changed cells are paid for. */
+function paint(
   sim: Sim,
-  defId: string,
+  uid: string,
+  terrainId: string,
+  cells: readonly { x: number; y: number }[],
+): ActionError | null {
+  const s = sim.state.structures.find((x) => x.uid === uid);
+  const terrain = sim.theme.terrain(terrainId);
+  if (!s || !terrain || !sim.structureDef(s)?.ground) return 'unknown';
+  if (!cells.every((c) => contains(sim.theme, s, c))) return 'blocked';
+  const ground = groundOf(sim.theme, s);
+  const { w } = sizeOf(sim.theme, s);
+  const changed = [...new Set(cells.map((c) => (c.y - s.y) * w + (c.x - s.x)))].filter(
+    (i) => ground[i] !== terrainId,
+  );
+  if (changed.length === 0) return null;
+  const cost = Object.fromEntries(
+    Object.entries(terrain.cost).map(([id, n]) => [id, n * changed.length]),
+  );
+  if (!sim.canAfford(cost)) return 'cannotAfford';
+  sim.pay(cost);
+  for (const i of changed) ground[i] = terrainId;
+  s.ground = ground;
+  sim.events.push({ type: 'painted', uid, terrain: terrainId, cells: changed.length });
+  return null;
+}
+
+/** A furnishing in one free cell of a habitat; residents like a well-said placement. */
+function furnish(
+  sim: Sim,
+  uid: string,
+  itemId: string,
   x: number,
   y: number,
   language: LanguageOutcome | undefined,
 ): ActionError | null {
-  const def = sim.theme.structure(defId);
-  if (!def) return 'unknown';
-  if (!sim.unlocked('structure', def.id)) return 'locked';
-  if (!fits(sim.state, sim.theme, def, x, y)) return 'blocked';
+  const s = sim.state.structures.find((v) => v.uid === uid);
+  const def = sim.theme.furnishing(itemId);
+  if (!s || !def || capacityOf(sim.theme, s) === 0) return 'unknown';
+  if (!contains(sim.theme, s, { x, y })) return 'blocked';
+  const items = s.items ?? [];
+  if (items.some((i) => s.x + i.x === x && s.y + i.y === y)) return 'blocked';
   if (!sim.canAfford(def.cost)) return 'cannotAfford';
   sim.pay(def.cost);
-  const quality = round2(1 + sim.bal.qualityBonus * (language?.score ?? 0));
-  const uid = sim.uid('s');
-  sim.state.structures.push({ uid, defId, x, y, quality, condition: 100 });
-  sim.events.push({ type: 'built', uid, defId, quality });
+  s.items = [...items, { defId: def.id, x: x - s.x, y: y - s.y }];
+  for (const a of sim.occupants(uid)) {
+    a.stats.happiness = clamp((a.stats.happiness ?? 0) + 5 * (language?.score ?? 0));
+  }
+  sim.events.push({ type: 'furnished', uid, item: def.id });
   return null;
 }
 
@@ -368,7 +419,7 @@ function addAgent(
     const structure = sim.state.structures.find((s) => s.uid === homeUid);
     if (!structure || !def.housedIn.includes(structure.defId)) return 'wrongHome';
     const occupants = sim.occupants(homeUid);
-    if (occupants.length >= (sim.structureDef(structure)?.capacity ?? 0)) return 'homeFull';
+    if (occupants.length >= capacityOf(sim.theme, structure)) return 'homeFull';
     if (occupants.some((o) => o.defId !== defId)) return 'homeOccupied';
     home = homeUid;
   }
@@ -613,7 +664,7 @@ function freeHomeFor(sim: Sim, def: AgentDef): boolean {
     const occ = sim.occupants(s.uid);
     return (
       def.housedIn.includes(s.defId) &&
-      occ.length < (sim.structureDef(s)?.capacity ?? 0) &&
+      occ.length < capacityOf(sim.theme, s) &&
       occ.every((o) => o.defId === def.id)
     );
   });
@@ -872,6 +923,21 @@ function tick(sim: Sim): void {
   if (state.tick % bal.dayTicks === 0) endOfDay(sim);
 }
 
+/**
+ * How fully a structure works for visitors: 1 if a path connects it to the
+ * entrance (or it needs none), else `bal.unconnectedFactor`. Packs without
+ * paths have everything connected.
+ */
+export function reachFactor(
+  state: GameState,
+  theme: LoadedTheme,
+  bal: Balance = balanceOf(theme.pack),
+): (s: StructureInstance) => number {
+  if (!theme.pack.structures.some((d) => d.category === 'path')) return () => 1;
+  const reached = reachable(state, theme);
+  return (s) => (!needsPath(theme, s) || reached.has(s.uid) ? 1 : bal.unconnectedFactor);
+}
+
 function endOfDay(sim: Sim): void {
   const { state, bal, theme } = sim;
   const day = state.tick / bal.dayTicks;
@@ -894,11 +960,12 @@ function endOfDay(sim: Sim): void {
     if (def?.housedIn.length === 0) expenses += sim.pay(def.upkeep);
   }
 
-  // Visitors and income.
+  // Visitors and income. What no path connects to the entrance works only half.
   const residentList = residents(state, theme);
   const satisfactionDef = sim.resourceByRole('satisfaction');
   const satisfaction = satisfactionDef ? (state.resources[satisfactionDef.id] ?? 50) : 50;
-  const appeal = residentList.reduce((sum, a) => {
+  const reach = reachFactor(state, theme, bal);
+  const animalAppeal = residentList.reduce((sum, a) => {
     const home = homeOf(sim, a);
     const condition = (home?.condition ?? 100) / 100;
     return (
@@ -906,23 +973,30 @@ function endOfDay(sim: Sim): void {
       (sim.agentDef(a)?.stats.appeal ?? 0) *
         ((a.stats.happiness ?? 0) / 100) *
         (home?.quality ?? 1) *
-        (0.5 + 0.5 * condition)
+        (0.5 + 0.5 * condition) *
+        (home ? reach(home) : 1)
     );
   }, 0);
+  const built = state.structures.flatMap((s) => {
+    const def = sim.structureDef(s);
+    return def ? [{ s, def, reach: reach(s) }] : [];
+  });
+  const attractionAppeal = built.reduce(
+    (sum, b) => sum + (b.def.stats.appeal ?? 0) * b.s.quality * b.reach,
+    0,
+  );
+  const appeal = animalAppeal + attractionAppeal;
   const visitors =
     residentList.length === 0
       ? 0
       : Math.round(
           bal.visitorsBasePerDay *
-            Math.min(3, appeal / 10) *
+            Math.min(4, appeal / 10) *
             (0.5 + satisfaction / 100) *
             (1 + (state.buffs.appeal ?? 0)),
         );
-  const shops = state.structures
-    .map((s) => sim.structureDef(s))
-    .filter((d): d is StructureDef => (d?.stats.incomePerVisitor ?? 0) > 0);
-  const shopIncome = shops.reduce(
-    (sum, d) => sum + visitors * 0.5 * (d.stats.incomePerVisitor ?? 0),
+  const shopIncome = built.reduce(
+    (sum, b) => sum + visitors * 0.5 * (b.def.stats.incomePerVisitor ?? 0) * b.reach,
     0,
   );
   const income = Math.round(visitors * bal.ticketPrice + shopIncome);
@@ -934,11 +1008,17 @@ function endOfDay(sim: Sim): void {
       residentList.length === 0
         ? 50
         : residentList.reduce((sum, a) => sum + (a.stats.happiness ?? 0), 0) / residentList.length;
-    const shopBonus = Math.min(
+    const amenities = Math.min(
       20,
-      shops.reduce((sum, d) => sum + (d.stats.satisfaction ?? 0) * 5, 0),
+      built.reduce((sum, b) => sum + (b.def.stats.satisfaction ?? 0) * 5 * b.reach, 0),
     );
-    const target = 25 + happiness * 0.5 + shopBonus;
+    // Nice paths (paved, boardwalks) make the visit more pleasant.
+    const paths = built.filter((b) => b.def.category === 'path' && b.reach === 1);
+    const comfort =
+      paths.length === 0
+        ? 0
+        : (5 * paths.reduce((sum, b) => sum + (b.def.stats.comfort ?? 0), 0)) / paths.length;
+    const target = 25 + happiness * 0.5 + amenities + comfort;
     sim.add(satisfactionDef.id, (target - satisfaction) * 0.2);
   }
 

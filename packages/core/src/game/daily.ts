@@ -2,6 +2,7 @@ import type { ItemId } from '../language/ids.js';
 import type { LoadedTheme } from '../theme/loaded-theme.js';
 import type { Directions, ReportTemplate } from '../theme/theme-pack.js';
 import { sentenceWords } from '../theme/sentence.js';
+import { sizeOf } from './layout.js';
 import { landmarks } from './rules.js';
 import { renderBase, renderTarget, type Bindings } from './sentences.js';
 import type { AgentInstance, GameState, StructureInstance, VisitorQuestion } from './state.js';
@@ -87,7 +88,7 @@ export function goalView(state: GameState, theme: LoadedTheme): GoalView | undef
 export type Relation = 'left' | 'right' | 'behind' | 'front';
 
 const center = (theme: LoadedTheme, s: StructureInstance): { x: number; y: number } => {
-  const size = theme.structure(s.defId)?.size ?? { w: 1, h: 1 };
+  const size = sizeOf(theme, s);
   return { x: s.x + size.w / 2, y: s.y + size.h / 2 };
 };
 

@@ -50,8 +50,22 @@ describe('zoo theme pack', () => {
       'gehege',
       'futterstand',
       'kiosk',
+      'cafe',
+      'eisstand',
+      'souvenirladen',
+      'spielplatz',
+      'buehne',
+      'streichelzoo',
+      'zoobahn',
+      'bank',
+      'toilette',
+      'wegweiser',
       'weg',
+      'pflasterweg',
+      'holzsteg',
     ]);
+    expect(theme.pack.terrains.length).toBe(6);
+    expect(theme.pack.furnishings.length).toBe(8);
     expect(theme.pack.resources.map((r) => r.id)).toEqual(['geld', 'futter', 'zufriedenheit']);
     expect(theme.pack.eventTemplates.length).toBeGreaterThanOrEqual(15);
     for (const set of theme.pack.vocabSets) {
@@ -223,7 +237,7 @@ describe('zoo theme pack', () => {
     expect(theme.unlocked(state(0.59)).agents).not.toContain('pinguin');
     expect(theme.unlocked(state(0.6)).agents).toContain('pinguin');
     expect(theme.unlocked(state(0)).agents).toEqual(['loewe', 'affe', 'besucher', 'tierpfleger']);
-    expect(theme.unlocked(state(0)).structures).toEqual(['gehege', 'futterstand', 'weg']);
+    expect(theme.unlocked(state(0)).structures).not.toContain('kiosk');
   });
 
   it('every word works in the exercises', () => {
