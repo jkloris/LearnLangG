@@ -1,7 +1,7 @@
 import type { ThemePackInput } from '@sprachzoo/core';
 
 export const resources: ThemePackInput['resources'] = [
-  { id: 'geld', itemId: 'geld', role: 'money', initial: 8000, sprite: 'res-geld' },
+  { id: 'geld', itemId: 'geld', role: 'money', initial: 7000, sprite: 'res-geld' },
   // Earned in the academy, spent on research.
   { id: 'wissen', itemId: 'wissen', role: 'knowledge', initial: 0, min: 0, sprite: 'res-wissen' },
   { id: 'futter', itemId: 'futter', role: 'food', initial: 200, min: 0, sprite: 'res-futter' },
@@ -60,7 +60,7 @@ export const structures: ThemePackInput['structures'] = [
     outline: { minCells: 9, maxCells: 120 },
     ground: 'gras',
     cost: { geld: 2000 },
-    upkeep: { geld: 20 },
+    upkeep: { geld: 80 },
     capacity: 4,
     sprite: 'gehege',
     stats: { baseQuality: 50 },
@@ -71,7 +71,7 @@ export const structures: ThemePackInput['structures'] = [
     category: 'feeding',
     size: { w: 1, h: 1 },
     cost: { geld: 500 },
-    upkeep: { geld: 5 },
+    upkeep: { geld: 20 },
     sprite: 'futterstand',
     stats: { feedAssist: 1 },
   },
@@ -81,34 +81,34 @@ export const structures: ThemePackInput['structures'] = [
     category: 'shop',
     size: { w: 2, h: 2 },
     cost: { geld: 1500 },
-    upkeep: { geld: 15 },
+    upkeep: { geld: 50 },
     sprite: 'kiosk',
     stats: { incomePerVisitor: 4, satisfaction: 2 },
   },
-  visitorBuilding('cafe', 'shop', { w: 3, h: 2 }, 3000, 30, {
+  visitorBuilding('cafe', 'shop', { w: 3, h: 2 }, 3000, 90, {
     incomePerVisitor: 5,
     satisfaction: 2,
   }),
-  visitorBuilding('eisstand', 'shop', { w: 1, h: 1 }, 800, 8, {
+  visitorBuilding('eisstand', 'shop', { w: 1, h: 1 }, 800, 30, {
     incomePerVisitor: 2,
     satisfaction: 1,
   }),
-  visitorBuilding('souvenirladen', 'shop', { w: 2, h: 2 }, 2500, 20, { incomePerVisitor: 6 }),
-  visitorBuilding('spielplatz', 'attraction', { w: 3, h: 3 }, 2500, 15, {
+  visitorBuilding('souvenirladen', 'shop', { w: 2, h: 2 }, 2500, 70, { incomePerVisitor: 6 }),
+  visitorBuilding('spielplatz', 'attraction', { w: 3, h: 3 }, 2500, 60, {
     appeal: 5,
     satisfaction: 2,
   }),
-  visitorBuilding('buehne', 'attraction', { w: 3, h: 2 }, 3500, 30, {
+  visitorBuilding('buehne', 'attraction', { w: 3, h: 2 }, 3500, 100, {
     appeal: 7,
     satisfaction: 1,
   }),
-  visitorBuilding('streichelzoo', 'attraction', { w: 3, h: 3 }, 4000, 40, { appeal: 8 }),
-  visitorBuilding('zoobahn', 'attraction', { w: 4, h: 2 }, 8000, 60, {
+  visitorBuilding('streichelzoo', 'attraction', { w: 3, h: 3 }, 4000, 120, { appeal: 8 }),
+  visitorBuilding('zoobahn', 'attraction', { w: 4, h: 2 }, 8000, 180, {
     appeal: 12,
     satisfaction: 3,
   }),
   visitorBuilding('bank', 'amenity', { w: 1, h: 1 }, 100, 0, { satisfaction: 1 }),
-  visitorBuilding('toilette', 'amenity', { w: 1, h: 1 }, 600, 5, { satisfaction: 3 }),
+  visitorBuilding('toilette', 'amenity', { w: 1, h: 1 }, 600, 20, { satisfaction: 3 }),
   visitorBuilding('wegweiser', 'amenity', { w: 1, h: 1 }, 150, 0, { satisfaction: 1 }),
   // Happy visitors drop coins in: worth more the more satisfied they are.
   visitorBuilding('spendenbox', 'amenity', { w: 1, h: 1 }, 400, 0, { donation: 2 }),
@@ -305,7 +305,7 @@ export const agents: ThemePackInput['agents'] = [
     itemId: 'tierpfleger',
     role: 'staff',
     cost: { geld: 500 },
-    upkeep: { geld: 60 },
+    upkeep: { geld: 150 },
     housedIn: [],
     consumes: [],
     sprite: 'tierpfleger',
@@ -408,12 +408,22 @@ export const balancing: ThemePackInput['balancing'] = {
   'land.price': 3000,
   'land.priceGrowth': 0.3,
   'land.perStar': 2,
-  'ticket.price': 12,
-  'visitors.basePerDay': 35,
+  // Stars need several species, good homes and things for visitors: about 3
+  // species for two stars, a full and varied zoo for five. Species need words.
+  'rating.star2': 55,
+  'rating.star3': 85,
+  'rating.star4': 115,
+  'rating.star5': 145,
+  // More appeal keeps bringing visitors (up to 12× the base), so new animals pay.
+  'visitors.cap': 12,
+  // Variety draws visitors: each further animal of a species counts 70 % of the one before.
+  'appeal.sameSpecies': 0.7,
+  'ticket.price': 10,
+  'visitors.basePerDay': 20,
   'minigame.qualityBonus': 0.2,
   'event.chancePerDay': 1.5,
   'agent.hungerPerDay': 30,
   'resource.lowThreshold.futter': 40,
   'resource.lowThreshold.geld': 1500,
-  'resource.price.futter': 2,
+  'resource.price.futter': 6,
 };

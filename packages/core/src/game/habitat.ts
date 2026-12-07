@@ -1,4 +1,5 @@
 import type { LoadedTheme } from '../theme/loaded-theme.js';
+import { balanceOf } from './balance.js';
 import { parcelGrid } from './land.js';
 import { areaOf, groundShares } from './layout.js';
 import type { GameState, StructureInstance } from './state.js';
@@ -83,7 +84,7 @@ export interface ZooRating {
   };
 }
 
-/** Points for each star: index 0 is one star. */
+/** Default points for each star: index 0 is one star (`rating.star2` … `rating.star5` override). */
 export const STAR_POINTS = [0, 25, 50, 80, 115] as const;
 
 /**
@@ -118,8 +119,9 @@ export function zooRating(state: GameState, theme: LoadedTheme): ZooRating {
     facilities: Math.min(30, 3 * facilityKinds),
   };
   const points = parts.species + parts.habitats + parts.satisfaction + parts.facilities;
-  const stars = STAR_POINTS.filter((p) => points >= p).length;
-  return { points, stars, next: STAR_POINTS[stars], parts };
+  const thresholds = balanceOf(theme.pack).starPoints;
+  const stars = thresholds.filter((p) => points >= p).length;
+  return { points, stars, next: thresholds[stars], parts };
 }
 
 /** How much a habitat score changes what residents draw: 0.6 (bad) … 1.4 (perfect). */

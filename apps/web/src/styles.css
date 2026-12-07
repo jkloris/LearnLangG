@@ -200,6 +200,41 @@ h3.group {
   min-width: 9rem;
 }
 
+.card.locked {
+  opacity: 0.7;
+  border-style: dashed;
+}
+
+.card.locked.on {
+  opacity: 1;
+  background: #fbf8f1;
+  color: inherit;
+}
+
+.lock-info {
+  margin: 0.5rem 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #d8d2c4;
+  border-radius: 6px;
+  background: #fbf8f1;
+}
+
+.lock-info ul {
+  margin: 0 0 0.5rem;
+  padding-left: 0;
+  list-style: none;
+}
+
+.lock-info li {
+  margin: 0.2rem 0;
+}
+
+.lock-info meter {
+  width: 5rem;
+  vertical-align: middle;
+  margin-left: 0.3rem;
+}
+
 .home {
   border: 1px solid var(--line);
   border-radius: 6px;

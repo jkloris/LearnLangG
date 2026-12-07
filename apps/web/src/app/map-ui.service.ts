@@ -1,5 +1,5 @@
 import { Injectable, signal } from '@angular/core';
-import type { Cell } from '@sprachzoo/core';
+import type { Cell, ItemId } from '@sprachzoo/core';
 import type { Tool } from './world/world-scene';
 
 /** What is selected on the map: a structure, an unfinished fence, or a parcel of land. */
@@ -28,6 +28,17 @@ export class MapUi {
   /** Ask the map to show a place (cells); the counter makes repeats count. */
   readonly focus = signal<{ readonly cell: Cell; readonly n: number } | undefined>(undefined);
   readonly newsOpen = signal(localStorage.getItem(NEWS_KEY) !== 'false');
+  /** Words to practise next in the Academy (what a locked thing needs), and what for. */
+  readonly practice = signal<
+    { readonly words: readonly ItemId[]; readonly for: string } | undefined
+  >(undefined);
+
+  /** Opens the Academy on these words. */
+  practise(words: readonly ItemId[], forWhat: string): void {
+    this.stopTool();
+    this.practice.set({ words, for: forWhat });
+    this.panel.set('academy');
+  }
 
   setTool(tool: Tool | undefined, item?: string): void {
     this.toolItem.set(item);

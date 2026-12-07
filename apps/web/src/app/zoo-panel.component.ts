@@ -1,4 +1,4 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import {
   capacityOf,
   cellsOf,
@@ -8,11 +8,13 @@ import {
   zooRating,
   type AgentDef,
   type AgentInstance,
+  type EntityKind,
   type ItemId,
   type StructureDef,
   type StructureInstance,
 } from '@sprachzoo/core';
 import { GameService } from './game.service';
+import { LockInfoComponent } from './lock-info.component';
 import { MapUi } from './map-ui.service';
 import { baseName, formatCost, stars, targetName } from './presentation';
 import { ZooActions } from './zoo-actions.service';
@@ -37,6 +39,7 @@ export type ZooSection = 'build' | 'animals' | 'zoo';
  */
 @Component({
   selector: 'app-zoo-panel',
+  imports: [LockInfoComponent],
   template: `
     @let s = game.state();
     @if (s) {
@@ -56,16 +59,22 @@ export type ZooSection = 'build' | 'animals' | 'zoo';
                   <button
                     type="button"
                     class="card"
-                    [class.on]="activeDef() === def.id"
-                    [disabled]="!unlocked"
-                    [title]="baseName(def.itemId) + (def.outline ? ' · draw the fence' : '')"
-                    (click)="build(def)"
+                    [class.on]="activeDef() === def.id || isLockOpen('structure', def.id)"
+                    [class.locked]="!unlocked"
+                    [title]="
+                      baseName(def.itemId) +
+                      (unlocked ? (def.outline ? ' · draw the fence' : '') : ' · what it needs')
+                    "
+                    (click)="unlocked ? build(def) : toggleLock('structure', def.id)"
                   >
                     <span class="de">{{ name(def.itemId) }}</span>
-                    <small>{{ unlocked ? costLabel(def) : 'locked' }}</small>
+                    <small>{{ unlocked ? costLabel(def) : lockHint('structure', def.id) }}</small>
                   </button>
                 }
               </div>
+              @if (lockIn(group.defs); as l) {
+                <app-lock-info [kind]="l.kind" [id]="l.id" />
+              }
             }
           </section>
           <section>
@@ -126,16 +135,22 @@ export type ZooSection = 'build' | 'animals' | 'zoo';
                   <button
                     type="button"
                     class="card"
-                    [disabled]="!unlocked"
-                    [title]="baseName(def.itemId)"
-                    (click)="addAgent(def)"
+                    [class.on]="isLockOpen('agent', def.id)"
+                    [class.locked]="!unlocked"
+                    [title]="baseName(def.itemId) + (unlocked ? '' : ' · what it needs')"
+                    (click)="unlocked ? addAgent(def) : toggleLock('agent', def.id)"
                   >
                     <span class="de">{{ name(def.itemId) }}</span>
-                    <small>{{ unlocked ? cost(def.cost) : 'locked' }}</small>
+                    <small>{{ unlocked ? cost(def.cost) : lockHint('agent', def.id) }}</small>
                   </button>
                 }
               }
             </div>
+            @if (lock(); as l) {
+              @if (l.kind === 'agent') {
+                <app-lock-info [kind]="l.kind" [id]="l.id" />
+              }
+            }
             @if (s.drafts.length > 0 && homes().length === 0) {
               <p class="small note">
                 Your enclosure isn’t finished: close its fence before animals can move in.
@@ -330,6 +345,42 @@ export class ZooPanelComponent {
     const food = this.game.theme.pack.resources.find((r) => r.role === 'food');
     return food ? this.name(food.itemId) : 'food';
   });
+
+  /** The locked card whose needs are shown. */
+  readonly lock = signal<{ kind: EntityKind; id: string } | undefined>(undefined);
+
+  toggleLock(kind: EntityKind, id: string): void {
+    this.lock.set(this.isLockOpen(kind, id) ? undefined : { kind, id });
+  }
+
+  isLockOpen(kind: EntityKind, id: string): boolean {
+    const l = this.lock();
+    return l?.kind === kind && l.id === id;
+  }
+
+  /** The open lock if it belongs to this group of structures. */
+  lockIn(defs: readonly StructureDef[]): { kind: EntityKind; id: string } | undefined {
+    const l = this.lock();
+    return l?.kind === 'structure' && defs.some((d) => d.id === l.id) ? l : undefined;
+  }
+
+  /** Short note on a locked card: stars and/or words still missing. */
+  lockHint(kind: EntityKind, id: string): string {
+    this.game.learnerVersion();
+    const rule = this.game.core.locksOf(kind, id)[0];
+    if (!rule) return 'locked';
+    const open = rule.conditions.filter((c) => !c.met).map((c) => c.condition);
+    const parts = open.map((c) =>
+      c.kind === 'rating'
+        ? `${c.min}★`
+        : c.kind === 'words'
+          ? 'words'
+          : c.kind === 'research'
+            ? 'research'
+            : 'more',
+    );
+    return `🔒 ${[...new Set(parts)].join(' + ') || 'soon'}`;
+  }
 
   name(itemId: ItemId): string {
     return targetName(this.game.theme, itemId);

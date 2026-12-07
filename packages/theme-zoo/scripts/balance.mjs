@@ -36,6 +36,7 @@ let mastery = 0;
 const ctx = {
   theme,
   vocabMastery: () => mastery,
+  wordMastery: () => mastery,
   chooseItem: (candidates, r) => r.pick([...candidates].sort()),
 };
 
@@ -142,9 +143,12 @@ function addAnimals() {
     .sort((a, b) => (a.cost.geld ?? 0) - (b.cost.geld ?? 0))[0];
   if (!next) return;
   let home = homes().find((x) => occupants(x.uid).length === 0);
-  const homeCost = (def('gehege').cost.geld * 25) / 16;
-  if (!home && money() > homeCost + (next.cost.geld ?? 0) * 2 + 300) {
-    if (!build('gehege', { w: 5, h: 5 })) {
+  // A 5×5 home when there is money for it, else the smallest sensible 4×4.
+  const animals = (next.cost.geld ?? 0) * 2;
+  const big = money() > (def('gehege').cost.geld * 25) / 16 + animals + 1000;
+  const side = big ? 5 : 4;
+  if (!home && money() > (def('gehege').cost.geld * side * side) / 16 + animals) {
+    if (!build('gehege', { w: side, h: side })) {
       if (buyLand()) extendPath();
       return;
     }

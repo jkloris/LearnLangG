@@ -37,9 +37,11 @@ import { describe, expect, it } from 'vitest';
 import { loadSmallZooTheme } from './test-theme.js';
 
 const theme = loadSmallZooTheme();
+// The player knows the words of the first buildings; stars and research still gate the rest.
 const ctx: SimContext = {
   theme,
   vocabMastery: () => 0,
+  wordMastery: () => 0.2,
   chooseItem: (candidates: readonly ItemId[], rng) => rng.pick([...candidates].sort()),
 };
 
@@ -260,6 +262,26 @@ describe('the zoo day', () => {
     const ref = view.refUid === 's1' ? 'dem Gehege der Löwen' : 'dem Futterstand';
     expect(answer).toBe(`Die Affen sind ${where} ${ref}.`);
     expect(view.wrongWords.length).toBeGreaterThan(0);
+  });
+
+  it('practises the words a locked thing needs, and says what still locks it', async () => {
+    const game = await Game.create({
+      theme,
+      clock: new ManualClock(Date.UTC(2026, 0, 1)),
+      log: new InMemoryAnswerLog(),
+      seed: 3,
+    });
+    const locks = game.locksOf('structure', 'kiosk');
+    const words = locks[0]?.conditions.flatMap((c) =>
+      c.condition.kind === 'words' ? c.condition.items : [],
+    );
+    expect(words).toContain('kiosk');
+    expect(locks[0]?.conditions.map((c) => c.condition.kind)).toEqual(['words', 'rating']);
+    const plans = game.academySession(10, words);
+    expect(plans).toHaveLength(10);
+    const asked = plans.slice(0, words?.length).map((p) => p.exercise.itemIds[0]);
+    expect(new Set(asked)).toEqual(new Set(words));
+    expect(game.locksOf('structure', 'gehege')).toEqual([]);
   });
 
   it('turns a fitting event reaction into a German reply to say', async () => {
@@ -559,18 +581,26 @@ describe('needs and progress', () => {
     expect(happy(day(s))).toBeGreaterThan(happy(day(lions())));
   });
 
-  it('rates the zoo in stars; a new best unlocks buildings', () => {
+  it('rates the zoo in stars; a new best and known words unlock buildings', () => {
     const s0 = fresh();
     expect(zooRating(s0, theme).stars).toBe(1);
     let s = lions();
+    s = { ...s, resources: { ...s.resources, geld: 50000, zufriedenheit: 90 } };
     s = ok(applyAction(s, { type: 'build', structure: 'gehege', x: 5, y: 0 }, ctx));
     s = ok(applyAction(s, { type: 'addAgent', agent: 'affe', homeUid: s.structures[1]?.uid }, ctx));
-    s = { ...s, resources: { ...s.resources, zufriedenheit: 80 } };
+    s = ok(applyAction(s, { type: 'build', structure: 'gehege', x: 10, y: 0 }, ctx));
+    s = ok(
+      applyAction(s, { type: 'addAgent', agent: 'zebra', homeUid: s.structures[2]?.uid }, ctx),
+    );
+    // Two stars alone don't open the café: its words must be known too.
     const r = applyAction(s, { type: 'advance', ticks: 24 }, ctx);
     if (!r.ok) throw new Error(r.error);
     expect(r.state.stars).toBeGreaterThanOrEqual(2);
     expect(r.events).toContainEqual({ type: 'rated', stars: r.state.stars, best: true });
-    expect(r.state.unlocked.structures).toContain('cafe');
+    expect(r.state.unlocked.structures).not.toContain('cafe');
+    const learned: SimContext = { ...ctx, wordMastery: () => 0.5 };
+    const later = ok(applyAction(r.state, { type: 'advance', ticks: 1 }, learned));
+    expect(later.unlocked.structures).toContain('cafe');
   });
 
   it('sets a habitat goal for a poor enclosure and completes it once improved', () => {

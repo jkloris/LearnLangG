@@ -21,8 +21,8 @@ import { LearnerModel } from '../learner/learner-model.js';
 import { createFsrsScheduler } from '../learner/scheduler.js';
 import { WeaknessService } from '../learner/weakness-service.js';
 import type { EventInstance, LoadedTheme } from '../theme/loaded-theme.js';
-import type { Research } from '../theme/theme-pack.js';
-import { ruleStatus, type RuleStatus, type UnlockState } from '../theme/unlocks.js';
+import type { EntityKind, Research } from '../theme/theme-pack.js';
+import { rulesFor, ruleStatus, type RuleStatus, type UnlockState } from '../theme/unlocks.js';
 import { balanceOf, type Balance } from './balance.js';
 import {
   briefingLines,
@@ -226,6 +226,7 @@ export class Game {
     return {
       theme: this.theme,
       vocabMastery: (set) => this.vocabMastery(set),
+      wordMastery: (ids) => this.wordMastery(ids),
       chooseItem: this.chooseItem,
       templateWeight: (t) => levelWeight(t.cefr, this.learnerLevel()),
     };
@@ -258,9 +259,35 @@ export class Game {
     return this.model.mastery(id, this.options.clock.now());
   }
 
+  /** Mean mastery (0..1) of these words; unseen ones count as 0. */
+  wordMastery(ids: readonly ItemId[]): number {
+    return this.model.masteryOf(ids, this.options.clock.now());
+  }
+
   unlockProgress(): RuleStatus[] {
     const state = this.unlockState();
     return this.theme.pack.unlockRules.map((rule) => ruleStatus(rule, state));
+  }
+
+  /**
+   * What still keeps an entity locked: the status of each rule (unlock rules
+   * and research) that could open it. Empty if it is open already.
+   */
+  locksOf(kind: EntityKind, id: string): RuleStatus[] {
+    if (this.unlockedList(kind).includes(id)) return [];
+    const state = this.unlockState();
+    return rulesFor(this.theme.pack, kind, id).map((rule) => ruleStatus(rule, state));
+  }
+
+  private unlockedList(kind: EntityKind): readonly string[] {
+    const u = this.current.unlocked;
+    return kind === 'structure'
+      ? u.structures
+      : kind === 'agent'
+        ? u.agents
+        : kind === 'furnishing'
+          ? u.furnishings
+          : u.skins;
   }
 
   /** Every research project: done, open (requirements met) and affordable, with its conditions. */
@@ -292,6 +319,7 @@ export class Game {
     const state = this.current;
     return {
       vocabMastery: (set) => this.vocabMastery(set),
+      wordMastery: (ids) => this.wordMastery(ids),
       resource: (id) => state.resources[id] ?? 0,
       structureCount: (id) => state.structures.filter((s) => s.defId === id).length,
       stars: () => state.bestStars,
@@ -457,14 +485,29 @@ export class Game {
     );
   }
 
-  /** A vocabulary session: due, weak and some new words, each as a minigame. */
-  academySession(count = 10): MinigamePlan[] {
-    const words = this.theme.items.words().map((w) => w.id);
-    const ids = this.weakness.pickItemsForContext('academy', 0.5, {
-      candidates: words,
-      limit: count,
-    });
-    return ids.map((id) => this.planMinigame(id)).filter((p) => p !== undefined);
+  /**
+   * A vocabulary session: due, weak and some new words, each as a minigame.
+   * With `focus` (e.g. the words an unlock needs) it practises those words,
+   * least known first, filled up with the usual picks.
+   */
+  academySession(count = 10, focus: readonly ItemId[] = []): MinigamePlan[] {
+    const now = this.options.clock.now();
+    const focused = [...new Set(focus)]
+      .filter((id) => this.theme.items.get(id) !== undefined)
+      .sort((a, b) => this.model.mastery(a, now) - this.model.mastery(b, now))
+      .slice(0, count);
+    const words = this.theme.items
+      .words()
+      .map((w) => w.id)
+      .filter((id) => !focused.includes(id));
+    const rest =
+      focused.length >= count
+        ? []
+        : this.weakness.pickItemsForContext('academy', 0.5, {
+            candidates: words,
+            limit: count - focused.length,
+          });
+    return [...focused, ...rest].map((id) => this.planMinigame(id)).filter((p) => p !== undefined);
   }
 
   /**

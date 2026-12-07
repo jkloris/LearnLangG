@@ -57,6 +57,8 @@ export interface SimContext {
   readonly theme: LoadedTheme;
   /** Mean mastery (0..1) of a vocabulary set, from the learner model. */
   vocabMastery(setId: string): number;
+  /** Mean mastery (0..1) of particular words; unlocks needing words stay shut without it. */
+  wordMastery?(ids: readonly ItemId[]): number;
   /** Chooses an item for an event slot; the Game prefers the learner's weak items. */
   readonly chooseItem: ItemChooser;
   /** Optional weight multiplier for event templates (adaptive difficulty). */
@@ -1286,19 +1288,30 @@ function endOfDay(sim: Sim): void {
   const satisfactionDef = sim.resourceByRole('satisfaction');
   const satisfaction = satisfactionDef ? (state.resources[satisfactionDef.id] ?? 50) : 50;
   const reach = reachFactor(state, theme, bal);
-  const animalAppeal = residentList.reduce((sum, a) => {
+  const appealOf = (a: AgentInstance): number => {
     const home = homeOf(sim, a);
     const condition = (home?.condition ?? 100) / 100;
     return (
-      sum +
       (sim.agentDef(a)?.stats.appeal ?? 0) *
-        (lifeStage(theme, a) === 'young' ? bal.youngAppeal : 1) *
-        ((a.stats.happiness ?? 0) / 100) *
-        (home?.quality ?? 1) *
-        (0.5 + 0.5 * condition) *
-        (home ? habitatAppeal(state, theme, home) * reach(home) * levelFactor(home, bal) : 1)
+      (lifeStage(theme, a) === 'young' ? bal.youngAppeal : 1) *
+      ((a.stats.happiness ?? 0) / 100) *
+      (home?.quality ?? 1) *
+      (0.5 + 0.5 * condition) *
+      (home ? habitatAppeal(state, theme, home) * reach(home) * levelFactor(home, bal) : 1)
     );
-  }, 0);
+  };
+  // Visitors come for variety: within a species each further animal counts a
+  // little less (the most appealing ones first).
+  const bySpecies = new Map<string, number[]>();
+  for (const a of residentList) {
+    bySpecies.set(a.defId, [...(bySpecies.get(a.defId) ?? []), appealOf(a)]);
+  }
+  const animalAppeal = [...bySpecies.values()].reduce(
+    (sum, list) =>
+      sum +
+      list.sort((x, y) => y - x).reduce((s, value, i) => s + value * bal.sameSpeciesFactor ** i, 0),
+    0,
+  );
   const built = state.structures.flatMap((s) => {
     const def = sim.structureDef(s);
     return def ? [{ s, def, reach: reach(s) }] : [];
@@ -1318,7 +1331,7 @@ function endOfDay(sim: Sim): void {
       ? 0
       : Math.round(
           bal.visitorsBasePerDay *
-            Math.min(4, appeal / 10) *
+            Math.min(bal.visitorCap, appeal / 10) *
             (0.5 + satisfaction / 100) *
             (1 + (state.buffs.appeal ?? 0)),
         );

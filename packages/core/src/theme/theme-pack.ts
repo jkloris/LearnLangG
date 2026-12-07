@@ -252,6 +252,12 @@ export const UnlockConditionSchema = z.discriminatedUnion('kind', [
     set: ContentIdSchema,
     min: z.number().min(0).max(1),
   }),
+  /** Mean mastery of particular words (unseen ones count as 0): "learn these words". */
+  z.strictObject({
+    kind: z.literal('words'),
+    items: z.array(ItemIdSchema).min(1),
+    min: z.number().min(0).max(1),
+  }),
   z.strictObject({ kind: z.literal('resource'), resource: ContentIdSchema, min: z.number() }),
   z.strictObject({
     kind: z.literal('structureCount'),

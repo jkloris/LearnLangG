@@ -1,8 +1,9 @@
-import { Component, computed, inject, signal } from '@angular/core';
-import type { GradeResult, MinigamePlan } from '@sprachzoo/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import type { GradeResult, ItemId, MinigamePlan } from '@sprachzoo/core';
 import { ExerciseComponent } from './exercise.component';
 import { GameService } from './game.service';
 import { conditionText } from './conditions';
+import { MapUi } from './map-ui.service';
 import {
   baseName,
   entityName,
@@ -25,7 +26,12 @@ import { ZooActions } from './zoo-actions.service';
     <section>
       <h2>Academy</h2>
       @if (current(); as plan) {
-        <p class="muted">Question {{ index() + 1 }} of {{ plans().length }}</p>
+        <p class="muted">
+          Question {{ index() + 1 }} of {{ plans().length }}
+          @if (practisingFor(); as f) {
+            · words for <span class="de">{{ f }}</span>
+          }
+        </p>
         <app-exercise
           [plan]="plan"
           context="academy"
@@ -111,6 +117,7 @@ import { ZooActions } from './zoo-actions.service';
 })
 export class AcademyComponent {
   private readonly game = inject(GameService);
+  private readonly ui = inject(MapUi);
   readonly actions = inject(ZooActions);
   readonly knowledgeName = resourceName(this.game.theme, knowledgeId(this.game.theme) ?? '');
   readonly plans = signal<readonly MinigamePlan[]>([]);
@@ -169,13 +176,32 @@ export class AcademyComponent {
   readonly current = computed(() => this.plans()[this.index()]);
   readonly percent = percent;
 
-  start(kind: 'words' | 'grammar'): void {
+  /** What the focused session's words are for (a locked animal or building). */
+  readonly practisingFor = signal<string | undefined>(undefined);
+
+  constructor() {
+    // "Practise these words" on a locked thing opens the Academy on its words.
+    effect(() => {
+      const request = this.ui.practice();
+      if (!request) return;
+      untracked(() => {
+        this.ui.practice.set(undefined);
+        this.start('words', request.words);
+        this.practisingFor.set(request.for);
+      });
+    });
+  }
+
+  start(kind: 'words' | 'grammar', focus: readonly ItemId[] = []): void {
     this.known = 0;
+    this.practisingFor.set(undefined);
     this.summary.set(undefined);
     this.results.set([]);
     this.index.set(0);
     this.plans.set(
-      kind === 'words' ? this.game.core.academySession(10) : this.game.core.grammarSession(8),
+      kind === 'words'
+        ? this.game.core.academySession(10, focus)
+        : this.game.core.grammarSession(8),
     );
   }
 

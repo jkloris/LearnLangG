@@ -1,9 +1,12 @@
+import type { ItemId } from '../language/ids.js';
 import type { EntityKind, ThemePack, UnlockCondition, UnlockRule } from './theme-pack.js';
 
 /** The game state unlock rules look at. */
 export interface UnlockState {
   /** 0..1 mean mastery of a vocabulary set. */
   vocabMastery(setId: string): number;
+  /** 0..1 mean mastery of these words; 0 if not given. */
+  wordMastery?(ids: readonly ItemId[]): number;
   resource(id: string): number;
   structureCount(id: string): number;
   /** Best zoo rating reached (1–5 stars); 1 if not given. */
@@ -33,6 +36,8 @@ export function conditionStatus(condition: UnlockCondition, state: UnlockState):
     }
     case 'vocabMastery':
       return status(condition, state.vocabMastery(condition.set), condition.min);
+    case 'words':
+      return status(condition, state.wordMastery?.(condition.items) ?? 0, condition.min);
     case 'resource':
       return status(condition, state.resource(condition.resource), condition.min);
     case 'structureCount':

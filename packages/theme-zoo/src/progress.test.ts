@@ -22,9 +22,11 @@ import { describe, expect, it } from 'vitest';
 import { loadSmallZooTheme } from './test-theme.js';
 
 const theme = loadSmallZooTheme();
+// The words research and buildings ask for are known; stars and knowledge still gate.
 const ctx: SimContext = {
   theme,
   vocabMastery: () => 0,
+  wordMastery: () => 0.5,
   chooseItem: (candidates: readonly ItemId[], rng) => rng.pick([...candidates].sort()),
 };
 
@@ -132,7 +134,7 @@ describe('life cycle', () => {
 describe('economy', () => {
   it('starts with less money', () => {
     const s = initializeUnlocks(createInitialState(theme, 1), ctx);
-    expect(s.resources.geld).toBe(8000);
+    expect(s.resources.geld).toBe(7000);
     expect(s.resources.wissen).toBe(0);
   });
 
@@ -222,6 +224,12 @@ describe('research, skins and achievements', () => {
     });
     s = run(s, { type: 'academyReward', accuracy: 1, answers: 40 });
     expect(s.resources.wissen).toBe(40);
+    // Knowledge alone isn't enough: the parrot's words must be learned too.
+    const unlearned: SimContext = { ...ctx, wordMastery: () => 0 };
+    expect(applyAction(s, { type: 'research', id: 'papagei' }, unlearned)).toMatchObject({
+      ok: false,
+      error: 'locked',
+    });
     s = run(s, { type: 'research', id: 'papagei' }, { type: 'research', id: 'hecke' });
     expect(s.unlocked.agents).toContain('papagei');
     expect(s.unlocked.skins).toContain('hecke');

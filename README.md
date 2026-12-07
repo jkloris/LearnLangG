@@ -34,8 +34,11 @@ Understanding German makes you play better; it never blocks basic play.
 > go **anywhere** on your land, and a new enclosure takes in what stands where it is
 > drawn. Drag paths of three kinds from the entrance, and add shops, attractions and
 > amenities. Each animal says in German what it **needs**; the habitat score drives
-> happiness and appeal. Every evening the zoo gets a **1–5 star rating**; new stars unlock
-> buildings and allow more land.
+> happiness and appeal. Every evening the zoo gets a **1–5 star rating**. **Progress comes
+> from German**: each animal, building and research project opens once its own words are
+> learned (bigger ones also need stars). A locked card shows which words and how far along
+> you are, and "Practise these words" opens the Academy on them. Visitors come for
+> variety, so new species pay more than more of the same.
 >
 > A wrong answer means nothing is bought. Known words are typed, not picked; gaps are
 > typed first, with choices on request. Structures can be moved and resized, and things in

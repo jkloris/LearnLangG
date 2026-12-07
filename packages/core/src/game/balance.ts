@@ -78,6 +78,12 @@ export interface Balance {
   readonly sponsorPerAppeal: number;
   /** Knowledge per right Academy answer. */
   readonly knowledgePerAnswer: number;
+  /** Rating points needed for 1…5 stars (the first is 0). */
+  readonly starPoints: readonly number[];
+  /** Visitors grow with appeal up to this many times the base number. */
+  readonly visitorCap: number;
+  /** Each further animal of a species draws this share of the one before (1: all alike). */
+  readonly sameSpeciesFactor: number;
   lowThreshold(resourceId: string): number;
   /** Money per unit, or undefined if the resource can't be bought. */
   price(resourceId: string): number | undefined;
@@ -138,6 +144,15 @@ export function balanceOf(pack: ThemePack): Balance {
     sponsorHappiness: n('sponsor.minHappiness', 65),
     sponsorPerAppeal: n('sponsor.perAppeal', 8),
     knowledgePerAnswer: n('academy.knowledgePerAnswer', 1),
+    starPoints: [
+      0,
+      n('rating.star2', 25),
+      n('rating.star3', 50),
+      n('rating.star4', 80),
+      n('rating.star5', 115),
+    ],
+    visitorCap: n('visitors.cap', 4),
+    sameSpeciesFactor: n('appeal.sameSpecies', 1),
     lowThreshold: (id) => n(`resource.lowThreshold.${id}`, 0),
     price: (id) => b[`resource.price.${id}`],
   };

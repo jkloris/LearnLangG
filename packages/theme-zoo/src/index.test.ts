@@ -242,26 +242,26 @@ describe('zoo theme pack', () => {
     );
   });
 
-  it('gates the penguin behind weather vocabulary', () => {
-    const state = (weather: number): UnlockState => ({
-      vocabMastery: (set) => (set === 'weather' ? weather : 0),
+  it('gates animals and buildings behind their words, bigger ones also behind stars', () => {
+    const state = (known: number, stars = 1): UnlockState => ({
+      vocabMastery: () => 0,
+      wordMastery: (ids) => (ids.includes(itemId('pinguin')) || known > 0 ? known : 0),
       resource: () => 0,
       structureCount: () => 0,
+      stars: () => stars,
     });
-    expect(theme.unlocked(state(0.59)).agents).not.toContain('pinguin');
-    expect(theme.unlocked(state(0.6)).agents).toContain('pinguin');
+    // Little is open without learning.
     expect(theme.unlocked(state(0)).agents).toEqual(['loewe', 'affe', 'besucher', 'tierpfleger']);
-    expect(theme.unlocked(state(0)).structures).toEqual([
-      'gehege',
-      'futterstand',
-      'bank',
-      'toilette',
-      'wegweiser',
-      'weg',
-    ]);
-    const rated = { ...state(0), stars: () => 3 };
-    expect(theme.unlocked(rated).structures).toContain('buehne');
-    expect(theme.unlocked(rated).structures).not.toContain('streichelzoo');
+    expect(theme.unlocked(state(0)).structures).toEqual(['gehege', 'bank', 'weg']);
+    // The penguin needs its words and two stars.
+    expect(theme.unlocked(state(0.3)).agents).not.toContain('pinguin');
+    expect(theme.unlocked(state(0.2, 2)).agents).not.toContain('pinguin');
+    expect(theme.unlocked(state(0.3, 2)).agents).toContain('pinguin');
+    // First buildings need only words; the stage needs better-known words and three stars.
+    expect(theme.unlocked(state(0.15)).structures).toContain('futterstand');
+    expect(theme.unlocked(state(0.15, 3)).structures).not.toContain('buehne');
+    expect(theme.unlocked(state(0.35, 3)).structures).toContain('buehne');
+    expect(theme.unlocked(state(1, 3)).structures).not.toContain('streichelzoo');
   });
 
   it('every word works in the exercises', () => {

@@ -22,6 +22,8 @@ const theme = loadZooTheme();
 const ctx: SimContext = {
   theme,
   vocabMastery: () => 0,
+  // The first buildings' words are known (the feeding station needs them).
+  wordMastery: () => 0.2,
   chooseItem: (candidates: readonly ItemId[], rng) => rng.pick([...candidates].sort()),
 };
 

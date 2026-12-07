@@ -1,20 +1,40 @@
 import type { ThemePackInput } from '@sprachzoo/core';
+import { TIER } from './unlocks.js';
+
+const words = (items: string[], min: number) => ({ kind: 'words' as const, items, min });
 
 /**
  * Research in the academy: paid with Wissen (earned by learning), it brings
- * new species, furnishings and looks. Bigger animals also need stars.
+ * new species, furnishings and looks. Each project also needs its words
+ * learned; bigger animals also need stars.
  */
 export const research: ThemePackInput['research'] = [
   {
     id: 'spendenbox',
     unlocks: [{ kind: 'structure', id: 'spendenbox' }],
     cost: { wissen: 5 },
+    requires: [words(['spendenbox', 'geld', 'zufrieden', 'preis'], TIER.first)],
   },
   { id: 'hecke', unlocks: [{ kind: 'skin', id: 'hecke' }], cost: { wissen: 8 } },
   { id: 'strohdach', unlocks: [{ kind: 'skin', id: 'strohdach' }], cost: { wissen: 8 } },
-  { id: 'papagei', unlocks: [{ kind: 'agent', id: 'papagei' }], cost: { wissen: 15 } },
-  { id: 'teich', unlocks: [{ kind: 'furnishing', id: 'teich' }], cost: { wissen: 10 } },
-  { id: 'hoehle', unlocks: [{ kind: 'furnishing', id: 'hoehle' }], cost: { wissen: 12 } },
+  {
+    id: 'papagei',
+    unlocks: [{ kind: 'agent', id: 'papagei' }],
+    cost: { wissen: 15 },
+    requires: [words(['papagei', 'obst', 'laut', 'busch', 'baum'], TIER.second)],
+  },
+  {
+    id: 'teich',
+    unlocks: [{ kind: 'furnishing', id: 'teich' }],
+    cost: { wissen: 10 },
+    requires: [words(['teich', 'wasser', 'fisch', 'trinken'], TIER.first)],
+  },
+  {
+    id: 'hoehle',
+    unlocks: [{ kind: 'furnishing', id: 'hoehle' }],
+    cost: { wissen: 12 },
+    requires: [words(['hoehle', 'felsen', 'stein', 'schlafen', 'muede'], TIER.second)],
+  },
   {
     id: 'bambuszaun',
     unlocks: [{ kind: 'skin', id: 'bambuszaun' }],
@@ -40,6 +60,7 @@ export const research: ThemePackInput['research'] = [
     requires: [
       { kind: 'rating', min: 2 },
       { kind: 'research', id: 'teich' },
+      words(['krokodil', 'gefaehrlich', 'wasser', 'sand', 'fisch', 'fleisch'], TIER.known),
     ],
   },
   {
@@ -47,8 +68,9 @@ export const research: ThemePackInput['research'] = [
     unlocks: [{ kind: 'agent', id: 'tiger' }],
     cost: { wissen: 30 },
     requires: [
-      { kind: 'rating', min: 2 },
+      { kind: 'rating', min: 3 },
       { kind: 'research', id: 'hoehle' },
+      words(['tiger', 'fleisch', 'hoehle', 'gefaehrlich', 'gras', 'wuetend'], TIER.known),
     ],
   },
   {
@@ -56,15 +78,19 @@ export const research: ThemePackInput['research'] = [
     unlocks: [{ kind: 'agent', id: 'baer' }],
     cost: { wissen: 30 },
     requires: [
-      { kind: 'rating', min: 2 },
+      { kind: 'rating', min: 3 },
       { kind: 'research', id: 'hoehle' },
+      words(['baer', 'fisch', 'hoehle', 'schlafen', 'obst', 'kaelte'], TIER.known),
     ],
   },
   {
     id: 'nashorn',
     unlocks: [{ kind: 'agent', id: 'nashorn' }],
     cost: { wissen: 50 },
-    requires: [{ kind: 'rating', min: 3 }],
+    requires: [
+      { kind: 'rating', min: 4 },
+      words(['nashorn', 'gross', 'erde', 'gras', 'heu', 'gefaehrlich', 'alt'], TIER.well),
+    ],
   },
 ];
 

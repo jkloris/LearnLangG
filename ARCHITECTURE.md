@@ -435,6 +435,36 @@ doesn't name the word, so it can't give the answer away.
   bounds. Panels open from a side menu. The map's tool, selection and open panel live in
   a small `MapUi` service shared by the map and the panels.
 
+### ADR-033 Progress comes from words
+
+A headless bot (`npm run balance -w @sprachzoo/theme-zoo -- --learn none|steady|fast`)
+showed that a player who learned nothing reached 4 stars and could build every visitor
+building by day 19, with 178,000 money by day 60. Buildings opened by stars alone, and
+income dwarfed costs.
+
+- **`words` unlock condition** (core, generic): the mean mastery of a list of words must
+  reach `min`. Every animal, building and research project in the zoo pack names its
+  own words, in four tiers (0.15 / 0.25 / 0.35 / 0.45: practised once … well known).
+  Bigger things also need stars. Only words (not phrases) may be listed, because only
+  words can be practised in the Academy. Validation checks this.
+- **Locked cards explain themselves.** `Game.locksOf(kind, id)` gives each rule's
+  conditions with their progress. The Build and Animals panels show them, and
+  "Practise these words" opens the Academy on exactly those words
+  (`academySession(count, focus)`).
+- **Stars and economy**, now balancing keys:
+  - `rating.star2..5` (55/85/115/145): two stars need about three species;
+  - each further animal of a species draws 70 % of the one before
+    (`appeal.sameSpecies`);
+  - `visitors.cap` 12, `visitors.basePerDay` 20, tickets 10, food price 6, about 4×
+    upkeep, start money 7000.
+- **Result** (bot, 60 days):
+  - Without learning, the zoo stalls at 2 stars and 2 species, and nothing new opens.
+  - Learning steadily, money stays tight to about day 30. Something new opens every
+    few days, and 5 stars arrive around day 30.
+  - After about day 40 the content runs out and money piles up again. New areas
+    (planned next) are the answer to that.
+- Unlocks stay permanent, so old saves keep what they had.
+
 ## Known limitations
 
 - Masculine/neuter genitive singular exists only where stored (animals have it). A

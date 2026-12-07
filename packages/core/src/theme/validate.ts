@@ -642,6 +642,14 @@ class PackChecker {
         if (c.kind === 'vocabMastery' && !this.sets.has(c.set)) {
           this.issue(`${where} requires unknown vocab set "${c.set}"`);
         }
+        if (c.kind === 'words') {
+          for (const id of c.items) {
+            const item = this.items.get(id);
+            if (!item) this.issue(`${where} requires unknown word "${id}"`);
+            // Only words can be practised in the academy, so only words can be required.
+            else if (item.kind !== 'word') this.issue(`${where} requires "${id}", not a word`);
+          }
+        }
         if (c.kind === 'resource' && !this.resources.has(c.resource)) {
           this.issue(`${where} requires unknown resource "${c.resource}"`);
         }
