@@ -33,6 +33,12 @@ export const AnswerRecordSchema = z.strictObject({
   }),
   errors: z.array(ErrorClassificationSchema),
   assessedConcepts: z.array(ConceptIdSchema),
+  /**
+   * The learner said they know these items instead of answering ("mark as
+   * mastered"). Such a record consolidates the items' memory and leaves the
+   * error statistics alone.
+   */
+  declared: z.boolean().optional(),
 });
 export type AnswerRecord = z.infer<typeof AnswerRecordSchema>;
 

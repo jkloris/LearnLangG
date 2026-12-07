@@ -310,6 +310,11 @@ export class Game {
     return this.engine.submit({ exercise, response, context, responseTimeMs, hintsUsed });
   }
 
+  /** Marks the exercise's words as mastered: the learner says they know them. */
+  async markMastered(exercise: Exercise, context: AnswerContext): Promise<AnswerRecord> {
+    return this.engine.declareKnown(exercise, context);
+  }
+
   // ---------------------------------------------------------------- minigames
 
   private get minigameConfig(): MinigameConfig {

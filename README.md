@@ -43,7 +43,9 @@ Understanding German makes you play better; it never blocks basic play.
 > upgraded (a quiz on the word first). The Academy earns **Wissen**, which buys research:
 > new animals (parrot, crocodile, tiger, bear, rhino), pond and cave, the donation box, and
 > looks for fences and roofs. There are 21 achievements and more kinds of daily goals. Big
-> moments get a celebration card. Progress shows zoo statistics and income by source.
+> moments get a celebration card. Progress shows zoo statistics and income by source. In the
+> Academy a word you already know can be **marked as mastered** (button or M): it stops
+> coming up for a while, and a wrong answer later brings it back.
 
 ## Play
 

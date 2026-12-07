@@ -97,6 +97,33 @@ describe('FSRS scheduler adapter', () => {
   });
 });
 
+describe('declared known ("mark as mastered")', () => {
+  it('makes a weak word mastered, survives replay, and fades only slowly', () => {
+    const wrong = record({
+      id: 'r1',
+      at: T0,
+      items: ['kato'],
+      errors: [error('UNKNOWN_WORD', 'major', ['kato'])],
+    });
+    const declared = { ...record({ id: 'r2', at: T0 + 1000, items: ['kato'] }), declared: true };
+    expect(AnswerRecordSchema.safeParse(declared).success).toBe(true);
+    const model = LearnerModel.replay([wrong, declared], deps());
+    expect(model.mastery(kato, T0 + 2000)).toBeGreaterThan(0.95);
+    expect(model.mastery(kato, T0 + 14 * DAY)).toBeGreaterThan(0.8);
+    expect(model.progress(kato)?.errorCount).toBe(0);
+    // a later wrong answer brings it down again
+    model.apply(
+      record({
+        id: 'r3',
+        at: T0 + DAY,
+        items: ['kato'],
+        errors: [error('UNKNOWN_WORD', 'major', ['kato'])],
+      }),
+    );
+    expect(model.mastery(kato, T0 + DAY + 1000)).toBeLessThan(0.5);
+  });
+});
+
 describe('LearnerModel', () => {
   it('tracks per-item progress and error codes', () => {
     const model = new LearnerModel(deps());

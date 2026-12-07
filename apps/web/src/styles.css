@@ -1017,3 +1017,7 @@ button.command .icon {
 .palette button.on {
   outline: 2px solid var(--accent);
 }
+
+.mark-known {
+  margin: 0.4rem 0 0;
+}

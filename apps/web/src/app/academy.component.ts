@@ -26,10 +26,20 @@ import { ZooActions } from './zoo-actions.service';
       <h2>Academy</h2>
       @if (current(); as plan) {
         <p class="muted">Question {{ index() + 1 }} of {{ plans().length }}</p>
-        <app-exercise [plan]="plan" context="academy" [timed]="false" (done)="next($event)" />
+        <app-exercise
+          [plan]="plan"
+          context="academy"
+          [timed]="false"
+          [canMarkMastered]="true"
+          (done)="next($event)"
+          (mastered)="markedKnown($event)"
+        />
       } @else if (summary(); as s) {
         <p>
           Session done: {{ s.correct }} / {{ s.total }} correct ({{ percent(s.accuracy) }}).
+          @if (s.known > 0) {
+            {{ s.known }} word(s) marked as mastered.
+          }
           @if (s.knowledge > 0) {
             <strong class="good">+{{ s.knowledge }} {{ knowledgeName }}</strong> for research.
           }
@@ -107,7 +117,8 @@ export class AcademyComponent {
   readonly index = signal(0);
   readonly results = signal<readonly GradeResult[]>([]);
   readonly summary = signal<
-    { correct: number; total: number; accuracy: number; knowledge: number } | undefined
+    | { correct: number; total: number; accuracy: number; knowledge: number; known: number }
+    | undefined
   >(undefined);
 
   readonly knowledge = computed(() => {
@@ -159,6 +170,7 @@ export class AcademyComponent {
   readonly percent = percent;
 
   start(kind: 'words' | 'grammar'): void {
+    this.known = 0;
     this.summary.set(undefined);
     this.results.set([]);
     this.index.set(0);
@@ -167,8 +179,21 @@ export class AcademyComponent {
     );
   }
 
+  /** Words marked as mastered this session (they earn no knowledge unless answered). */
+  private known = 0;
+
+  /** "I know this word": counts the answer if there was one, then moves on. */
+  markedKnown(grade: GradeResult | undefined): void {
+    this.known++;
+    this.advance(grade);
+  }
+
   next(grade: GradeResult): void {
-    this.results.update((r) => [...r, grade]);
+    this.advance(grade);
+  }
+
+  private advance(grade: GradeResult | undefined): void {
+    if (grade) this.results.update((r) => [...r, grade]);
     if (this.index() + 1 < this.plans().length) {
       this.index.update((i) => i + 1);
       return;
@@ -181,6 +206,7 @@ export class AcademyComponent {
     const r = this.game.dispatch({ type: 'academyReward', accuracy, answers: results.length });
     const done = r.ok ? r.events.find((e) => e.type === 'academyDone') : undefined;
     const knowledge = done?.type === 'academyDone' ? done.knowledge : 0;
-    this.summary.set({ correct, total: results.length, accuracy, knowledge });
+    this.summary.set({ correct, total: results.length, accuracy, knowledge, known: this.known });
+    this.known = 0;
   }
 }

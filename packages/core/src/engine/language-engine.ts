@@ -70,4 +70,28 @@ export class LanguageEngine {
     model.apply(record);
     return { grade, record };
   }
+
+  /**
+   * The learner says they already know the exercise's items: logged as a
+   * `declared` record (so replaying the log keeps it), which marks them mastered.
+   */
+  async declareKnown(exercise: Exercise, context: AnswerContext): Promise<AnswerRecord> {
+    const { log, model, clock, recordIds } = this.deps;
+    const record: AnswerRecord = {
+      id: recordIds(),
+      timestamp: clock.now(),
+      exerciseTypeId: exercise.typeId,
+      itemIds: [...exercise.itemIds],
+      context,
+      responseTimeMs: 0,
+      hintsUsed: 0,
+      result: { verdict: 'correct', score: 1, severity: 'none' },
+      errors: [],
+      assessedConcepts: [],
+      declared: true,
+    };
+    await log.append(record);
+    model.apply(record);
+    return record;
+  }
 }

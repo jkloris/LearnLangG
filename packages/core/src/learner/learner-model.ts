@@ -85,6 +85,10 @@ export class LearnerModel {
       if (!item) continue; // content removed from the pack; keep old records harmless
 
       const prev = this.progressById.get(id);
+      if (record.declared === true) {
+        this.progressById.set(id, this.declaredKnown(prev, record.timestamp));
+        continue;
+      }
       const rating = rateItem(record, id, policy);
       const card = this.deps.scheduler.review(
         prev?.card ?? this.deps.scheduler.newCard(record.timestamp),
@@ -185,6 +189,36 @@ export class LearnerModel {
     }
     this.recordCount = parsed.recordCount;
     this.lastTimestamp = parsed.lastTimestamp;
+  }
+
+  /**
+   * A word the learner says they know: a memory card as after several good
+   * reviews (stability twice the mastery target), so mastery is about 1 and it
+   * fades slowly. Wrong answers later bring it down as usual.
+   */
+  private declaredKnown(prev: ItemProgress | undefined, now: number): ItemProgress {
+    const target = (this.deps.mastery ?? DEFAULT_MASTERY).stabilityTargetDays;
+    const stability = Math.max(prev?.card.stability ?? 0, target * 2);
+    const card: CardState = {
+      ...(prev?.card ?? this.deps.scheduler.newCard(now)),
+      state: 'review',
+      stability,
+      difficulty: Math.min(prev?.card.difficulty ?? 3, 3),
+      scheduledDays: Math.round(stability),
+      learningSteps: 0,
+      due: now + Math.round(stability) * 86_400_000,
+      lastReview: now,
+      reps: (prev?.card.reps ?? 0) + 1,
+    };
+    return {
+      card,
+      reviews: (prev?.reviews ?? 0) + 1,
+      // No longer a weak word: the learner says the old mistakes are behind them.
+      errorCount: 0,
+      errorsByCode: { ...prev?.errorsByCode },
+      lastSeen: now,
+      lastRating: 'easy',
+    };
   }
 
   private bump(key: string, day: number, failed: boolean): void {

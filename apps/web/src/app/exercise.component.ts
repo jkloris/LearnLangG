@@ -21,6 +21,7 @@ import {
   isSentenceBuilder,
   isTranslateWord,
   isWordChoice,
+  targetName,
 } from './presentation';
 import { TileBuilderComponent } from './tile-builder.component';
 
@@ -169,6 +170,23 @@ import { TileBuilderComponent } from './tile-builder.component';
           }
         </div>
       }
+      @if (masterable(); as word) {
+        <p class="mark-known">
+          <button
+            type="button"
+            class="link"
+            title="You won’t be quizzed on it for a while. A wrong answer later brings it back."
+            (click)="markMastered()"
+          >
+            @if (grade()) {
+              ✓ I know <span class="de">{{ word }}</span> — mark as mastered
+            } @else {
+              ✓ I already know this word — mark as mastered
+            }
+          </button>
+          <small class="muted">(M)</small>
+        </p>
+      }
       @if (!grade()) {
         <p class="muted keys">
           Keys:
@@ -221,6 +239,10 @@ export class ExerciseComponent implements OnDestroy {
   readonly context = input.required<AnswerContext>();
   readonly timed = input(true);
   readonly done = output<GradeResult>();
+  /** Offer "I know this word": only where the player chooses what to practise (Academy). */
+  readonly canMarkMastered = input(false);
+  /** The word was marked as mastered; carries the grade if it had been answered already. */
+  readonly mastered = output<GradeResult | undefined>();
 
   readonly answer = signal('');
   readonly hintsUsed = signal(0);
@@ -263,6 +285,26 @@ export class ExerciseComponent implements OnDestroy {
   });
   readonly choiceCount = computed(() => Math.min(10, this.choices().length));
 
+  /** The single word this exercise is about, if it can be marked as mastered. */
+  readonly masterable = computed(() => {
+    if (!this.canMarkMastered()) return undefined;
+    const ids = this.plan().exercise.itemIds;
+    const [id] = ids;
+    const item = ids.length === 1 && id !== undefined ? this.game.theme.items.get(id) : undefined;
+    return item?.kind === 'word' ? targetName(this.game.theme, item.id) : undefined;
+  });
+
+  async markMastered(): Promise<void> {
+    if (this.marking) return;
+    this.marking = true;
+    this.stopTimer();
+    const graded = this.grade();
+    await this.game.core.markMastered(this.plan().exercise, this.context());
+    this.game.answered();
+    this.game.note(`Marked as mastered: ${this.masterable() ?? ''}`, 'good');
+    this.mastered.emit(graded);
+  }
+
   revealChoices(): void {
     this.showChoices.set(true);
     this.hintsUsed.update((n) => n + 1);
@@ -272,6 +314,11 @@ export class ExerciseComponent implements OnDestroy {
   onKey(e: KeyboardEvent): void {
     const key = shortcutKey(this.host.nativeElement, e);
     if (key === undefined) return;
+    if ((key === 'm' || key === 'M') && this.masterable() !== undefined) {
+      e.preventDefault();
+      void this.markMastered();
+      return;
+    }
     const g = this.grade();
     if (g) {
       if (key !== 'Enter' || enterOnButton(e)) return;
@@ -301,6 +348,7 @@ export class ExerciseComponent implements OnDestroy {
   private started = performance.now();
   private timer: ReturnType<typeof setInterval> | undefined;
   private submitting = false;
+  private marking = false;
 
   constructor() {
     // Restart for each new plan (the Academy reuses the component).
@@ -312,6 +360,7 @@ export class ExerciseComponent implements OnDestroy {
       this.showChoices.set(false);
       this.grade.set(undefined);
       this.submitting = false;
+      this.marking = false;
       this.started = performance.now();
       this.timeLeftPct.set(100);
       this.stopTimer();

@@ -397,6 +397,16 @@ The UI celebrates big moments (goal met, achievement, research, unlock, new best
 birth, sponsor) with a confetti card: the German line large, the translation small.
 Several unlocks from one action share a card. Plain tasks and events only go to the news.
 
+### ADR-031 Marking a word as mastered
+
+The learner model is still built only from the answer log. "I know this word" is an answer
+record with `declared: true`. Applying it gives the item a consolidated memory card
+(stability twice the mastery target, so mastery is about 1 and fades slowly). It also
+resets the item's error count, so it leaves the weak-word list; the per-code error
+history stays. Later answers rate the card as usual, so a wrong answer brings the word
+back. The Academy offers it only for single-word exercises. Before an answer, the button
+doesn't name the word, so it can't give the answer away.
+
 ## Known limitations
 
 - Masculine/neuter genitive singular exists only where stored (animals have it). A
