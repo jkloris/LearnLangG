@@ -11,7 +11,8 @@
   },
   "scripts": {
     "content:report": "node scripts/content-report.mjs",
-    "sentences": "node scripts/sentences.mjs"
+    "sentences": "node scripts/sentences.mjs",
+    "balance": "node scripts/balance.mjs"
   },
   "dependencies": {
     "@sprachzoo/core": "0.1.0",
