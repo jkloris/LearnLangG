@@ -208,7 +208,8 @@ export type UnlockRule = z.infer<typeof UnlockRuleSchema>;
 
 /**
  * `feed` and the care actions (`water` … `calm`) are about the residents of one
- * home and take keepers' time; `hire` adds staff.
+ * home and take keepers' time; `hire` adds staff. The `…Routine` actions make
+ * feeding, water or cleaning a daily job (offered once practised enough).
  */
 export const COMMAND_ACTIONS = [
   'feed',
@@ -217,6 +218,9 @@ export const COMMAND_ACTIONS = [
   'vet',
   'enrich',
   'calm',
+  'feedRoutine',
+  'waterRoutine',
+  'cleanRoutine',
   'build',
   'addAgent',
   'hire',

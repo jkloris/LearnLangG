@@ -15,6 +15,7 @@ import { balanceOf, type Balance } from './balance.js';
 import { agentsWithRole, raiseEvent, residents, type ItemChooser } from './events.js';
 import {
   cloneState,
+  ROUTINE_KINDS,
   type ActiveEvent,
   type AgentInstance,
   type CareKind,
@@ -22,6 +23,7 @@ import {
   type GameState,
   type GoalState,
   type LanguageOutcome,
+  type RoutineKind,
   type StructureInstance,
 } from './state.js';
 
@@ -63,6 +65,18 @@ export type DomainEvent =
       readonly understood: boolean;
     }
   | { readonly type: 'orderUnderstood' }
+  | { readonly type: 'routineSet'; readonly homeUid: string; readonly kind: RoutineKind }
+  | { readonly type: 'routineDropped'; readonly homeUid: string; readonly kind: RoutineKind }
+  | {
+      readonly type: 'routinesDone';
+      readonly done: number;
+      /** Routines the keepers could not do this morning, and why. */
+      readonly skipped: readonly {
+        readonly homeUid: string;
+        readonly kind: RoutineKind;
+        readonly error: ActionError;
+      }[];
+    }
   | { readonly type: 'goalSet'; readonly templateId: string }
   | {
       readonly type: 'goalCompleted';
@@ -100,7 +114,9 @@ export type ActionError =
   | 'nobodyHome'
   | 'notOpen'
   /** The keepers have no time left today: hire more. */
-  | 'noStaff';
+  | 'noStaff'
+  /** A routine needs more practice: give the order a few more times without mistakes. */
+  | 'notReady';
 
 export type ActionResult =
   | { readonly ok: true; readonly state: GameState; readonly events: readonly DomainEvent[] }
@@ -274,6 +290,17 @@ function run(sim: Sim, action: GameAction): ActionError | null {
       return care(sim, action.homeUid, action.kind, action.language);
     case 'react':
       return react(sim, action.eventUid, action.reactionId, action.language);
+    case 'setRoutine':
+      return setRoutine(sim, action.homeUid, action.kind);
+    case 'dropRoutine': {
+      const before = sim.state.routines.length;
+      sim.state.routines = sim.state.routines.filter(
+        (r) => r.homeUid !== action.homeUid || r.kind !== action.kind,
+      );
+      if (sim.state.routines.length === before) return 'unknown';
+      sim.events.push({ type: 'routineDropped', homeUid: action.homeUid, kind: action.kind });
+      return null;
+    }
     case 'planDay':
       planDay(sim);
       return null;
@@ -377,10 +404,42 @@ function useWork(sim: Sim): ActionError | null {
   return null;
 }
 
+/** Keepers do `kind` for a home every morning from now on. */
+function setRoutine(sim: Sim, homeUid: string, kind: RoutineKind): ActionError | null {
+  if (!sim.state.structures.some((s) => s.uid === homeUid)) return 'unknown';
+  if (sim.occupants(homeUid).length === 0) return 'nobodyHome';
+  if ((sim.state.practice[kind] ?? 0) < sim.bal.routineAfter) return 'notReady';
+  if (!sim.state.routines.some((r) => r.homeUid === homeUid && r.kind === kind)) {
+    sim.state.routines.push({ homeUid, kind });
+  }
+  sim.events.push({ type: 'routineSet', homeUid, kind });
+  return null;
+}
+
+/** Morning: keepers do their routines first, as far as their time and the stores allow. */
+function runRoutines(sim: Sim): void {
+  const { state } = sim;
+  state.routines = state.routines.filter((r) => state.structures.some((s) => s.uid === r.homeUid));
+  if (state.routines.length === 0) return;
+  let done = 0;
+  const skipped: { homeUid: string; kind: RoutineKind; error: ActionError }[] = [];
+  for (const r of state.routines) {
+    const error =
+      r.kind === 'feed'
+        ? feed(sim, r.homeUid, undefined, true)
+        : care(sim, r.homeUid, r.kind, undefined, true);
+    if (error === 'nobodyHome') continue;
+    if (error) skipped.push({ ...r, error });
+    else done++;
+  }
+  sim.events.push({ type: 'routinesDone', done, skipped });
+}
+
 function feed(
   sim: Sim,
   homeUid: string,
   language: LanguageOutcome | undefined,
+  quiet = false,
 ): ActionError | null {
   if (!sim.state.structures.some((s) => s.uid === homeUid)) return 'unknown';
   const occupants = sim.occupants(homeUid);
@@ -400,7 +459,7 @@ function feed(
     a.stats.hunger = 0;
     a.stats.happiness = clamp((a.stats.happiness ?? 0) + boost);
   }
-  sim.events.push({ type: 'fed', homeUid, agents: occupants.length });
+  if (!quiet) sim.events.push({ type: 'fed', homeUid, agents: occupants.length });
   return null;
 }
 
@@ -410,6 +469,7 @@ function care(
   homeUid: string,
   kind: CareKind,
   language: LanguageOutcome | undefined,
+  quiet = false,
 ): ActionError | null {
   const home = sim.state.structures.find((s) => s.uid === homeUid);
   if (!home) return 'unknown';
@@ -435,7 +495,7 @@ function care(
     s.happiness = clamp((s.happiness ?? 0) + bonus);
   }
   if (kind === 'clean') home.condition = 100;
-  sim.events.push({ type: 'cared', homeUid, kind, agents: occupants.length });
+  if (!quiet) sim.events.push({ type: 'cared', homeUid, kind, agents: occupants.length });
   return null;
 }
 
@@ -532,7 +592,6 @@ function applyEffect(
 
 // ------------------------------------------------------------------ the day
 
-/** Structures worth asking the way to or naming as landmarks (not paths). */
 /**
  * Structures a visitor can name unambiguously: not paths, and the only one
  * called that way (by its residents' species, else by its own kind), so
@@ -656,9 +715,14 @@ function updateGoal(sim: Sim): void {
   }
 }
 
+/** An event or a visitor question waits for the player: nothing new comes meanwhile. */
+export function interruptionOpen(state: GameState): boolean {
+  return state.questions.length > 0 || state.events.some((e) => e.status === 'open');
+}
+
 function maybeAskQuestion(sim: Sim): void {
   const { state, theme, bal } = sim;
-  if (!theme.pack.directions || state.questions.length >= 2) return;
+  if (!theme.pack.directions || interruptionOpen(state)) return;
   if (residents(state, theme).length === 0) return;
   const asked = new Set(state.questions.map((q) => q.structureUid));
   const places = landmarks(state, theme);
@@ -787,7 +851,8 @@ function tick(sim: Sim): void {
   state.questions = state.questions.filter((q) => q.expiresTick > state.tick);
   maybeAskQuestion(sim);
 
-  if (sim.rng.next() < bal.eventChancePerDay * perTick) {
+  // One thing at a time: a new event only when nothing else is waiting.
+  if (!interruptionOpen(state) && sim.rng.next() < bal.eventChancePerDay * perTick) {
     const event = raiseEvent(
       state,
       sim.theme,
@@ -812,7 +877,7 @@ function endOfDay(sim: Sim): void {
   const day = state.tick / bal.dayTicks;
   let expenses = 0;
 
-  // Nothing is fed or cleaned automatically: keepers only do what they are told.
+  // Keepers only do what they are told: orders, and the routines given to them.
   // A new day: fresh working time, and yesterday's goal is over.
   if (state.goal && !state.goal.done && state.goal.day < day) {
     sim.events.push({ type: 'goalMissed', templateId: state.goal.templateId });
@@ -820,6 +885,7 @@ function endOfDay(sim: Sim): void {
   state.workToday = 0;
   state.today = { orders: 0, questions: 0 };
   planDay(sim);
+  runRoutines(sim);
 
   // Upkeep: structures and non-resident agents pay daily (residents pay when fed).
   for (const s of state.structures) expenses += sim.pay(sim.structureDef(s)?.upkeep ?? {});
@@ -918,6 +984,11 @@ export function applyCommand(
   if (language.severity === 'none') {
     const error = run(sim, action);
     if (error) return { ok: false, error };
+    // Orders given right teach the keepers the job: after a few, it can become a routine.
+    const kind = action.type === 'feed' ? 'feed' : action.type === 'care' ? action.kind : undefined;
+    if (kind !== undefined && (ROUTINE_KINDS as readonly string[]).includes(kind)) {
+      sim.state.practice[kind] = (sim.state.practice[kind] ?? 0) + 1;
+    }
   } else if (language.severity === 'minor') {
     const dueTick = sim.state.tick + sim.bal.commandDelayTicks;
     sim.state.pending.push({ dueTick, action });

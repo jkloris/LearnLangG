@@ -12,6 +12,8 @@ import {
   type DomainEvent,
   type ErrorCode,
   type Exercise,
+  type GameState,
+  type RoutineKind,
   type GradeResult,
   type ItemId,
   type LanguageOutcome,
@@ -88,10 +90,30 @@ const CARE_DONE: Readonly<Record<CareKind, string>> = {
   calm: 'Animals left in peace',
 };
 
+export const ROUTINE_DONE: Readonly<Record<RoutineKind, string>> = {
+  feed: 'Feeding',
+  water: 'Fresh water',
+  clean: 'Cleaning',
+};
+
+const ROUTINE_SKIPPED: Readonly<Record<string, string>> = {
+  noStaff: 'no keeper time left — hire keepers',
+  cannotAfford: 'not enough food or money',
+};
+
+/** A home by what lives there ("der Löwe"), else by what it is. */
+export function homeName(theme: LoadedTheme, uid: string, state: GameState | undefined): string {
+  const resident = state?.agents.find((a) => a.homeUid === uid);
+  if (resident) return entityName(theme, 'agent', resident.defId);
+  const s = state?.structures.find((x) => x.uid === uid);
+  return s ? entityName(theme, 'structure', s.defId) : uid;
+}
+
 /** A feed line for a domain event, or null for events the feed doesn't show. */
 export function describeEvent(
   e: DomainEvent,
   theme: LoadedTheme,
+  state?: GameState,
 ): { text: string; tone: Tone } | null {
   switch (e.type) {
     case 'built':
@@ -117,6 +139,22 @@ export function describeEvent(
       return e.appropriate
         ? { text: 'Good call!', tone: 'good' }
         : { text: 'That reaction didn’t fit (−satisfaction)', tone: 'bad' };
+    case 'routineSet':
+      return {
+        text: `New routine: ${ROUTINE_DONE[e.kind].toLowerCase()} every morning (${homeName(theme, e.homeUid, state)})`,
+        tone: 'good',
+      };
+    case 'routineDropped':
+      return { text: `Routine stopped (${homeName(theme, e.homeUid, state)})`, tone: 'info' };
+    case 'routinesDone':
+      if (e.skipped.length === 0)
+        return { text: `Morning routines: ${e.done} job(s) done`, tone: 'good' };
+      return {
+        text: `Morning routines: ${e.done} done, ${e.skipped.length} skipped (${[
+          ...new Set(e.skipped.map((x) => ROUTINE_SKIPPED[x.error] ?? x.error)),
+        ].join(', ')})`,
+        tone: 'bad',
+      };
     case 'orderUnderstood':
     case 'goalSet':
     case 'questionAnswered':

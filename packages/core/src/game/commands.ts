@@ -16,8 +16,10 @@ import {
   type CareKind,
   type GameAction,
   type GameState,
+  type RoutineKind,
   type StructureInstance,
 } from './state.js';
+import { balanceOf } from './balance.js';
 
 /** One order the player can give right now. */
 export interface CommandOption {
@@ -91,6 +93,12 @@ function homesOf(
     .sort((a, b) => b.need - a.need || a.uid.localeCompare(b.uid));
 }
 
+const ROUTINE_OF = {
+  feedRoutine: 'feed',
+  waterRoutine: 'water',
+  cleanRoutine: 'clean',
+} as const satisfies Record<string, RoutineKind>;
+
 const isCare = (action: string): action is CareKind =>
   (CARE_KINDS as readonly string[]).includes(action);
 
@@ -114,6 +122,22 @@ function subjectFor(
       : null;
   }
   switch (kind) {
+    case 'feedRoutine':
+    case 'waterRoutine':
+    case 'cleanRoutine': {
+      const routine = ROUTINE_OF[kind];
+      if ((state.practice[routine] ?? 0) < balanceOf(theme.pack).routineAfter) return null;
+      const home = homesOf(state, target, () => 0).find(
+        (h) => !state.routines.some((r) => r.homeUid === h.uid && r.kind === routine),
+      )?.uid;
+      return home
+        ? {
+            action: { type: 'setRoutine', homeUid: home, kind: routine },
+            residents: occupants(state, home),
+            homeUid: home,
+          }
+        : null;
+    }
     case 'feed': {
       const home = homesOf(state, target, (occ) => mean(occ, 'hunger'))[0]?.uid;
       return home
@@ -300,7 +324,7 @@ export function commandStillPossible(
     const def = theme.structure(a.structure);
     return def !== undefined && fits(state, theme, def, a.x, a.y);
   }
-  if (a.type === 'feed' || a.type === 'care') {
+  if (a.type === 'feed' || a.type === 'care' || a.type === 'setRoutine') {
     return state.structures.some((s) => s.uid === a.homeUid);
   }
   return true;

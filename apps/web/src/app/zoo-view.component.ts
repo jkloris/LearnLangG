@@ -1,8 +1,8 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import type { ItemId, StructureDef } from '@sprachzoo/core';
+import { ROUTINE_KINDS, type ItemId, type RoutineKind, type StructureDef } from '@sprachzoo/core';
 import { CommandsComponent } from './commands.component';
 import { GameService } from './game.service';
-import { baseName, targetName } from './presentation';
+import { baseName, ROUTINE_DONE, targetName } from './presentation';
 import { WorldComponent } from './world/world.component';
 import { ZooActions } from './zoo-actions.service';
 import { ZooPanelComponent } from './zoo-panel.component';
@@ -51,6 +51,26 @@ const STATS = ['hunger', 'thirst', 'happiness', 'health', 'stress', 'energy'] as
           @if (i.occupants.length > 0) {
             <h4>Orders</h4>
             <app-commands [homeUid]="i.s.uid" [compact]="true" />
+            <h4>Daily routines</h4>
+            <ul class="routines small">
+              @for (r of i.routines; track r.kind) {
+                <li>
+                  {{ r.label }}:
+                  @if (r.on) {
+                    <strong class="good">every morning ✓</strong>
+                    <button type="button" class="link" (click)="dropRoutine(i.s.uid, r.kind)">
+                      stop
+                    </button>
+                  } @else if (r.practice >= routineAfter) {
+                    <span>ready — give the work plan above</span>
+                  } @else {
+                    <span class="muted"
+                      >practice {{ r.practice }}/{{ routineAfter }} error-free orders</span
+                    >
+                  }
+                </li>
+              }
+            </ul>
           }
           <div class="toolbar">
             @if (i.occupants.length === 0) {
@@ -104,7 +124,14 @@ export class ZooViewComponent {
       .filter((a) => a.housedIn.includes(def.id) && state.unlocked.agents.includes(a.id))
       .map((a) => ({ ...a, name: this.name(a.itemId) }));
     const resident = state.agents.find((a) => a.homeUid === s.uid);
+    const routines = ROUTINE_KINDS.map((kind) => ({
+      kind,
+      label: ROUTINE_DONE[kind],
+      on: state.routines.some((r) => r.homeUid === s.uid && r.kind === kind),
+      practice: state.practice[kind] ?? 0,
+    }));
     return {
+      routines,
       s,
       name: this.name(def.itemId),
       en: baseName(theme, def.itemId),
@@ -132,6 +159,14 @@ export class ZooViewComponent {
     if (!def) return;
     this.placing.set(undefined);
     await this.actions.buildAt(def, x, y);
+  }
+
+  get routineAfter(): number {
+    return this.game.core.balance.routineAfter;
+  }
+
+  dropRoutine(homeUid: string, kind: RoutineKind): void {
+    this.game.dispatch({ type: 'dropRoutine', homeUid, kind });
   }
 
   demolish(uid: string): void {

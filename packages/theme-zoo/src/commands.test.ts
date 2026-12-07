@@ -60,6 +60,27 @@ const exerciseFor = (o: CommandOption, difficulty = 0.5) =>
   commandExercise(o, theme, createRng(1), sequentialIds('c'), difficulty);
 
 describe('zoo commands', () => {
+  it('offers a work plan once an order is practised, and not for homes that have one', () => {
+    const plans = (s: GameState): string[] =>
+      commandOptions(s, theme)
+        .filter((o) => o.action.type === 'setRoutine')
+        .map((o) => o.templateId);
+    const s = zooWithLion();
+    expect(plans(s)).toEqual([]);
+    const practised = { ...s, practice: { feed: 3, clean: 3 } };
+    const offered = plans(practised);
+    expect(offered.some((id) => id.startsWith('routine-feed'))).toBe(true);
+    expect(offered.some((id) => id.startsWith('routine-clean'))).toBe(true);
+    expect(offered.some((id) => id.startsWith('routine-water'))).toBe(false);
+    const fed = { ...practised, routines: [{ homeUid: 's1', kind: 'feed' as const }] };
+    expect(plans(fed).some((id) => id.startsWith('routine-feed'))).toBe(false);
+    // the sentence builds
+    const o = option('routine-water', 'loewe', { ...s, practice: { water: 3 } });
+    expect(exerciseFor(o).solution.sentence).toBe(
+      'Jeden Morgen bringen die Tierpfleger den Löwen frisches Wasser.',
+    );
+  });
+
   it('lists only orders that are possible now', () => {
     const empty = initializeUnlocks(createInitialState(theme, 1), ctx);
     const what = (s: GameState): string[] =>

@@ -101,6 +101,20 @@ type Tab = 'zoo' | 'events' | 'commands' | 'academy' | 'progress';
         </div>
       }
 
+      @if (game.interruption() && !game.briefingDue() && !game.minigame()) {
+        <div class="overlay">
+          <div class="dialog wide">
+            <p class="muted small">Time stops while you deal with this.</p>
+            <app-events-panel />
+            <div class="toolbar">
+              <button type="button" class="primary" (click)="game.interruption.set(false)">
+                {{ openEvents() > 0 ? 'Later — back to the zoo' : 'Back to the zoo' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+
       @if (game.minigame(); as m) {
         <div class="overlay">
           <div class="dialog">

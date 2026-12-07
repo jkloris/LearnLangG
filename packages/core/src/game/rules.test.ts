@@ -16,6 +16,7 @@ import {
   applyCommand,
   findFreeSpot,
   initializeUnlocks,
+  interruptionOpen,
   landmarks,
   workCapacity,
   type ActionResult,
@@ -370,6 +371,75 @@ describe('keepers and care', () => {
     const vet = ok(applyAction(s, { type: 'care', homeUid: 's1', kind: 'vet' }, c));
     expect(vet.state.resources.mono).toBe(before - 300);
     expect(vet.events).toContainEqual({ type: 'cared', homeUid: 's1', kind: 'vet', agents: 1 });
+  });
+
+  it('turns a practised order into a morning routine', () => {
+    const c = ctx();
+    let s = run(zoo(c), [{ type: 'addAgent', agent: 'sxafo' }], c);
+    const routine: GameAction = { type: 'setRoutine', homeUid: 's1', kind: 'feed' };
+    expect(applyAction(s, routine, c)).toEqual({ ok: false, error: 'notReady' });
+    const perfect = { score: 1, severity: 'none' } as const;
+    const feed: GameAction = { type: 'feed', homeUid: 's1' };
+    for (let i = 0; i < 2; i++) s = ok(applyCommand(s, feed, perfect, c)).state;
+    // a slip doesn't count as practice
+    s = ok(applyCommand(s, feed, { score: 0.6, severity: 'minor' }, c)).state;
+    expect(s.practice.feed).toBe(2);
+    s = ok(applyCommand(s, feed, perfect, c)).state;
+    s = run(s, [routine], c);
+    expect(s.routines).toEqual([{ homeUid: 's1', kind: 'feed' }]);
+
+    // Next dawn the keepers feed without being told, using a job of the day.
+    const dawn = ok(applyAction(s, { type: 'advance', ticks: 24 - (s.tick % 24) }, c));
+    expect(dawn.events).toContainEqual({ type: 'routinesDone', done: 1, skipped: [] });
+    expect(dawn.state.agents[0]?.stats.hunger).toBe(0);
+    expect(dawn.state.workToday).toBe(1);
+
+    const dropped = run(dawn.state, [{ type: 'dropRoutine', homeUid: 's1', kind: 'feed' }], c);
+    expect(dropped.routines).toEqual([]);
+  });
+
+  it('skips routines the keepers have no time for', () => {
+    const c = ctx();
+    let s = zoo(c);
+    s = { ...s, practice: { feed: 3, water: 3, clean: 3 } };
+    s = run(
+      s,
+      [
+        { type: 'build', structure: 'pordo', x: 2, y: 0 },
+        { type: 'addAgent', agent: 'kato', homeUid: 's3' },
+        ...(['feed', 'water', 'clean'] as const).flatMap((kind): GameAction[] => [
+          { type: 'setRoutine', homeUid: 's1', kind },
+          { type: 'setRoutine', homeUid: 's3', kind },
+        ]),
+      ],
+      c,
+    );
+    const dawn = ok(applyAction(s, { type: 'advance', ticks: 24 }, c));
+    const done = dawn.events.find((e) => e.type === 'routinesDone');
+    expect(done).toMatchObject({ done: 3 });
+    expect(done?.type === 'routinesDone' && done.skipped.map((x) => x.error)).toEqual([
+      'noStaff',
+      'noStaff',
+      'noStaff',
+    ]);
+  });
+});
+
+describe('one thing at a time', () => {
+  it('raises no new event or question while one is waiting', () => {
+    const c = ctx(
+      theme({
+        balancing: {
+          ...pack().balancing,
+          'event.chancePerDay': 24,
+          'question.chancePerDay': 24,
+        },
+      }),
+    );
+    const s = run(zoo(c), [{ type: 'advance', ticks: 48 }], c);
+    const open = s.events.filter((e) => e.status === 'open').length + s.questions.length;
+    expect(open).toBe(1);
+    expect(interruptionOpen(s)).toBe(true);
   });
 });
 

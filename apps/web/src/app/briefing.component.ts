@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { CommandsComponent } from './commands.component';
 import { GameService } from './game.service';
-import { formatCost } from './presentation';
+import { formatCost, homeName, ROUTINE_DONE } from './presentation';
 
 /**
  * The morning briefing: the keepers' report and the director's letter in
@@ -52,8 +52,17 @@ import { formatCost } from './presentation';
         <h3>Today's orders</h3>
         <p class="muted small">
           Keepers' time: {{ b.work.used }}/{{ b.work.capacity }} jobs. Nothing gets done unless you
-          say so — feed, water and clean where the report says it's needed.
+          say so — feed, water and clean where the report says it's needed. Orders you give without
+          mistakes can become daily routines (a work plan), so you only deal with problems.
         </p>
+        @if (routines().length > 0) {
+          <p class="small">
+            Routines done this morning:
+            @for (r of routines(); track $index) {
+              <span class="chip">{{ r }}</span>
+            }
+          </p>
+        }
         <app-commands [compact]="true" />
       </div>
     </div>
@@ -69,6 +78,14 @@ export class BriefingComponent {
   readonly briefing = computed(() => {
     this.game.state();
     return this.game.core.briefing();
+  });
+
+  readonly routines = computed(() => {
+    const s = this.game.state();
+    if (!s) return [];
+    return s.routines.map(
+      (r) => `${ROUTINE_DONE[r.kind]}: ${homeName(this.game.theme, r.homeUid, s)}`,
+    );
   });
 
   reward(r: Readonly<Record<string, number>>): string {

@@ -54,9 +54,18 @@ export class GameService implements OnDestroy {
     this.state();
     return this.game?.briefingDue() ?? false;
   });
+  /**
+   * Set when an event or a visitor question arrives: the game stops and shows
+   * it, until the player answers or puts it off ("later").
+   */
+  readonly interruption = signal(false);
   readonly paused = computed(
     () =>
-      this.speed() === 0 || this.minigame() !== undefined || this.holdTime() || this.briefingDue(),
+      this.speed() === 0 ||
+      this.minigame() !== undefined ||
+      this.holdTime() ||
+      this.briefingDue() ||
+      this.interruption(),
   );
 
   readonly lastSaved = signal<number | undefined>(undefined);
@@ -159,6 +168,7 @@ export class GameService implements OnDestroy {
   async newGame(): Promise<void> {
     await this.saves?.delete(AUTOSAVE);
     this.feed.set([]);
+    this.interruption.set(false);
     await this.launch(this.answerLog ?? new InMemoryAnswerLog(), undefined);
     this.note('A new zoo! Your vocabulary progress carries over.', 'good');
     await this.save();
@@ -256,9 +266,10 @@ export class GameService implements OnDestroy {
 
   private pushEvents(result: Extract<ActionResult, { ok: true }>): void {
     for (const e of result.events) {
-      const line = describeEvent(e, this.theme);
+      const line = describeEvent(e, this.theme, result.state);
       if (line) this.note(line.text, line.tone);
       if (e.type === 'unlocked' && line) this.showToast(line.text);
+      if (e.type === 'eventRaised' || e.type === 'questionRaised') this.interruption.set(true);
     }
   }
 
@@ -284,6 +295,7 @@ function errorText(error: string): string {
     nobodyHome: 'nobody lives there',
     notOpen: 'that event is over',
     noStaff: 'your keepers have no time left today (hire more staff)',
+    notReady: 'the keepers need more practice: give this order a few more times without mistakes',
     unknown: 'unknown',
   };
   return texts[error] ?? error;

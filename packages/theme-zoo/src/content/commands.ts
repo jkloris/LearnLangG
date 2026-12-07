@@ -312,6 +312,65 @@ export const commands: ThemePackInput['commands'] = [
     distractors: ['Schließt', 'beruhigt'],
   },
 
+  // ------------------------------------------------------------ routines (work plans)
+  // Offered after a few error-free orders of the same kind: from then on the
+  // keepers do the job every morning.
+  {
+    id: 'routine-feed',
+    action: 'feedRoutine',
+    cefr: 'B1',
+    text: {
+      de: 'Ab jetzt füttern die Tierpfleger {target:acc.pl.def} jeden Morgen.',
+      en: 'From now on the keepers feed the {target:pl} every morning.',
+    },
+    concepts: [V2],
+    distractors: ['füttert', 'jede'],
+  },
+  {
+    id: 'routine-feed-should',
+    action: 'feedRoutine',
+    cefr: 'B1',
+    text: {
+      de: 'Die Tierpfleger sollen {target:acc.pl.def} jeden Tag füttern.',
+      en: 'The keepers should feed the {target:pl} every day.',
+    },
+    concepts: [MODAL],
+    distractors: ['soll', 'gefüttert'],
+  },
+  {
+    id: 'routine-water',
+    action: 'waterRoutine',
+    cefr: 'B1',
+    text: {
+      de: 'Jeden Morgen bringen die Tierpfleger {target:dat.pl.def} frisches Wasser.',
+      en: 'Every morning the keepers bring the {target:pl} fresh water.',
+    },
+    concepts: [V2, CASE],
+    distractors: ['bringt', 'frische'],
+  },
+  {
+    id: 'routine-clean',
+    action: 'cleanRoutine',
+    cefr: 'B1',
+    text: {
+      de: 'Ab jetzt räumen die Tierpfleger das Gehege {target:gen.pl.def} jeden Tag auf.',
+      en: 'From now on the keepers tidy up the enclosure of the {target:pl} every day.',
+    },
+    concepts: [SEP, V2],
+    distractors: ['räumt', 'aufräumen'],
+  },
+  {
+    id: 'routine-clean-must',
+    action: 'cleanRoutine',
+    cefr: 'B1',
+    text: {
+      de: 'Das Gehege {target:gen.pl.def} muss jeden Morgen geputzt werden.',
+      en: 'The enclosure of the {target:pl} must be cleaned every morning.',
+    },
+    concepts: [MODAL],
+    distractors: ['müssen', 'putzen'],
+  },
+
   // ------------------------------------------------------------ staff
   {
     id: 'hire-need',

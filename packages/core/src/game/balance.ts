@@ -34,6 +34,8 @@ export interface Balance {
   readonly feedAssistFactor: number;
   readonly questionChancePerDay: number;
   readonly questionLifetimeTicks: number;
+  /** Error-free orders of a kind needed before keepers take it on as a routine. */
+  readonly routineAfter: number;
   lowThreshold(resourceId: string): number;
   /** Money per unit, or undefined if the resource can't be bought. */
   price(resourceId: string): number | undefined;
@@ -68,6 +70,7 @@ export function balanceOf(pack: ThemePack): Balance {
     feedAssistFactor: n('care.feedAssistFactor', 0.7),
     questionChancePerDay: n('question.chancePerDay', 2),
     questionLifetimeTicks: n('question.lifetimeTicks', 12),
+    routineAfter: n('routine.after', 3),
     lowThreshold: (id) => n(`resource.lowThreshold.${id}`, 0),
     price: (id) => b[`resource.price.${id}`],
   };

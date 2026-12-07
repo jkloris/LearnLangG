@@ -60,6 +60,16 @@ export type DayReport = z.infer<typeof DayReportSchema>;
 export const CARE_KINDS = ['water', 'clean', 'vet', 'enrich', 'calm'] as const;
 export type CareKind = (typeof CARE_KINDS)[number];
 
+/**
+ * Jobs keepers can take on as a daily routine (done every morning without an
+ * order) once the player has ordered them often enough without mistakes.
+ */
+export const ROUTINE_KINDS = ['feed', 'water', 'clean'] as const;
+export type RoutineKind = (typeof ROUTINE_KINDS)[number];
+
+export const RoutineSchema = z.strictObject({ homeUid: Uid, kind: z.enum(ROUTINE_KINDS) });
+export type Routine = z.infer<typeof RoutineSchema>;
+
 /** The director's goal for the day, from a goal template. */
 export const GoalStateSchema = z.strictObject({
   templateId: z.string().min(1),
@@ -121,6 +131,14 @@ export const GameActionSchema = z.discriminatedUnion('type', [
     reactionId: z.string().min(1),
     language: LanguageOutcomeSchema.optional(),
   }),
+  /** Keepers do a job every morning from now on (a work plan given in the target language). */
+  z.strictObject({
+    type: z.literal('setRoutine'),
+    homeUid: Uid,
+    kind: z.enum(ROUTINE_KINDS),
+    language: LanguageOutcomeSchema.optional(),
+  }),
+  z.strictObject({ type: z.literal('dropRoutine'), homeUid: Uid, kind: z.enum(ROUTINE_KINDS) }),
   /** Picks today's goal if there is none yet (new games, old saves; later days get one at dawn). */
   z.strictObject({ type: z.literal('planDay') }),
   /** The morning briefing is over: time may run. */
@@ -175,6 +193,10 @@ export const GameStateSchema = z.strictObject({
   today: z
     .strictObject({ orders: NonNegInt, questions: NonNegInt })
     .default({ orders: 0, questions: 0 }),
+  /** Daily jobs the keepers do each morning without being told. */
+  routines: z.array(RoutineSchema).default([]),
+  /** Orders of each routine kind given without a mistake (routines need practice first). */
+  practice: z.record(z.string(), NonNegInt).default({}),
 });
 export type GameState = z.infer<typeof GameStateSchema>;
 /** A state as stored (older saves may lack the newer fields). */
@@ -200,6 +222,8 @@ export function createInitialState(theme: LoadedTheme, seed: number): GameState 
     goal: null,
     questions: [],
     today: { orders: 0, questions: 0 },
+    routines: [],
+    practice: {},
   };
 }
 

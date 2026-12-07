@@ -386,6 +386,11 @@ Template: `Ein Kind gibt {animal:dat.sg.def} eine Banane, obwohl Füttern verbot
 | enrich-bored | B1 | `Die {mood:nom.pl.def@target} {target:nom.pl} brauchen neues Spielzeug.` | The {mood} {target:pl} need new toys. |
 | calm-rest | A2 | `Lass {target:acc.pl.def} heute in Ruhe!` | Leave the {target:pl} in peace today! |
 | calm-close | B1 | `Schließ das Gehege, damit sich {target:nom.pl.def} beruhigen!` | Close the enclosure so that the {target:pl} calm down! |
+| routine-feed | B1 | `Ab jetzt füttern die Tierpfleger {target:acc.pl.def} jeden Morgen.` | From now on the keepers feed the {target:pl} every morning. |
+| routine-feed-should | B1 | `Die Tierpfleger sollen {target:acc.pl.def} jeden Tag füttern.` | The keepers should feed the {target:pl} every day. |
+| routine-water | B1 | `Jeden Morgen bringen die Tierpfleger {target:dat.pl.def} frisches Wasser.` | Every morning the keepers bring the {target:pl} fresh water. |
+| routine-clean | B1 | `Ab jetzt räumen die Tierpfleger das Gehege {target:gen.pl.def} jeden Tag auf.` | From now on the keepers tidy up the enclosure of the {target:pl} every day. |
+| routine-clean-must | B1 | `Das Gehege {target:gen.pl.def} muss jeden Morgen geputzt werden.` | The enclosure of the {target:pl} must be cleaned every morning. |
 | hire-need | A2 | `Wir brauchen {target:acc.sg.indef}.` | We need a {target:sg}. |
 | hire-keeper | B1 | `Stell bitte {target:acc.sg.indef} ein!` | Please hire a {target:sg}! |
 | hire-because | B1 | `Wir stellen {target:acc.sg.indef} ein, weil wir zu viel Arbeit haben.` | We are hiring a {target:sg} because we have too much work. |

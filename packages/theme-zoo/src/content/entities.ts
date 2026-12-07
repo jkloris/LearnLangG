@@ -127,7 +127,9 @@ export const assets: ThemePackInput['assets'] = {
 };
 
 export const balancing: ThemePackInput['balancing'] = {
-  'day.lengthMs': 60000,
+  // A calmer day: 2.5 minutes at 1×, and one event or visitor at a time.
+  'day.lengthMs': 150000,
+  'event.maxOpen': 1,
   'ticket.price': 15,
   'visitors.basePerDay': 40,
   'minigame.qualityBonus': 0.2,

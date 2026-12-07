@@ -18,6 +18,9 @@ export function commandTargets(pack: ThemePack, action: CommandAction): CommandT
     case 'vet':
     case 'enrich':
     case 'calm':
+    case 'feedRoutine':
+    case 'waterRoutine':
+    case 'cleanRoutine':
     case 'addAgent':
       return pack.agents
         .filter((a) => a.housedIn.length > 0)
