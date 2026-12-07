@@ -465,6 +465,23 @@ income dwarfed costs.
     (planned next) are the answer to that.
 - Unlocks stay permanent, so old saves keep what they had.
 
+### ADR-034 Construction sites: buildings are finished by orders
+
+Building had become a click, and the German orders were only for care. Now a building
+that costs money starts as a **site** (`StructureInstance.site` = orders still needed):
+
+- `build.workPer` (zoo: 1500) sets the work: price ÷ workPer orders, rounded down. Paths
+  and cheap things (under one unit) are ready at once; `0` turns sites off (older tests,
+  other themes).
+- The new command action `construct` (templates A1–B1, "Baut das Gehege!", "Weil die
+  Besucher warten, bauen wir … fertig.") does one unit and uses the keepers' work time
+  for the day like other orders, so a big building takes several days.
+- A site holds no animals (`underConstruction`), can't be upgraded, isn't a facility or
+  landmark, and doesn't count for the rating until finished.
+- Events `siteStarted`, `siteProgress` and `constructed`. The map draws tape over the
+  site; the inspector has a "Give the order" button.
+- Old saves have no `site` field, so everything in them stands finished.
+
 ## Known limitations
 
 - Masculine/neuter genitive singular exists only where stored (animals have it). A

@@ -211,6 +211,18 @@ h3.group {
   color: inherit;
 }
 
+.inspector .site {
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid #f2c230;
+  background: #fff8e0;
+  border-radius: 4px;
+}
+
+.inspector .site p {
+  margin: 0 0 0.4rem;
+}
+
 .lock-info {
   margin: 0.5rem 0 0.75rem;
   padding: 0.5rem 0.75rem;

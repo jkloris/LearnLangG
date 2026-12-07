@@ -372,6 +372,9 @@ export const balancing: ThemePackInput['balancing'] = {
   'visitors.cap': 12,
   // Variety draws visitors: each further animal of a species counts 70 % of the one before.
   'appeal.sameSpecies': 0.7,
+  // Buildings are construction sites until the workers are told to build them:
+  // one order per 1500 of the price (a kiosk 1, a café 2, the zoo train 5).
+  'build.workPer': 1500,
   'ticket.price': 10,
   'visitors.basePerDay': 20,
   'minigame.qualityBonus': 0.2,

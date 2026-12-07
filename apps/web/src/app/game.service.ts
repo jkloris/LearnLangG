@@ -390,6 +390,8 @@ function errorText(error: string): string {
     misunderstood: 'the word wasn’t right, so nothing was bought. Try again',
     badSize: 'that size isn’t possible',
     maxLevel: 'that is already the top level',
+    underConstruction: 'it is still a construction site: order the workers to build it first',
+    notSite: 'there is nothing left to build there',
     unknown: 'unknown',
   };
   return texts[error] ?? error;

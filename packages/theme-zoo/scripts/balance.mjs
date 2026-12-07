@@ -185,6 +185,12 @@ function upgradeSomething() {
 }
 
 function care() {
+  // Construction sites first: the workers build on while there is time.
+  for (const site of s.structures.filter((x) => x.site !== undefined)) {
+    while (s.structures.find((x) => x.uid === site.uid)?.site !== undefined) {
+      if (!act({ type: 'construct', uid: site.uid, language: GOOD })) break;
+    }
+  }
   for (const home of homes()) {
     if (occupants(home.uid).length === 0) continue;
     for (const kind of ['feed', 'water', 'clean']) {

@@ -100,6 +100,7 @@ export function zooRating(state: GameState, theme: LoadedTheme): ZooRating {
   const satisfaction = satisfactionId ? (state.resources[satisfactionId] ?? 0) : 50;
   const facilityKinds = new Set(
     state.structures
+      .filter((s) => s.site === undefined)
       .map((s) => theme.structure(s.defId))
       .filter(
         (d) =>

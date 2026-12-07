@@ -352,6 +352,8 @@ export const COMMAND_ACTIONS = [
   'waterRoutine',
   'cleanRoutine',
   'build',
+  /** Workers build on at a construction site of `{target}`. */
+  'construct',
   'addAgent',
   'hire',
   'buy',

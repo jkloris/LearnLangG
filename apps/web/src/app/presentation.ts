@@ -103,6 +103,7 @@ export const COMMAND_ICONS: Readonly<Record<CommandAction, string>> = {
   waterRoutine: '🔁',
   cleanRoutine: '🔁',
   build: '🏗️',
+  construct: '🚧',
   addAgent: '🐾',
   hire: '👷',
   buy: '🛒',
@@ -180,6 +181,18 @@ export function describeEvent(
       return null;
     case 'demolished':
       return { text: `Demolished ${entityName(theme, 'structure', e.defId)}`, tone: 'info' };
+    case 'siteStarted':
+      return {
+        text: `Construction site: ${entityName(theme, 'structure', e.defId)}. Order the workers to build it (${e.work} ${e.work === 1 ? 'order' : 'orders'}, 📋 Orders).`,
+        tone: 'info',
+      };
+    case 'siteProgress':
+      return {
+        text: `The workers build on: ${entityName(theme, 'structure', e.defId)} (${e.left} more)`,
+        tone: 'info',
+      };
+    case 'constructed':
+      return { text: `${entityName(theme, 'structure', e.defId)} is finished!`, tone: 'good' };
     case 'agentAdded':
       return { text: `Welcome, ${entityName(theme, 'agent', e.defId)}!`, tone: 'good' };
     case 'agentBorn':

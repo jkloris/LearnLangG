@@ -575,6 +575,7 @@ export class WorldScene extends Phaser.Scene {
         s.quality,
         s.skin,
         s.level,
+        s.site,
       ]);
       const existing = this.structureViews.get(s.uid);
       if (existing?.signature !== signature) {
@@ -582,8 +583,9 @@ export class WorldScene extends Phaser.Scene {
         const view = this.drawStructure(def, s, cut);
         this.structureViews.set(s.uid, { view, signature });
       }
-      // Run-down buildings fade a little.
-      this.structureViews.get(s.uid)?.view.setAlpha(0.6 + 0.4 * (s.condition / 100));
+      // Run-down buildings fade a little; construction sites are half there.
+      const alpha = s.site !== undefined ? 0.55 : 0.6 + 0.4 * (s.condition / 100);
+      this.structureViews.get(s.uid)?.view.setAlpha(alpha);
     }
   }
 
@@ -645,7 +647,32 @@ export class WorldScene extends Phaser.Scene {
         .setOrigin(0.5);
       container.add([badge, mark]);
     }
+    if (s.site !== undefined) this.drawSite(container, ax, ay, s.site);
     return container;
+  }
+
+  /** A construction site: yellow-black tape and how many orders it still needs. */
+  private drawSite(
+    container: Phaser.GameObjects.Container,
+    ax: number,
+    ay: number,
+    left: number,
+  ): void {
+    const g = this.add.graphics();
+    for (let i = 0; i < 4; i++) {
+      g.fillStyle(i % 2 === 0 ? 0xf2c230 : 0x2b2b2b, 1);
+      g.fillRect(ax + 2 + i * 7, ay + 2, 7, 5);
+    }
+    const label = this.add
+      .text(ax + 3, ay + 9, `🚧 ${left}`, {
+        fontFamily: FONT,
+        fontSize: '11px',
+        color: '#ffffff',
+        backgroundColor: '#5a4200',
+        padding: { x: 2, y: 1 },
+      })
+      .setOrigin(0, 0);
+    container.add([g, label]);
   }
 
   private drawHabitat(

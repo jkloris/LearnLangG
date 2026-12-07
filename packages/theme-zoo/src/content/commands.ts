@@ -116,6 +116,59 @@ export const commands: ThemePackInput['commands'] = [
     distractors: ['Baut', 'kommt'],
   },
 
+  // ------------------------------------------------------------ construction sites
+  // The workers ("ihr") build on at a site: one order per step.
+  {
+    id: 'construct',
+    action: 'construct',
+    cefr: 'A1',
+    text: { de: 'Baut {target:acc.sg.def}!', en: 'Build the {target:sg}!' },
+    distractors: ['Baue', 'Bauen'],
+  },
+  {
+    id: 'construct-today',
+    action: 'construct',
+    cefr: 'A2',
+    text: {
+      de: 'Heute bauen wir {target:acc.sg.def} weiter.',
+      en: 'Today we carry on building the {target:sg}.',
+    },
+    concepts: [V2],
+    distractors: ['baut', 'baue'],
+  },
+  {
+    id: 'construct-finish',
+    action: 'construct',
+    cefr: 'A2',
+    text: {
+      de: 'Macht {target:acc.sg.def} bald fertig!',
+      en: 'Finish the {target:sg} soon!',
+    },
+    distractors: ['Mache', 'Machen'],
+  },
+  {
+    id: 'construct-must',
+    action: 'construct',
+    cefr: 'B1',
+    text: {
+      de: 'Wir müssen {target:acc.sg.def} bis morgen fertig bauen.',
+      en: 'We have to finish building the {target:sg} by tomorrow.',
+    },
+    concepts: [MODAL],
+    distractors: ['muss', 'gebaut'],
+  },
+  {
+    id: 'construct-because',
+    action: 'construct',
+    cefr: 'B1',
+    text: {
+      de: 'Weil die Besucher warten, bauen wir {target:acc.sg.def} schnell fertig.',
+      en: 'Because the visitors are waiting, we finish building the {target:sg} quickly.',
+    },
+    concepts: [SUBCLAUSE],
+    distractors: ['baut', 'wartet'],
+  },
+
   // ------------------------------------------------------------ animals
   {
     // n-declension shows here: "einen Löwen".

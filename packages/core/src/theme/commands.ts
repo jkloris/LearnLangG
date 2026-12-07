@@ -30,6 +30,7 @@ export function commandTargets(pack: ThemePack, action: CommandAction): CommandT
         .filter((a) => a.role === 'staff')
         .map((a) => ({ id: a.id, itemId: a.itemId }));
     case 'build':
+    case 'construct':
       return pack.structures.map((s) => ({ id: s.id, itemId: s.itemId }));
     case 'buy':
       return pack.resources

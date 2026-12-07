@@ -11,7 +11,13 @@ import {
 import { checkAchievements, research, setSkin } from './progress.js';
 import type { ItemId } from '../language/ids.js';
 import type { LoadedTheme } from '../theme/loaded-theme.js';
-import type { AgentDef, Effect, EntityKind, EventTemplate } from '../theme/theme-pack.js';
+import type {
+  AgentDef,
+  Effect,
+  EntityKind,
+  EventTemplate,
+  StructureDef,
+} from '../theme/theme-pack.js';
 import { unlockedEntities } from '../theme/unlocks.js';
 import { balanceOf, type Balance } from './balance.js';
 import { appealOfScore, habitatScore, zooRating, type HabitatScore } from './habitat.js';
@@ -73,6 +79,20 @@ export type DomainEvent =
       readonly quality: number;
     }
   | { readonly type: 'demolished'; readonly uid: string; readonly defId: string }
+  /** A construction site was set up: `work` orders until it is ready. */
+  | {
+      readonly type: 'siteStarted';
+      readonly uid: string;
+      readonly defId: string;
+      readonly work: number;
+    }
+  | {
+      readonly type: 'siteProgress';
+      readonly uid: string;
+      readonly defId: string;
+      readonly left: number;
+    }
+  | { readonly type: 'constructed'; readonly uid: string; readonly defId: string }
   | {
       readonly type: 'painted';
       /** Null: ground on the open land (or in several places at once). */
@@ -205,7 +225,11 @@ export type ActionError =
   /** The word was not understood (a wrong answer): nothing is built or bought. */
   | 'misunderstood'
   /** Already at the highest level. */
-  | 'maxLevel';
+  | 'maxLevel'
+  /** Still a construction site: the workers must finish it first. */
+  | 'underConstruction'
+  /** Not a construction site (nothing left to build). */
+  | 'notSite';
 
 export type ActionResult =
   | { readonly ok: true; readonly state: GameState; readonly events: readonly DomainEvent[] }
@@ -258,7 +282,12 @@ function run(sim: Sim, action: GameAction): ActionError | null {
     case 'sell':
       return sell(sim, action.uid);
     case 'upgrade':
+      if (sim.state.structures.find((s) => s.uid === action.uid)?.site !== undefined) {
+        return 'underConstruction';
+      }
       return upgrade(sim, action.uid, action.language);
+    case 'construct':
+      return construct(sim, action.uid, action.language);
     case 'setPrice':
       return setPrice(sim, action.uid, action.price);
     case 'setSkin':
@@ -337,12 +366,50 @@ function build(sim: Sim, action: Extract<GameAction, { type: 'build' }>): Action
   const quality = round2(1 + sim.bal.qualityBonus * (language?.score ?? 0));
   const uid = sim.uid('s');
   const s: StructureInstance = { uid, defId, quality, condition: 100, ...placed };
+  const work = siteWork(sim, def, cost);
+  if (work > 0) s.site = work;
   if (def.ground !== undefined) takeInLand(sim, s);
   sim.state.structures.push(s);
   if (action.draft !== undefined) {
     sim.state.drafts = sim.state.drafts.filter((d) => d.uid !== action.draft);
   }
   sim.events.push({ type: 'built', uid, defId, quality });
+  if (work > 0) sim.events.push({ type: 'siteStarted', uid, defId, work });
+  return null;
+}
+
+/**
+ * Orders the workers must give to finish a new structure: one per
+ * `build.workPer` of its price (paths are laid at once). 0: ready at once.
+ */
+function siteWork(sim: Sim, def: StructureDef, cost: Readonly<Record<string, number>>): number {
+  if (sim.bal.buildWorkPer <= 0 || def.category === 'path') return 0;
+  const money = sim.resourceByRole('money');
+  const price = money ? (cost[money.id] ?? 0) : 0;
+  return Math.floor(price / sim.bal.buildWorkPer);
+}
+
+/** The workers build on at a construction site: one order, one step, from the day's work time. */
+function construct(
+  sim: Sim,
+  uid: string,
+  language: LanguageOutcome | undefined,
+): ActionError | null {
+  const s = sim.state.structures.find((x) => x.uid === uid);
+  if (!s) return 'unknown';
+  if (s.site === undefined) return 'notSite';
+  if (language?.severity === 'major') return 'misunderstood';
+  const noTime = useWork(sim);
+  if (noTime) return noTime;
+  const left = s.site - 1;
+  if (left > 0) {
+    s.site = left;
+    sim.events.push({ type: 'siteProgress', uid, defId: s.defId, left });
+  } else {
+    delete s.site;
+    sim.count('constructed');
+    sim.events.push({ type: 'constructed', uid, defId: s.defId });
+  }
   return null;
 }
 
@@ -655,6 +722,7 @@ function addAgent(
     if (homeUid === undefined) return 'noHome';
     const structure = sim.state.structures.find((s) => s.uid === homeUid);
     if (!structure || !def.housedIn.includes(structure.defId)) return 'wrongHome';
+    if (structure.site !== undefined) return 'underConstruction';
     const occupants = sim.occupants(homeUid);
     if (occupants.length >= capacityOf(sim.theme, structure)) return 'homeFull';
     if (occupants.some((o) => o.defId !== defId)) return 'homeOccupied';
@@ -892,7 +960,9 @@ export function landmarks(state: GameState, theme: LoadedTheme): StructureInstan
     const resident = state.agents.find((a) => a.homeUid === s.uid);
     return resident ? `agent:${resident.defId}` : `structure:${s.defId}`;
   };
-  const places = state.structures.filter((s) => theme.structure(s.defId)?.category !== 'path');
+  const places = state.structures.filter(
+    (s) => theme.structure(s.defId)?.category !== 'path' && s.site === undefined,
+  );
   const count = new Map<string, number>();
   for (const s of places) count.set(nameOf(s), (count.get(nameOf(s)) ?? 0) + 1);
   return places.filter((s) => count.get(nameOf(s)) === 1);
@@ -903,6 +973,7 @@ function freeHomeFor(sim: Sim, def: AgentDef): boolean {
     const occ = sim.occupants(s.uid);
     return (
       def.housedIn.includes(s.defId) &&
+      s.site === undefined &&
       occ.length < capacityOf(sim.theme, s) &&
       occ.every((o) => o.defId === def.id)
     );
@@ -1312,9 +1383,10 @@ function endOfDay(sim: Sim): void {
       list.sort((x, y) => y - x).reduce((s, value, i) => s + value * bal.sameSpeciesFactor ** i, 0),
     0,
   );
+  // Construction sites don't work yet.
   const built = state.structures.flatMap((s) => {
     const def = sim.structureDef(s);
-    return def ? [{ s, def, reach: reach(s) }] : [];
+    return def && s.site === undefined ? [{ s, def, reach: reach(s) }] : [];
   });
   const attractionAppeal = built.reduce(
     (sum, b) => sum + (b.def.stats.appeal ?? 0) * b.s.quality * b.reach * levelFactor(b.s, bal),

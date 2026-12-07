@@ -27,9 +27,21 @@ const ctx: SimContext = {
   chooseItem: (candidates: readonly ItemId[], rng) => rng.pick([...candidates].sort()),
 };
 
+/** The workers finish every construction site (orders aren't what these tests are about). */
+function finished(s: GameState): GameState {
+  return {
+    ...s,
+    structures: s.structures.map((x) => {
+      const copy = { ...x };
+      delete copy.site;
+      return copy;
+    }),
+  };
+}
+
 function ok(r: ActionResult): GameState {
   if (!r.ok) throw new Error(r.error);
-  return r.state;
+  return finished(r.state);
 }
 
 const money = (s: GameState): number => s.resources.geld ?? 0;

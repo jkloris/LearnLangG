@@ -51,6 +51,8 @@ export const StructureInstanceSchema = z.strictObject({
    * inside belong to it.
    */
   outline: z.array(CellSchema).min(3).optional(),
+  /** A construction site: orders the workers still need before it works. */
+  site: Int.positive().optional(),
 });
 export type StructureInstance = z.infer<typeof StructureInstanceSchema>;
 
@@ -212,6 +214,12 @@ export const GameActionSchema = z.discriminatedUnion('type', [
   /** Raises a structure's level (a quiz on its name first, like building). */
   z.strictObject({
     type: z.literal('upgrade'),
+    uid: Uid,
+    language: LanguageOutcomeSchema.optional(),
+  }),
+  /** Workers build on at a construction site (one unit of the day's work). */
+  z.strictObject({
+    type: z.literal('construct'),
     uid: Uid,
     language: LanguageOutcomeSchema.optional(),
   }),

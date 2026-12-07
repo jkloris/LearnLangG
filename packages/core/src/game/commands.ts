@@ -160,6 +160,7 @@ function subjectFor(
         const occ = occupants(state, s.uid);
         return (
           def.housedIn.includes(s.defId) &&
+          s.site === undefined &&
           occ.length < capacityOf(theme, s) &&
           occ.every((a) => a.defId === def.id)
         );
@@ -181,6 +182,17 @@ function subjectFor(
     }
     case 'buy':
       return { action: { type: 'buy', resource: target.id, amount: BUY_AMOUNT }, residents: [] };
+    case 'construct': {
+      // The oldest site of this kind (most likely the one the player is waiting for).
+      const site = state.structures.find((s) => s.defId === target.id && s.site !== undefined);
+      return site
+        ? {
+            action: { type: 'construct', uid: site.uid },
+            residents: [],
+            homeUid: site.uid,
+          }
+        : null;
+    }
   }
 }
 

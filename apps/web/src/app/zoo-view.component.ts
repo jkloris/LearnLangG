@@ -156,6 +156,19 @@ export function toolFor(def: StructureDef): Tool {
             · {{ i.occupants.length }}/{{ i.capacity }} animals
           }
         </p>
+        @if (i.s.site; as left) {
+          <div class="site">
+            <p>
+              🚧 <strong>Construction site.</strong> The workers need {{ left }} more
+              {{ left === 1 ? 'order' : 'orders' }} in German before it works{{
+                i.capacity > 0 ? ' and animals can move in' : ''
+              }}. Each order takes some of your keepers' time for the day.
+            </p>
+            <button type="button" class="primary" (click)="ui.panel.set('commands')">
+              📋 Give the order
+            </button>
+          </div>
+        }
         @if (i.cut) {
           <p class="bad small">
             No path connects this to the entrance (bottom middle): visitors barely use it. Lay a

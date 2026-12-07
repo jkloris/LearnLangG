@@ -38,7 +38,9 @@ Understanding German makes you play better; it never blocks basic play.
 > from German**: each animal, building and research project opens once its own words are
 > learned (bigger ones also need stars). A locked card shows which words and how far along
 > you are, and "Practise these words" opens the Academy on them. Visitors come for
-> variety, so new species pay more than more of the same.
+> variety, so new species pay more than more of the same. Buildings start as **construction
+> sites**: the workers finish them when you order it in German (bigger ones take several
+> orders, spread over days).
 >
 > A wrong answer means nothing is bought. Known words are typed, not picked; gaps are
 > typed first, with choices on request. Structures can be moved and resized, and things in
