@@ -74,8 +74,8 @@ const keepWell = (s: GameState): GameState => ({
 describe('life cycle', () => {
   it('new residents arrive grown up; happy pairs have young', () => {
     let s = happyLions(rich());
-    const lion = s.agents[0]!;
-    expect(lifeStage(theme, lion)).toBe('adult');
+    const [lion] = s.agents;
+    expect(lion && lifeStage(theme, lion)).toBe('adult');
     let born: DomainEvent | undefined;
     for (let d = 0; d < 60 && !born; d++) {
       const r = nextDay(keepWell(s));
