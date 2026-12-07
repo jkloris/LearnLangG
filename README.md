@@ -35,6 +35,15 @@ Understanding German makes you play better; it never blocks basic play.
 > landmark and the way from the entrance. Exercises work from the keyboard: number keys pick
 > options and word tiles, Backspace takes a tile back, Enter checks and continues. Orders
 > have icons.
+>
+> Animals grow up, have young when they are happy and healthy, grow old, and die of hunger,
+> illness or old age; they can be sold (young and healthy fetch more). Money is tight at
+> the start. Besides tickets there are shops (with low/normal/high prices), donation boxes
+> (happy visitors give more), and sponsors for species kept really well. Buildings can be
+> upgraded (a quiz on the word first). The Academy earns **Wissen**, which buys research:
+> new animals (parrot, crocodile, tiger, bear, rhino), pond and cave, the donation box, and
+> looks for fences and roofs. There are 21 achievements and more kinds of daily goals. Big
+> moments get a celebration card. Progress shows zoo statistics and income by source.
 
 ## Play
 

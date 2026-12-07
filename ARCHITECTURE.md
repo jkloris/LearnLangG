@@ -350,6 +350,53 @@ keeps ground and furnishings where they are on the map, and refuses to shrink be
 residents. `moveItem` is free. `routeTo` gives the walk from the entrance for the
 directions map.
 
+### ADR-028 Life cycle (`game/lifecycle.ts`)
+
+Residents have an `age` in days. Three optional agent stats drive the life cycle:
+`adultAge`, `lifespan` and `breedChance`. Bought animals arrive grown up. Each
+evening everyone ages by a day. An animal with no health left dies, of hunger if it was
+starving, else of illness. Past its lifespan it may die each day (`age.deathChance`).
+Every death costs satisfaction. A home with two grown-ups whose mean happiness and health
+are above the `breed.*` thresholds, and with room left, may get one young a day. Young
+animals draw more visitors (`youngAppeal`). `sell` pays a share of the price by life stage
+(young > adult > old), times health. Nothing in core names a species: the theme sets the
+numbers.
+
+### ADR-029 Economy beyond tickets (`game/economy.ts`)
+
+Start money is low (zoo: 8000), so early choices matter. Income has four sources, kept per
+day in `DayReport.breakdown`:
+
+- tickets;
+- shops (`incomePerVisitor` × `levelFactor` × price level);
+- donations: a structure stat `donation`, times visitors, times (satisfaction/100)², so
+  happy visitors pay more;
+- sponsors: a species whose home scores at least `sponsor.minHabitat` and whose animals
+  are happy at least `sponsor.minHappiness` pays `sponsorPerAppeal` × appeal every
+  evening, until standards drop.
+
+`upgrade` raises a structure's level (at most `maxLevel`). It costs a growing share of the
+build price and, like building, needs the word: a major error cancels it. Each level adds
+`levelBonus` to appeal, income and amenity effects. Shops have a price level: low means
+less money and happier visitors, high means the opposite.
+
+### ADR-030 Knowledge, research, skins, achievements (`game/progress.ts`)
+
+The Academy pays a resource with role `knowledge` (zoo: Wissen): answers × accuracy, so
+studying always counts, and studying well counts more. `research` projects (theme data)
+spend it to unlock any entity kind. Entity kinds are structure, agent, furnishing and
+`skin`, a named look for some structures (fence, roof). A project can require other
+projects or stars. Unlock conditions gain `{kind: 'research'}`, so research and the old
+rules share one mechanism (`allRules`).
+
+`achievements` are milestones: a metric name (`metricValue`: species, stars, `habitat`,
+`counter.births` …) and a target. Each pays a reward once and has a target-language
+title. `GameState.counters` keeps the running totals they read.
+
+The UI celebrates big moments (goal met, achievement, research, unlock, new best star,
+birth, sponsor) with a confetti card: the German line large, the translation small.
+Several unlocks from one action share a card. Plain tasks and events only go to the news.
+
 ## Known limitations
 
 - Masculine/neuter genitive singular exists only where stored (animals have it). A
