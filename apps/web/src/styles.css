@@ -764,3 +764,256 @@ button.command .icon {
   visibility: visible;
   opacity: 0.25;
 }
+
+/* ---- celebrations: big moments pop up with confetti ---- */
+.celebrations {
+  position: fixed;
+  top: 4.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  z-index: 30;
+  pointer-events: none;
+  width: min(30rem, 92vw);
+}
+
+.celebration {
+  pointer-events: auto;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  gap: 0.9rem;
+  align-items: center;
+  text-align: left;
+  padding: 0.9rem 1.2rem;
+  border: 2px solid #f2c14e;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #fffaf0, #fff1d6);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  box-shadow:
+    0 10px 30px #0003,
+    0 0 0 4px #f2c14e33;
+  animation: pop-in 0.55s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+
+.celebration .icon {
+  font-size: 2.4rem;
+  animation: wiggle 0.9s ease-in-out 0.3s 2;
+}
+
+.celebration .body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  position: relative;
+}
+
+.celebration .big {
+  font-size: 1.15rem;
+}
+
+.celebration .reward {
+  color: #8a6400;
+  font-weight: 600;
+}
+
+.confetti {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.confetti i {
+  position: absolute;
+  top: -10px;
+  width: 7px;
+  height: 11px;
+  opacity: 0;
+  animation: confetti-fall 1.6s ease-out forwards;
+}
+
+.confetti i.round {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+@keyframes pop-in {
+  0% {
+    transform: scale(0.4) translateY(-20px);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes wiggle {
+  25% {
+    transform: rotate(-14deg) scale(1.15);
+  }
+  75% {
+    transform: rotate(14deg) scale(1.15);
+  }
+}
+
+@keyframes confetti-fall {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--drift, 0), 130px) rotate(540deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .celebration,
+  .celebration .icon,
+  .confetti i {
+    animation: none;
+  }
+}
+
+/* ---- progress: stat tiles, income chart, achievements, research ---- */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+  gap: 0.5rem;
+}
+
+.tile-stat {
+  display: flex;
+  flex-direction: column;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid #0001;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.tile-stat strong {
+  font-size: 1.3rem;
+}
+
+.legend {
+  display: flex;
+  gap: 1rem;
+  margin-bottom: 0.3rem;
+}
+
+.legend .key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 0.3rem;
+}
+
+.income-chart {
+  width: 100%;
+  max-width: 44rem;
+  height: auto;
+  overflow: visible;
+}
+
+.income-chart .axis {
+  stroke: #0003;
+  stroke-width: 1;
+}
+
+.income-chart .tick {
+  font-size: 9px;
+  fill: #666;
+  text-anchor: middle;
+}
+
+.achievements {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.5rem;
+}
+
+.achievement {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  padding: 0.5rem;
+  border-radius: 8px;
+  border: 1px solid #0001;
+  opacity: 0.75;
+}
+
+.achievement.done {
+  opacity: 1;
+  background: #fff7e0;
+  border-color: #f2c14e;
+}
+
+.achievement .medal {
+  font-size: 1.5rem;
+}
+
+.achievement meter {
+  display: block;
+  width: 100%;
+}
+
+.achievement .reward,
+.research .reward {
+  display: block;
+  color: #8a6400;
+}
+
+.research-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.research {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid #0001;
+}
+
+.research.done {
+  background: #eef7ea;
+}
+
+.research.closed {
+  opacity: 0.6;
+}
+
+.occupant-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.4rem;
+  align-items: baseline;
+}
+
+.occupant-head small,
+.occupant-head button {
+  white-space: nowrap;
+}
+
+.price-row {
+  display: flex;
+  gap: 0.3rem;
+  align-items: center;
+  margin: 0.4rem 0;
+}
+
+.price-row button.on,
+.palette button.on {
+  outline: 2px solid var(--accent);
+}

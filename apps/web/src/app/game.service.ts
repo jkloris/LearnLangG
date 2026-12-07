@@ -20,7 +20,7 @@ import {
 } from '@sprachzoo/core';
 import { loadZooTheme } from '@sprachzoo/theme-zoo';
 import { DexieAnswerLog, DexieSaveRepository, SprachzooDb } from './persistence';
-import { describeEvent, type FeedEntry } from './presentation';
+import { celebrationFor, describeEvent, type Celebration, type FeedEntry } from './presentation';
 
 const AUTOSAVE = 'autosave';
 
@@ -72,6 +72,9 @@ export class GameService implements OnDestroy {
   /** Big news (unlocks), shown briefly over the game. */
   readonly toast = signal<string | undefined>(undefined);
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Big moments (goals, achievements, unlocks, babies …), celebrated on screen. */
+  readonly celebrations = signal<readonly (Celebration & { readonly id: number })[]>([]);
+  private celebrationId = 0;
 
   private game: Game | undefined;
   private unsubscribe: (() => void) | undefined;
@@ -280,15 +283,42 @@ export class GameService implements OnDestroy {
   }
 
   private pushEvents(result: Extract<ActionResult, { ok: true }>): void {
+    // Several unlocks at once (a new star) make one card, not a pile.
+    const unlocks: Celebration[] = [];
     for (const e of result.events) {
       const line = describeEvent(e, this.theme, result.state);
       if (line) this.note(line.text, line.tone);
-      if (e.type === 'unlocked' && line) this.showToast(line.text);
+      const party = celebrationFor(e, this.theme, result.state);
+      if (party && e.type === 'unlocked') unlocks.push(party);
+      else if (party) this.celebrate(party);
       if (e.type === 'eventRaised' || e.type === 'questionRaised') this.interruption.set(true);
+    }
+    const [first] = unlocks;
+    if (unlocks.length === 1 && first) this.celebrate(first);
+    else if (unlocks.length > 1) {
+      this.celebrate({
+        icon: '🔓',
+        title: `${unlocks.length} new things unlocked`,
+        de: unlocks.map((u) => u.de).join(', '),
+        en: unlocks.map((u) => u.en).join(', '),
+      });
     }
   }
 
-  private showToast(text: string): void {
+  /** Shows a celebration for a while; at most four at once (the oldest go first). */
+  celebrate(c: Celebration): void {
+    const id = ++this.celebrationId;
+    this.celebrations.update((list) => [...list, { ...c, id }].slice(-4));
+    setTimeout(() => {
+      this.dismissCelebration(id);
+    }, 7000);
+  }
+
+  dismissCelebration(id: number): void {
+    this.celebrations.update((list) => list.filter((c) => c.id !== id));
+  }
+
+  showToast(text: string): void {
     this.toast.set(text);
     clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => {
@@ -313,6 +343,7 @@ function errorText(error: string): string {
     notReady: 'the keepers need more practice: give this order a few more times without mistakes',
     misunderstood: 'the word wasn’t right, so nothing was bought. Try again',
     badSize: 'that size isn’t possible',
+    maxLevel: 'that is already the top level',
     unknown: 'unknown',
   };
   return texts[error] ?? error;

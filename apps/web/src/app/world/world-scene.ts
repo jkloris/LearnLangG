@@ -4,6 +4,7 @@ import {
   fits,
   groundOf,
   landWidth,
+  lifeStage,
   needsPath,
   reachable,
   sizeOf,
@@ -244,7 +245,16 @@ export class WorldScene extends Phaser.Scene {
       const def = this.theme.structure(s.defId);
       if (!def) continue;
       const cut = hasPaths && needsPath(this.theme, s) && !reached.has(s.uid);
-      const signature = JSON.stringify([s.w, s.h, s.ground, s.items, cut, s.quality]);
+      const signature = JSON.stringify([
+        s.w,
+        s.h,
+        s.ground,
+        s.items,
+        cut,
+        s.quality,
+        s.skin,
+        s.level,
+      ]);
       const existing = this.structureViews.get(s.uid);
       if (existing?.signature !== signature) {
         existing?.view.destroy();
@@ -254,6 +264,10 @@ export class WorldScene extends Phaser.Scene {
       // Run-down buildings fade a little.
       this.structureViews.get(s.uid)?.view.setAlpha(0.6 + 0.4 * (s.condition / 100));
     }
+  }
+
+  private skinOf(s: StructureInstance): { color: string; accent?: string } | undefined {
+    return s.skin ? this.theme.pack.skins.find((k) => k.id === s.skin) : undefined;
   }
 
   private drawStructure(
@@ -273,7 +287,20 @@ export class WorldScene extends Phaser.Scene {
     } else if (def.category === 'path') {
       this.drawPath(container, def, asset);
     } else {
-      this.drawBuilding(container, def, asset, w, h);
+      this.drawBuilding(container, def, asset, w, h, this.skinOf(s));
+    }
+    if ((s.level ?? 1) > 1) {
+      // Upgrades: a small star per level above the first.
+      container.add(
+        this.add
+          .text(3, h - 3, '★'.repeat((s.level ?? 1) - 1), {
+            fontSize: '10px',
+            color: '#ffd84a',
+            stroke: '#5a4200',
+            strokeThickness: 2,
+          })
+          .setOrigin(0, 1),
+      );
     }
     if (cut) {
       // Not connected to the entrance by a path.
@@ -303,10 +330,12 @@ export class WorldScene extends Phaser.Scene {
       g.fillRect(x, y, TILE, TILE);
       this.groundPattern(g, t, color, x, y, i);
     });
-    // Fence with posts.
-    g.lineStyle(4, FENCE);
+    // Fence with posts, in the enclosure's look (skin) if it has one.
+    const skin = this.skinOf(s);
+    const fence = skin ? toColor(skin.color) : FENCE;
+    g.lineStyle(skin ? 6 : 4, fence);
     g.strokeRect(1, 1, cw * TILE - 2, ch * TILE - 2);
-    g.fillStyle(shade(FENCE, 0.7));
+    g.fillStyle(skin?.accent ? toColor(skin.accent) : shade(fence, 0.7));
     for (let x = 0; x <= cw; x++) {
       g.fillRect(x * TILE - 2, -2, 5, 5);
       g.fillRect(x * TILE - 2, ch * TILE - 3, 5, 5);
@@ -410,6 +439,7 @@ export class WorldScene extends Phaser.Scene {
     asset: Asset | undefined,
     w: number,
     h: number,
+    skin?: { color: string },
   ): void {
     const color = asset?.kind === 'shape' ? toColor(asset.color) : 0xaaaaaa;
     const g = this.add.graphics();
@@ -424,8 +454,9 @@ export class WorldScene extends Phaser.Scene {
       g.fillStyle(shade(color, 1.25));
       g.fillRect(4, 4, w - 8, Math.min(8, h / 4));
     } else {
-      g.fillStyle(shade(color, 0.75));
-      g.fillRect(0, 0, w, Math.min(10, h / 3));
+      // The roof: a skin (thatch, tiles) colours it and makes it deeper.
+      g.fillStyle(skin ? toColor(skin.color) : shade(color, 0.75));
+      g.fillRect(0, 0, w, Math.min(skin ? 14 : 10, h / 2.5));
       g.lineStyle(1, 0x333333);
       g.strokeRect(0, 0, w, h);
     }
@@ -537,13 +568,15 @@ export class WorldScene extends Phaser.Scene {
       const existing = this.walkers.get(a.uid);
       if (existing) {
         existing.bounds = bounds;
-        // Unhappy animals look a bit faded.
+        // Unhappy animals look a bit faded; young ones are smaller.
         existing.shape.setAlpha(0.5 + 0.5 * ((a.stats.happiness ?? 50) / 100));
+        existing.shape.setScale(lifeStage(this.theme, a) === 'young' ? 0.6 : 1);
         continue;
       }
       const start = randomPoint(bounds);
       const shape = this.drawToken(this.theme.pack.assets[def.sprite], def.sprite, 11);
       shape.setPosition(start.x, start.y).setDepth(def.role === 'staff' ? 4 : 3);
+      if (lifeStage(this.theme, a) === 'young') shape.setScale(0.6);
       this.walkers.set(a.uid, {
         shape,
         bounds,

@@ -1,4 +1,7 @@
 import {
+  achievementLine,
+  announcement,
+  goalView,
   ARTICLE_PICKER,
   GAP_FILL,
   SENTENCE_BUILDER,
@@ -11,6 +14,7 @@ import {
   type CareKind,
   type CommandAction,
   type DomainEvent,
+  type EntityKind,
   type ErrorCode,
   type Exercise,
   type GameState,
@@ -68,15 +72,20 @@ export function baseName(theme: LoadedTheme, itemId: ItemId): string {
   return theme.displayName({ itemId }, theme.baseLang);
 }
 
-function entityItem(
-  theme: LoadedTheme,
-  kind: 'structure' | 'agent',
-  id: string,
-): ItemId | undefined {
-  return (kind === 'structure' ? theme.structure(id) : theme.agent(id))?.itemId;
+function entityItem(theme: LoadedTheme, kind: EntityKind, id: string): ItemId | undefined {
+  switch (kind) {
+    case 'structure':
+      return theme.structure(id)?.itemId;
+    case 'agent':
+      return theme.agent(id)?.itemId;
+    case 'furnishing':
+      return theme.furnishing(id)?.itemId;
+    case 'skin':
+      return theme.pack.skins.find((s) => s.id === id)?.itemId;
+  }
 }
 
-export function entityName(theme: LoadedTheme, kind: 'structure' | 'agent', id: string): string {
+export function entityName(theme: LoadedTheme, kind: EntityKind, id: string): string {
   const item = entityItem(theme, kind, id);
   return item === undefined ? id : targetName(theme, item);
 }
@@ -169,6 +178,44 @@ export function describeEvent(
       return { text: `Demolished ${entityName(theme, 'structure', e.defId)}`, tone: 'info' };
     case 'agentAdded':
       return { text: `Welcome, ${entityName(theme, 'agent', e.defId)}!`, tone: 'good' };
+    case 'agentBorn':
+      return { text: news(theme, 'born', e.defId, 'A baby was born!'), tone: 'good' };
+    case 'agentDied':
+      return {
+        text: `${news(theme, 'died', e.defId, 'An animal died.')} (${DEATH_CAUSE[e.cause]})`,
+        tone: 'bad',
+      };
+    case 'agentSold':
+      return {
+        text: `${news(theme, 'sold', e.defId, 'Animal sold.')} (${formatCost(theme, e.price)})`,
+        tone: 'info',
+      };
+    case 'upgraded':
+      return {
+        text: `${entityName(theme, 'structure', e.defId)} is now level ${e.level}`,
+        tone: 'good',
+      };
+    case 'achieved':
+      return {
+        text: `Achievement: ${achievementLine(theme, e.id)?.text ?? e.id} (${formatCost(theme, e.reward)})`,
+        tone: 'good',
+      };
+    case 'researched':
+      return { text: `Research done: ${researchName(theme, e.id)}`, tone: 'good' };
+    case 'academyDone':
+      return e.knowledge > 0
+        ? {
+            text: `Academy: +${e.knowledge} ${resourceName(theme, knowledgeId(theme) ?? '')}`,
+            tone: 'good',
+          }
+        : null;
+    case 'sponsorGained':
+      return { text: news(theme, 'sponsor', e.defId, 'A new sponsor!'), tone: 'good' };
+    case 'sponsorLost':
+      return {
+        text: `The sponsor of ${entityName(theme, 'agent', e.defId)} has left — keep the animals happy and their home good`,
+        tone: 'bad',
+      };
     case 'bought':
       return { text: `Bought ${e.amount} × ${resourceName(theme, e.resource)}`, tone: 'info' };
     case 'fed':
@@ -218,7 +265,7 @@ export function describeEvent(
       return { text: 'An event went unanswered', tone: 'bad' };
     case 'dayEnded':
       return {
-        text: `Day ${e.day}: ${e.visitors} visitors, ${signed(e.income)} income, ${signed(-e.expenses)} upkeep`,
+        text: `Day ${e.day}: ${e.visitors} visitors, ${signed(e.income)} income${incomeParts(e.breakdown)}, ${signed(-e.expenses)} upkeep`,
         tone: e.income >= e.expenses ? 'good' : 'bad',
       };
     case 'rated':
@@ -238,6 +285,126 @@ export function describeEvent(
       return { text: 'Your staff misunderstood the command (it cost money)', tone: 'bad' };
     case 'commandFailed':
       return { text: `A delayed command could not be carried out (${e.error})`, tone: 'bad' };
+  }
+}
+
+export const INCOME_LABELS: Readonly<Record<string, string>> = {
+  tickets: 'tickets',
+  shops: 'shops',
+  donations: 'donations',
+  sponsors: 'sponsors',
+};
+
+function incomeParts(b: Readonly<Record<string, number>> | undefined): string {
+  if (!b) return '';
+  const parts = Object.entries(b)
+    .filter(([, n]) => n > 0)
+    .map(([k, n]) => `${INCOME_LABELS[k] ?? k} ${n}`);
+  return parts.length > 1 ? ` (${parts.join(' · ')})` : '';
+}
+
+const DEATH_CAUSE: Readonly<Record<'hunger' | 'illness' | 'age', string>> = {
+  hunger: 'it went hungry for too long',
+  illness: 'it was ill and not treated',
+  age: 'old age',
+};
+
+/** The pack's news line for a key (German), or a plain fallback. */
+function news(theme: LoadedTheme, key: string, defId: string, fallback: string): string {
+  return announcement(theme, key, defId)?.text ?? fallback;
+}
+
+export function knowledgeId(theme: LoadedTheme): string | undefined {
+  return theme.pack.resources.find((r) => r.role === 'knowledge')?.id;
+}
+
+/** A research project by what it unlocks ("der Papagei", "die Hecke"). */
+export function researchName(theme: LoadedTheme, id: string): string {
+  const r = theme.pack.research.find((x) => x.id === id);
+  if (!r) return id;
+  return r.unlocks.map((u) => entityName(theme, u.kind, u.id)).join(', ');
+}
+
+/** A big moment worth a celebration: goals, milestones, new things, babies. */
+export interface Celebration {
+  readonly icon: string;
+  /** Base-language headline. */
+  readonly title: string;
+  /** Target-language line and its translation. */
+  readonly de?: string;
+  readonly en?: string;
+  readonly detail?: string;
+}
+
+const UNLOCK_KIND: Readonly<Record<EntityKind, string>> = {
+  structure: 'New building',
+  agent: 'New animal',
+  furnishing: 'New for enclosures',
+  skin: 'New look',
+};
+
+export function celebrationFor(
+  e: DomainEvent,
+  theme: LoadedTheme,
+  state?: GameState,
+): Celebration | null {
+  switch (e.type) {
+    case 'goalCompleted': {
+      const g = state ? goalView(state, theme) : undefined;
+      return {
+        icon: '📜',
+        title: 'Goal reached!',
+        ...(g ? { de: g.text, en: g.translation } : {}),
+        detail: formatCost(theme, e.reward),
+      };
+    }
+    case 'achieved': {
+      const line = achievementLine(theme, e.id);
+      return {
+        icon: '🏆',
+        title: 'Achievement',
+        ...(line ? { de: line.text, en: line.translation } : {}),
+        detail: formatCost(theme, e.reward),
+      };
+    }
+    case 'researched':
+      return { icon: '🔬', title: 'Research done', de: researchName(theme, e.id) };
+    case 'unlocked': {
+      const item = entityItem(theme, e.kind, e.id);
+      return {
+        icon: '🔓',
+        title: UNLOCK_KIND[e.kind],
+        de: entityName(theme, e.kind, e.id),
+        ...(item ? { en: baseName(theme, item) } : {}),
+      };
+    }
+    case 'rated':
+      return e.best
+        ? {
+            icon: '⭐',
+            title: `${stars(e.stars)} — a new best!`,
+            detail: 'More land and new buildings open up.',
+          }
+        : null;
+    case 'agentBorn': {
+      const line = announcement(theme, 'born', e.defId);
+      return {
+        icon: '🍼',
+        title: 'A baby!',
+        ...(line ? { de: line.text, en: line.translation } : {}),
+      };
+    }
+    case 'sponsorGained': {
+      const line = announcement(theme, 'sponsor', e.defId);
+      return {
+        icon: '🤝',
+        title: 'New sponsor',
+        ...(line ? { de: line.text, en: line.translation } : {}),
+        detail: 'Pays every evening while the animals stay happy.',
+      };
+    }
+    default:
+      return null;
   }
 }
 

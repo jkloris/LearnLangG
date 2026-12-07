@@ -1,7 +1,13 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import {
+  ageOf,
   capacityOf,
   costAt,
+  levelFactor,
+  lifeStage,
+  PRICE_LEVELS,
+  saleValue,
+  upgradeCost,
   groundShares,
   habitatScore,
   needsPath,
@@ -10,6 +16,8 @@ import {
   sizeOf,
   type Cell,
   type ItemId,
+  type LifeStage,
+  type PriceLevel,
   type RoutineKind,
   type StructureDef,
 } from '@sprachzoo/core';
@@ -56,8 +64,8 @@ export function toolFor(def: StructureDef): Tool {
             <span class="de">{{ i.name }}</span> <small class="muted">{{ i.en }}</small>
           </h3>
           <p class="muted">
-            {{ i.size.w }}×{{ i.size.h }} · quality ×{{ i.s.quality }} · condition
-            {{ round(i.s.condition) }}%
+            {{ i.size.w }}×{{ i.size.h }} · level {{ i.level }} · quality ×{{ i.s.quality }} ·
+            condition {{ round(i.s.condition) }}%
             @if (i.capacity > 0) {
               · {{ i.occupants.length }}/{{ i.capacity }} animals
             }
@@ -111,7 +119,23 @@ export function toolFor(def: StructureDef): Tool {
           }
           @for (a of i.occupants; track a.uid) {
             <div class="occupant">
-              <span class="de">{{ a.name }}</span>
+              <div class="occupant-head">
+                <span class="de">{{ a.name }}</span>
+                <small class="muted" [title]="a.age + ' days old'"
+                  >{{ stageLabel[a.stage] }} · {{ a.age }} d</small
+                >
+                <span class="spacer"></span>
+                <button
+                  type="button"
+                  class="link small"
+                  [title]="
+                    'Another zoo pays ' + a.price + '. Young and healthy animals fetch more.'
+                  "
+                  (click)="sell(a.uid, a.name, a.price)"
+                >
+                  sell ({{ a.price }})
+                </button>
+              </div>
               @for (stat of stats; track stat) {
                 <div class="stat-row">
                   <span>{{ stat }}</span>
@@ -141,13 +165,18 @@ export function toolFor(def: StructureDef): Tool {
               </div>
               <div class="palette">
                 @for (f of furnishings; track f.id) {
+                  @let open = game.state()?.unlocked?.furnishings?.includes(f.id) ?? true;
                   <button
                     type="button"
                     [class.on]="isTool('furnish', f.id)"
-                    [title]="f.en + ' · ' + f.cost"
+                    [disabled]="!open"
+                    [title]="open ? f.en + ' · ' + f.cost : f.en + ' · research it in the Academy'"
                     (click)="useFurnish(i.s.uid, f.id)"
                   >
                     <span class="de">{{ f.name }}</span>
+                    @if (!open) {
+                      🔒
+                    }
                   </button>
                 }
                 <button
@@ -195,7 +224,54 @@ export function toolFor(def: StructureDef): Tool {
               }
             </ul>
           }
+          @if (i.shop) {
+            <div class="price-row small">
+              <span>Prices:</span>
+              @for (p of priceLevels; track p) {
+                <button
+                  type="button"
+                  [class.on]="i.price === p"
+                  [title]="priceHelp[p]"
+                  (click)="actions.setPrice(i.s.uid, p)"
+                >
+                  {{ priceLabel[p] }}
+                </button>
+              }
+            </div>
+          }
+          @if (i.skins.length > 0) {
+            <div class="palette small">
+              <span>Look:</span>
+              <button type="button" [class.on]="!i.s.skin" (click)="actions.setSkin(i.s.uid, null)">
+                standard
+              </button>
+              @for (k of i.skins; track k.id) {
+                <button
+                  type="button"
+                  [class.on]="i.s.skin === k.id"
+                  [disabled]="!k.unlocked"
+                  [title]="k.unlocked ? k.en + ' · ' + k.cost : 'Research it in the Academy'"
+                  (click)="actions.setSkin(i.s.uid, k.id)"
+                >
+                  <span class="swatch" [style.background]="k.color"></span>
+                  <span class="de">{{ k.name }}</span>
+                  @if (!k.unlocked) {
+                    🔒
+                  }
+                </button>
+              }
+            </div>
+          }
           <div class="toolbar">
+            @if (i.upgrade; as up) {
+              <button
+                type="button"
+                [title]="'Level ' + (i.level + 1) + ': ' + up.effect + ' · ' + up.cost"
+                (click)="actions.upgrade(i.s.uid)"
+              >
+                ⬆ upgrade ({{ up.cost }})
+              </button>
+            }
             <button
               type="button"
               [class.on]="tool()?.kind === 'move'"
@@ -290,7 +366,14 @@ export class ZooViewComponent {
       .filter((a) => a.homeUid === s.uid)
       .map((a) => {
         const adef = theme.agent(a.defId);
-        return { uid: a.uid, stats: a.stats, name: adef ? this.name(adef.itemId) : a.defId };
+        return {
+          uid: a.uid,
+          stats: a.stats,
+          name: adef ? this.name(adef.itemId) : a.defId,
+          age: ageOf(theme, a),
+          stage: lifeStage(theme, a),
+          price: formatCost(theme, saleValue(state, theme, a)),
+        };
       });
     const canHouse = theme.pack.agents
       .filter((a) => a.housedIn.includes(def.id) && state.unlocked.agents.includes(a.id))
@@ -355,6 +438,20 @@ export class ZooViewComponent {
             }
           : undefined,
       s,
+      level: s.level ?? 1,
+      upgrade: this.upgradeInfo(s, def),
+      shop: (def.stats.incomePerVisitor ?? 0) > 0,
+      price: s.price ?? 'normal',
+      skins: theme.pack.skins
+        .filter((k) => k.appliesTo.includes(def.id))
+        .map((k) => ({
+          id: k.id,
+          color: k.color,
+          name: this.name(k.itemId),
+          en: baseName(theme, k.itemId),
+          cost: formatCost(theme, k.cost),
+          unlocked: state.unlocked.skins.includes(k.id),
+        })),
       size: sizeOf(theme, s),
       resizable: def.resizable ? def : undefined,
       moveCost: formatCost(
@@ -380,6 +477,47 @@ export class ZooViewComponent {
 
   name(itemId: ItemId): string {
     return targetName(this.game.theme, itemId);
+  }
+
+  readonly priceLevels = PRICE_LEVELS;
+  readonly priceLabel: Readonly<Record<PriceLevel, string>> = {
+    low: 'low',
+    normal: 'normal',
+    high: 'high',
+  };
+  readonly priceHelp: Readonly<Record<PriceLevel, string>> = {
+    low: 'Less income, happier visitors',
+    normal: 'The usual prices',
+    high: 'More income, visitors grumble',
+  };
+  readonly stageLabel: Readonly<Record<LifeStage, string>> = {
+    young: '🍼 young',
+    adult: 'adult',
+    old: 'old',
+  };
+
+  private upgradeInfo(
+    s: NonNullable<ReturnType<typeof this.game.state>>['structures'][number],
+    def: StructureDef,
+  ): { cost: string; effect: string } | undefined {
+    const cost = upgradeCost(this.game.theme, s);
+    if (!cost) return undefined;
+    const bal = this.game.core.balance;
+    const next = Math.round((levelFactor({ ...s, level: (s.level ?? 1) + 1 }, bal) - 1) * 100);
+    const what =
+      def.category === 'habitat'
+        ? 'animals draw more visitors'
+        : (def.stats.incomePerVisitor ?? 0) > 0
+          ? 'more income'
+          : (def.stats.appeal ?? 0) > 0
+            ? 'more appeal'
+            : 'works better';
+    return { cost: formatCost(this.game.theme, cost), effect: `${what} (+${next}%)` };
+  }
+
+  sell(uid: string, name: string, price: string): void {
+    if (!confirm(`Sell ${name} to another zoo for ${price}?`)) return;
+    this.actions.sell(uid);
   }
 
   round(n: number): number {

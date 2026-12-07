@@ -21,7 +21,8 @@ import { LearnerModel } from '../learner/learner-model.js';
 import { createFsrsScheduler } from '../learner/scheduler.js';
 import { WeaknessService } from '../learner/weakness-service.js';
 import type { EventInstance, LoadedTheme } from '../theme/loaded-theme.js';
-import { ruleStatus, type RuleStatus } from '../theme/unlocks.js';
+import type { Research } from '../theme/theme-pack.js';
+import { ruleStatus, type RuleStatus, type UnlockState } from '../theme/unlocks.js';
 import { balanceOf, type Balance } from './balance.js';
 import {
   briefingLines,
@@ -258,15 +259,44 @@ export class Game {
   }
 
   unlockProgress(): RuleStatus[] {
+    const state = this.unlockState();
+    return this.theme.pack.unlockRules.map((rule) => ruleStatus(rule, state));
+  }
+
+  /** Every research project: done, open (requirements met) and affordable, with its conditions. */
+  researchStatus(): {
+    readonly research: Research;
+    readonly done: boolean;
+    readonly open: boolean;
+    readonly affordable: boolean;
+    readonly status: RuleStatus;
+  }[] {
     const state = this.current;
-    return this.theme.pack.unlockRules.map((rule) =>
-      ruleStatus(rule, {
-        vocabMastery: (set) => this.vocabMastery(set),
-        resource: (id) => state.resources[id] ?? 0,
-        structureCount: (id) => state.structures.filter((s) => s.defId === id).length,
-        stars: () => state.bestStars,
-      }),
-    );
+    const unlockState = this.unlockState();
+    return this.theme.pack.research.map((r) => {
+      const status = ruleStatus(
+        { id: r.id, unlocks: r.unlocks, requires: r.requires },
+        unlockState,
+      );
+      return {
+        research: r,
+        done: state.researched.includes(r.id),
+        open: status.met,
+        affordable: Object.entries(r.cost).every(([id, n]) => (state.resources[id] ?? 0) >= n),
+        status,
+      };
+    });
+  }
+
+  private unlockState(): UnlockState {
+    const state = this.current;
+    return {
+      vocabMastery: (set) => this.vocabMastery(set),
+      resource: (id) => state.resources[id] ?? 0,
+      structureCount: (id) => state.structures.filter((s) => s.defId === id).length,
+      stars: () => state.bestStars,
+      researched: (id) => state.researched.includes(id),
+    };
   }
 
   /** Grades an answer, logs it and updates the learner model. */

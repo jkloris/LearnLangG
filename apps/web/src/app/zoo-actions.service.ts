@@ -6,6 +6,7 @@ import {
   type AgentDef,
   type Cell,
   type ItemId,
+  type PriceLevel,
   type StructureDef,
 } from '@sprachzoo/core';
 import { GameService } from './game.service';
@@ -152,6 +153,31 @@ export class ZooActions {
       ...(homeUid !== undefined && def.housedIn.length > 0 ? { homeUid } : {}),
       language,
     });
+  }
+
+  /** A bigger, better building: a quiz on its word first, as for building it. */
+  async upgrade(uid: string): Promise<void> {
+    const s = this.game.state()?.structures.find((x) => x.uid === uid);
+    const def = s ? this.game.theme.structure(s.defId) : undefined;
+    if (!def || !this.game.possible({ type: 'upgrade', uid })) return;
+    const language = await this.game.playMinigame(def.itemId, `Upgrade: ${this.name(def.itemId)}`);
+    this.game.dispatch({ type: 'upgrade', uid, language });
+  }
+
+  sell(uid: string): void {
+    this.game.dispatch({ type: 'sell', uid });
+  }
+
+  setPrice(uid: string, price: PriceLevel): void {
+    this.game.dispatch({ type: 'setPrice', uid, price });
+  }
+
+  setSkin(uid: string, skin: string | null): void {
+    this.game.dispatch({ type: 'setSkin', uid, skin });
+  }
+
+  research(id: string): void {
+    this.game.dispatch({ type: 'research', id });
   }
 
   demolish(uid: string): void {

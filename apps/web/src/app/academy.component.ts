@@ -2,11 +2,21 @@ import { Component, computed, inject, signal } from '@angular/core';
 import type { GradeResult, MinigamePlan } from '@sprachzoo/core';
 import { ExerciseComponent } from './exercise.component';
 import { GameService } from './game.service';
-import { percent } from './presentation';
+import { conditionText } from './conditions';
+import {
+  baseName,
+  entityName,
+  formatCost,
+  knowledgeId,
+  percent,
+  resourceName,
+} from './presentation';
+import { ZooActions } from './zoo-actions.service';
 
 /**
- * Untimed drills on due, weak and new words. A good session (≥ 70 %) raises the
- * zoo's visitor appeal a little, so studying pays off in the game too.
+ * Untimed drills on due, weak and new words. Every session earns knowledge
+ * (more for more right answers), spent on research: new animals, things for
+ * enclosures and looks. A good session (≥ 70 %) also raises visitor appeal.
  */
 @Component({
   selector: 'app-academy',
@@ -20,6 +30,9 @@ import { percent } from './presentation';
       } @else if (summary(); as s) {
         <p>
           Session done: {{ s.correct }} / {{ s.total }} correct ({{ percent(s.accuracy) }}).
+          @if (s.knowledge > 0) {
+            <strong class="good">+{{ s.knowledge }} {{ knowledgeName }}</strong> for research.
+          }
           @if (s.accuracy >= 0.7) {
             Your keepers learned something — visitors like that.
           } @else {
@@ -45,16 +58,103 @@ import { percent } from './presentation';
         </div>
       }
     </section>
+
+    @if (!current()) {
+      <section>
+        <h2>
+          Research
+          <small class="muted">{{ knowledgeName }}: {{ knowledge() }}</small>
+        </h2>
+        <p class="muted small">
+          Each session earns {{ knowledgeName }} (knowledge) — the more right answers, the more.
+          Spend it here on new animals, things for the enclosures and new looks.
+        </p>
+        <div class="research-list">
+          @for (r of research(); track r.id) {
+            <div class="research" [class.done]="r.done" [class.closed]="!r.open && !r.done">
+              <div>
+                <span class="de">{{ r.name }}</span>
+                <small class="muted"> {{ r.en }} · {{ r.kinds }}</small>
+              </div>
+              @if (r.done) {
+                <span class="good">✓ done</span>
+              } @else if (!r.open) {
+                <small class="muted">needs: {{ r.needs }}</small>
+              } @else {
+                <button
+                  type="button"
+                  [disabled]="!r.affordable"
+                  [title]="
+                    r.affordable ? 'Start the research' : 'Study in the academy to earn more'
+                  "
+                  (click)="actions.research(r.id)"
+                >
+                  🔬 {{ r.cost }}
+                </button>
+              }
+            </div>
+          }
+        </div>
+      </section>
+    }
   `,
 })
 export class AcademyComponent {
   private readonly game = inject(GameService);
+  readonly actions = inject(ZooActions);
+  readonly knowledgeName = resourceName(this.game.theme, knowledgeId(this.game.theme) ?? '');
   readonly plans = signal<readonly MinigamePlan[]>([]);
   readonly index = signal(0);
   readonly results = signal<readonly GradeResult[]>([]);
-  readonly summary = signal<{ correct: number; total: number; accuracy: number } | undefined>(
-    undefined,
-  );
+  readonly summary = signal<
+    { correct: number; total: number; accuracy: number; knowledge: number } | undefined
+  >(undefined);
+
+  readonly knowledge = computed(() => {
+    const id = knowledgeId(this.game.theme);
+    return Math.floor(id === undefined ? 0 : (this.game.state()?.resources[id] ?? 0));
+  });
+
+  readonly research = computed(() => {
+    this.game.state();
+    this.game.learnerVersion();
+    const theme = this.game.theme;
+    const KIND: Readonly<Record<string, string>> = {
+      agent: 'animal',
+      structure: 'building',
+      furnishing: 'for enclosures',
+      skin: 'look',
+    };
+    return this.game.core
+      .researchStatus()
+      .map((x) => {
+        const first = x.research.unlocks[0];
+        const item =
+          first?.kind === 'agent'
+            ? theme.agent(first.id)?.itemId
+            : first?.kind === 'structure'
+              ? theme.structure(first.id)?.itemId
+              : first?.kind === 'furnishing'
+                ? theme.furnishing(first.id)?.itemId
+                : theme.pack.skins.find((k) => k.id === first?.id)?.itemId;
+        return {
+          id: x.research.id,
+          name: x.research.unlocks.map((u) => entityName(theme, u.kind, u.id)).join(', '),
+          en: item ? baseName(theme, item) : '',
+          kinds: [...new Set(x.research.unlocks.map((u) => KIND[u.kind] ?? u.kind))].join(', '),
+          cost: formatCost(theme, x.research.cost),
+          done: x.done,
+          open: x.open,
+          affordable: x.affordable,
+          needs: x.status.conditions
+            .filter((c) => !c.met)
+            .map((c) => conditionText(theme, c.condition))
+            .join('; '),
+          order: x.done ? 2 : x.open ? 0 : 1,
+        };
+      })
+      .sort((a, b) => a.order - b.order);
+  });
   readonly current = computed(() => this.plans()[this.index()]);
   readonly percent = percent;
 
@@ -77,8 +177,10 @@ export class AcademyComponent {
     const correct = results.filter((r) => r.verdict === 'correct').length;
     const accuracy =
       results.length === 0 ? 0 : results.reduce((s, r) => s + r.score, 0) / results.length;
-    this.summary.set({ correct, total: results.length, accuracy });
     this.plans.set([]);
-    this.game.dispatch({ type: 'academyReward', accuracy, answers: results.length });
+    const r = this.game.dispatch({ type: 'academyReward', accuracy, answers: results.length });
+    const done = r.ok ? r.events.find((e) => e.type === 'academyDone') : undefined;
+    const knowledge = done?.type === 'academyDone' ? done.knowledge : 0;
+    this.summary.set({ correct, total: results.length, accuracy, knowledge });
   }
 }

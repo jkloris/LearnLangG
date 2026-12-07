@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { workCapacity, zooRating } from '@sprachzoo/core';
 import { AcademyComponent } from './academy.component';
 import { BriefingComponent } from './briefing.component';
+import { CelebrationsComponent } from './celebration.component';
 import { CommandsComponent } from './commands.component';
 import { EventsPanelComponent } from './events-panel.component';
 import { ExerciseComponent } from './exercise.component';
@@ -17,6 +18,7 @@ type Tab = 'zoo' | 'events' | 'commands' | 'academy' | 'progress';
   imports: [
     AcademyComponent,
     BriefingComponent,
+    CelebrationsComponent,
     CommandsComponent,
     EventsPanelComponent,
     ExerciseComponent,
@@ -89,6 +91,8 @@ type Tab = 'zoo' | 'events' | 'commands' | 'academy' | 'progress';
           }
         </aside>
       </main>
+
+      <app-celebrations />
 
       @if (game.toast(); as t) {
         <div class="toast" role="status">{{ t }}</div>

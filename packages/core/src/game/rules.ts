@@ -153,9 +153,10 @@ export type DomainEvent =
       readonly visitors: number;
       readonly income: number;
       readonly expenses: number;
+      readonly breakdown?: Readonly<Record<string, number>>;
     }
   | { readonly type: 'unlocked'; readonly kind: EntityKind; readonly id: string }
-  /** The evening rating changed; est: never this good before (opens land). */
+  /** The evening rating changed; `best`: never this good before (opens land). */
   | { readonly type: 'rated'; readonly stars: number; readonly best: boolean }
   | { readonly type: 'buff'; readonly key: string; readonly value: number }
   | { readonly type: 'commandDelayed'; readonly dueTick: number; readonly action: GameAction }
