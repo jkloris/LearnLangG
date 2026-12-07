@@ -198,6 +198,8 @@ export interface TileSentenceSource {
   readonly instruction: string;
   /** Extra wrong tiles, typically wrong verb forms (count as conjugation slips). */
   readonly extraDistractors?: readonly string[];
+  /** Wrong tiles that change the meaning (e.g. "rechts" for "links"): a major error. */
+  readonly wrongWords?: readonly string[];
   /** Concepts the sentence practises beyond vocabulary and endings (e.g. word order). */
   readonly concepts?: readonly ConceptId[];
   /** Other items that could have filled a slot: one of them becomes a "wrong word" tile. */
@@ -268,6 +270,10 @@ export function tileExercise(
 
   for (const w of rng.shuffle(source.extraDistractors ?? []).slice(0, difficulty >= 0.5 ? 2 : 1)) {
     offer({ text: w, kind: 'conjugation' });
+  }
+
+  for (const w of rng.shuffle(source.wrongWords ?? []).slice(0, 2)) {
+    offer({ text: w, kind: 'other' });
   }
 
   // The same form of a different possible filler of a slot.

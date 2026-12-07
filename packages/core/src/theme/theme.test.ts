@@ -146,6 +146,11 @@ describe('templates', () => {
       false,
     );
     expect(renderTemplate('{y}', {}, targetFormResolver(toyProfile), 'xx').ok).toBe(false);
+    const enclosure = { ...kato, translations: { en: ['enclosure'] } };
+    expect(renderTemplate('Build a {x}!', { x: enclosure }, baseFormResolver('en'), 'en')).toEqual({
+      ok: true,
+      text: 'Build an enclosure!',
+    });
     expect(capitalizeFirst('über', 'de')).toBe('Über');
     expect(capitalizeFirst('', 'de')).toBe('');
   });

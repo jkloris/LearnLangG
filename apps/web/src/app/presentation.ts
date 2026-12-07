@@ -8,6 +8,7 @@ import {
   type SentenceBuilderExercise,
   type WordChoiceExercise,
   type ArticlePickerExercise,
+  type CareKind,
   type DomainEvent,
   type ErrorCode,
   type Exercise,
@@ -79,6 +80,14 @@ export function entityName(theme: LoadedTheme, kind: 'structure' | 'agent', id: 
 
 const signed = (n: number): string => (n >= 0 ? `+${n}` : `${n}`);
 
+const CARE_DONE: Readonly<Record<CareKind, string>> = {
+  water: 'Fresh water given',
+  clean: 'Enclosure cleaned',
+  vet: 'The vet came',
+  enrich: 'New toys given',
+  calm: 'Animals left in peace',
+};
+
 /** A feed line for a domain event, or null for events the feed doesn't show. */
 export function describeEvent(
   e: DomainEvent,
@@ -97,15 +106,32 @@ export function describeEvent(
     case 'bought':
       return { text: `Bought ${e.amount} × ${resourceName(theme, e.resource)}`, tone: 'info' };
     case 'fed':
-      return e.automatic
-        ? { text: `Keeper fed ${e.agents} animal(s)`, tone: 'info' }
-        : { text: `Fed ${e.agents} animal(s)`, tone: 'good' };
+      return { text: `Fed ${e.agents} animal(s)`, tone: 'good' };
+    case 'cared':
+      return { text: `${CARE_DONE[e.kind]} (${e.agents} animal(s))`, tone: 'good' };
     case 'eventRaised':
       return { text: 'Something is happening in the zoo — see Events', tone: 'info' };
     case 'eventResolved':
+      if (!e.understood)
+        return { text: 'Nobody understood your reply — nothing happened', tone: 'bad' };
       return e.appropriate
         ? { text: 'Good call!', tone: 'good' }
         : { text: 'That reaction didn’t fit (−satisfaction)', tone: 'bad' };
+    case 'orderUnderstood':
+    case 'goalSet':
+    case 'questionAnswered':
+      return null;
+    case 'goalCompleted':
+      return {
+        text: `The director is pleased: goal reached (${formatCost(theme, e.reward)})`,
+        tone: 'good',
+      };
+    case 'goalMissed':
+      return { text: 'Yesterday’s goal from the director was missed', tone: 'bad' };
+    case 'questionRaised':
+      return { text: 'A visitor is asking the way — see Events', tone: 'info' };
+    case 'questionExpired':
+      return { text: 'A visitor got lost and left unhappy', tone: 'bad' };
     case 'eventExpired':
       return { text: 'An event went unanswered', tone: 'bad' };
     case 'dayEnded':

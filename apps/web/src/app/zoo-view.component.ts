@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import type { ItemId, StructureDef } from '@sprachzoo/core';
+import { CommandsComponent } from './commands.component';
 import { GameService } from './game.service';
 import { baseName, targetName } from './presentation';
 import { WorldComponent } from './world/world.component';
@@ -11,7 +12,7 @@ const STATS = ['hunger', 'thirst', 'happiness', 'health', 'stress', 'energy'] as
 /** The Zoo tab: Phaser map with an inspector overlay, and the build/animal panel. */
 @Component({
   selector: 'app-zoo-view',
-  imports: [WorldComponent, ZooPanelComponent],
+  imports: [CommandsComponent, WorldComponent, ZooPanelComponent],
   template: `
     <div class="map-wrap">
       @defer {
@@ -47,10 +48,12 @@ const STATS = ['hunger', 'thirst', 'happiness', 'health', 'stress', 'energy'] as
               }
             </div>
           }
+          @if (i.occupants.length > 0) {
+            <h4>Orders</h4>
+            <app-commands [homeUid]="i.s.uid" [compact]="true" />
+          }
           <div class="toolbar">
-            @if (i.occupants.length > 0) {
-              <button type="button" (click)="actions.feed(i.s.uid)">Feed</button>
-            } @else {
+            @if (i.occupants.length === 0) {
               @for (a of i.canHouse; track a.id) {
                 <button type="button" (click)="actions.addAgent(a, i.s.uid)">
                   + <span class="de">{{ a.name }}</span>

@@ -185,14 +185,14 @@ describe('zoo theme pack', () => {
       [
         'child-feeds-animal',
         { animal: 'elefant' },
-        'Ein Kind gibt dem Elefanten eine Banane. Füttern ist verboten!',
-        'A child is giving the elephant a banana. Feeding is forbidden!',
+        'Ein Kind gibt dem Elefanten eine Banane, obwohl Füttern verboten ist!',
+        'A child is giving the elephant a banana, although feeding is forbidden!',
       ],
       [
         'child-feeds-animal',
         { animal: 'giraffe' },
-        'Ein Kind gibt der Giraffe eine Banane. Füttern ist verboten!',
-        'A child is giving the giraffe a banana. Feeding is forbidden!',
+        'Ein Kind gibt der Giraffe eine Banane, obwohl Füttern verboten ist!',
+        'A child is giving the giraffe a banana, although feeding is forbidden!',
       ],
     ])('%s %j', (templateId, bindings, de, en) => {
       const event = render(templateId, bindings);

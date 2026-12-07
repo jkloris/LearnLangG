@@ -49,8 +49,14 @@ export class GameService implements OnDestroy {
   readonly minigame = signal<MinigameRequest | undefined>(undefined);
   /** Set while the player composes a command: time waits, as for minigames. */
   readonly holdTime = signal(false);
+  /** A new day starts with the morning briefing; time waits until it's done. */
+  readonly briefingDue = computed(() => {
+    this.state();
+    return this.game?.briefingDue() ?? false;
+  });
   readonly paused = computed(
-    () => this.speed() === 0 || this.minigame() !== undefined || this.holdTime(),
+    () =>
+      this.speed() === 0 || this.minigame() !== undefined || this.holdTime() || this.briefingDue(),
   );
 
   readonly lastSaved = signal<number | undefined>(undefined);
@@ -114,6 +120,8 @@ export class GameService implements OnDestroy {
       }
     });
     this.state.set(game.state);
+    // A new zoo (or an old save) gets its first goal before the first briefing.
+    if (game.briefingDue()) game.dispatch({ type: 'planDay' });
     this.lastFrame = performance.now();
     this.learnerVersion.update((v) => v + 1);
   }
@@ -178,11 +186,21 @@ export class GameService implements OnDestroy {
     this.lastFrame = now;
     if (this.paused() || !this.game) return;
     this.carryMs += elapsed * this.speed();
-    const ticks = Math.floor(this.carryMs / this.tickMs);
+    // Never run past dawn: the next day waits for its briefing.
+    const dayTicks = this.game.balance.dayTicks;
+    const toDawn = dayTicks - (this.game.state.tick % dayTicks);
+    const ticks = Math.min(Math.floor(this.carryMs / this.tickMs), toDawn);
     if (ticks > 0) {
       this.carryMs -= ticks * this.tickMs;
       this.game.dispatch({ type: 'advance', ticks });
+      if (ticks === toDawn) this.carryMs = 0;
     }
+  }
+
+  /** Ends the morning briefing: time runs again. */
+  startDay(): void {
+    this.core.startDay();
+    this.lastFrame = performance.now();
   }
 
   dispatch(action: GameAction): ActionResult {
@@ -265,6 +283,7 @@ function errorText(error: string): string {
     occupied: 'someone still lives there',
     nobodyHome: 'nobody lives there',
     notOpen: 'that event is over',
+    noStaff: 'your keepers have no time left today (hire more staff)',
     unknown: 'unknown',
   };
   return texts[error] ?? error;

@@ -56,6 +56,32 @@ export const DayReportSchema = z.strictObject({
 });
 export type DayReport = z.infer<typeof DayReportSchema>;
 
+/** What keepers can do for animals besides feeding. */
+export const CARE_KINDS = ['water', 'clean', 'vet', 'enrich', 'calm'] as const;
+export type CareKind = (typeof CARE_KINDS)[number];
+
+/** The director's goal for the day, from a goal template. */
+export const GoalStateSchema = z.strictObject({
+  templateId: z.string().min(1),
+  bindings: z.record(z.string(), ItemIdSchema),
+  /** Entity the goal is about (structure/agent id), if any. */
+  subject: z.string().optional(),
+  day: NonNegInt,
+  progress: NonNegInt,
+  required: Int.positive(),
+  done: z.boolean(),
+});
+export type GoalState = z.infer<typeof GoalStateSchema>;
+
+/** A visitor asking the way to a structure on the map. */
+export const VisitorQuestionSchema = z.strictObject({
+  uid: Uid,
+  structureUid: Uid,
+  askedTick: NonNegInt,
+  expiresTick: NonNegInt,
+});
+export type VisitorQuestion = z.infer<typeof VisitorQuestionSchema>;
+
 // Actions are part of the state (delayed commands), so they have a schema too.
 
 export const GameActionSchema = z.discriminatedUnion('type', [
@@ -78,7 +104,33 @@ export const GameActionSchema = z.discriminatedUnion('type', [
     homeUid: Uid,
     language: LanguageOutcomeSchema.optional(),
   }),
-  z.strictObject({ type: z.literal('react'), eventUid: Uid, reactionId: z.string().min(1) }),
+  /** Keepers look after a home's residents (one unit of the day's work). */
+  z.strictObject({
+    type: z.literal('care'),
+    homeUid: Uid,
+    kind: z.enum(CARE_KINDS),
+    language: LanguageOutcomeSchema.optional(),
+  }),
+  /**
+   * Reacting to an event. `language` grades the spoken reply: a minor slip
+   * weakens the effect, a major one means staff didn't understand (no effect).
+   */
+  z.strictObject({
+    type: z.literal('react'),
+    eventUid: Uid,
+    reactionId: z.string().min(1),
+    language: LanguageOutcomeSchema.optional(),
+  }),
+  /** Picks today's goal if there is none yet (new games, old saves; later days get one at dawn). */
+  z.strictObject({ type: z.literal('planDay') }),
+  /** The morning briefing is over: time may run. */
+  z.strictObject({ type: z.literal('startDay') }),
+  /** A visitor's question answered in the target language. */
+  z.strictObject({
+    type: z.literal('answerQuestion'),
+    uid: Uid,
+    language: LanguageOutcomeSchema,
+  }),
   /** Buys a resource with money at `resource.price.<id>`. */
   z.strictObject({ type: z.literal('buy'), resource: z.string().min(1), amount: Int.positive() }),
   z.strictObject({ type: z.literal('advance'), ticks: Int.positive() }),
@@ -112,8 +164,21 @@ export const GameStateSchema = z.strictObject({
   unlocked: z.strictObject({ structures: z.array(z.string()), agents: z.array(z.string()) }),
   history: z.array(DayReportSchema),
   pending: z.array(PendingCommandSchema),
+  // Added later; defaults keep older saves loadable.
+  /** Care orders carried out today (keepers have limited time). */
+  workToday: NonNegInt.default(0),
+  /** Last day whose morning briefing was finished (−1: none yet). */
+  briefedDay: Int.default(-1),
+  goal: GoalStateSchema.nullable().default(null),
+  questions: z.array(VisitorQuestionSchema).default([]),
+  /** Today's counts, for goals. */
+  today: z
+    .strictObject({ orders: NonNegInt, questions: NonNegInt })
+    .default({ orders: 0, questions: 0 }),
 });
 export type GameState = z.infer<typeof GameStateSchema>;
+/** A state as stored (older saves may lack the newer fields). */
+export type GameStateInput = z.input<typeof GameStateSchema>;
 
 export function createInitialState(theme: LoadedTheme, seed: number): GameState {
   return {
@@ -130,6 +195,11 @@ export function createInitialState(theme: LoadedTheme, seed: number): GameState 
     unlocked: { structures: [], agents: [] },
     history: [],
     pending: [],
+    workToday: 0,
+    briefedDay: -1,
+    goal: null,
+    questions: [],
+    today: { orders: 0, questions: 0 },
   };
 }
 

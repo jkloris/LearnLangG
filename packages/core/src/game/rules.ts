@@ -17,8 +17,10 @@ import {
   cloneState,
   type ActiveEvent,
   type AgentInstance,
+  type CareKind,
   type GameAction,
   type GameState,
+  type GoalState,
   type LanguageOutcome,
   type StructureInstance,
 } from './state.js';
@@ -44,11 +46,12 @@ export type DomainEvent =
   | { readonly type: 'demolished'; readonly uid: string; readonly defId: string }
   | { readonly type: 'agentAdded'; readonly uid: string; readonly defId: string }
   | { readonly type: 'bought'; readonly resource: string; readonly amount: number }
+  | { readonly type: 'fed'; readonly homeUid: string; readonly agents: number }
   | {
-      readonly type: 'fed';
+      readonly type: 'cared';
       readonly homeUid: string;
+      readonly kind: CareKind;
       readonly agents: number;
-      readonly automatic: boolean;
     }
   | { readonly type: 'eventRaised'; readonly uid: string; readonly templateId: string }
   | {
@@ -56,7 +59,20 @@ export type DomainEvent =
       readonly uid: string;
       readonly reactionId: string;
       readonly appropriate: boolean;
+      /** False if the spoken reply was misunderstood (no effect). */
+      readonly understood: boolean;
     }
+  | { readonly type: 'orderUnderstood' }
+  | { readonly type: 'goalSet'; readonly templateId: string }
+  | {
+      readonly type: 'goalCompleted';
+      readonly templateId: string;
+      readonly reward: Readonly<Record<string, number>>;
+    }
+  | { readonly type: 'goalMissed'; readonly templateId: string }
+  | { readonly type: 'questionRaised'; readonly uid: string }
+  | { readonly type: 'questionAnswered'; readonly uid: string; readonly correct: boolean }
+  | { readonly type: 'questionExpired'; readonly uid: string }
   | { readonly type: 'eventExpired'; readonly uid: string; readonly templateId: string }
   | {
       readonly type: 'dayEnded';
@@ -82,7 +98,9 @@ export type ActionError =
   | 'homeOccupied'
   | 'occupied'
   | 'nobodyHome'
-  | 'notOpen';
+  | 'notOpen'
+  /** The keepers have no time left today: hire more. */
+  | 'noStaff';
 
 export type ActionResult =
   | { readonly ok: true; readonly state: GameState; readonly events: readonly DomainEvent[] }
@@ -251,9 +269,23 @@ function run(sim: Sim, action: GameAction): ActionError | null {
     case 'addAgent':
       return addAgent(sim, action.agent, action.homeUid, action.language);
     case 'feed':
-      return feed(sim, action.homeUid, action.language, false);
+      return feed(sim, action.homeUid, action.language);
+    case 'care':
+      return care(sim, action.homeUid, action.kind, action.language);
     case 'react':
-      return react(sim, action.eventUid, action.reactionId);
+      return react(sim, action.eventUid, action.reactionId, action.language);
+    case 'planDay':
+      planDay(sim);
+      return null;
+    case 'startDay':
+      planDay(sim);
+      sim.state.briefedDay = Math.max(
+        sim.state.briefedDay,
+        Math.floor(sim.state.tick / sim.bal.dayTicks),
+      );
+      return null;
+    case 'answerQuestion':
+      return answerQuestion(sim, action.uid, action.language);
     case 'buy':
       return buy(sim, action.resource, action.amount);
     case 'advance':
@@ -327,11 +359,28 @@ function addAgent(
   return null;
 }
 
+/** Care orders keepers can carry out per day: a base amount plus each keeper's share. */
+export function workCapacity(state: GameState, theme: LoadedTheme): number {
+  const bal = balanceOf(theme.pack);
+  return (
+    bal.baseWorkPerDay +
+    agentsWithRole(state, theme, 'staff').reduce(
+      (sum, a) => sum + (theme.agent(a.defId)?.stats.carePerDay ?? 0),
+      0,
+    )
+  );
+}
+
+function useWork(sim: Sim): ActionError | null {
+  if (sim.state.workToday >= workCapacity(sim.state, sim.theme)) return 'noStaff';
+  sim.state.workToday++;
+  return null;
+}
+
 function feed(
   sim: Sim,
   homeUid: string,
   language: LanguageOutcome | undefined,
-  automatic: boolean,
 ): ActionError | null {
   if (!sim.state.structures.some((s) => s.uid === homeUid)) return 'unknown';
   const occupants = sim.occupants(homeUid);
@@ -343,14 +392,50 @@ function feed(
     }
   }
   if (!sim.canAfford(cost)) return 'cannotAfford';
+  const busy = useWork(sim);
+  if (busy) return busy;
   sim.pay(cost);
   const boost = 5 + 10 * (language?.score ?? 0);
   for (const a of occupants) {
     a.stats.hunger = 0;
-    a.stats.thirst = 0;
     a.stats.happiness = clamp((a.stats.happiness ?? 0) + boost);
   }
-  sim.events.push({ type: 'fed', homeUid, agents: occupants.length, automatic });
+  sim.events.push({ type: 'fed', homeUid, agents: occupants.length });
+  return null;
+}
+
+/** Keepers look after one home: water, cleaning, the vet, toys or quiet. */
+function care(
+  sim: Sim,
+  homeUid: string,
+  kind: CareKind,
+  language: LanguageOutcome | undefined,
+): ActionError | null {
+  const home = sim.state.structures.find((s) => s.uid === homeUid);
+  if (!home) return 'unknown';
+  const occupants = sim.occupants(homeUid);
+  if (occupants.length === 0) return 'nobodyHome';
+  const money = sim.resourceByRole('money');
+  const price = kind === 'vet' ? sim.bal.vetCost : kind === 'enrich' ? sim.bal.enrichCost : 0;
+  const cost = money && price > 0 ? { [money.id]: price } : {};
+  if (!sim.canAfford(cost)) return 'cannotAfford';
+  const busy = useWork(sim);
+  if (busy) return busy;
+  sim.pay(cost);
+  const bonus = 5 * (language?.score ?? 0);
+  for (const a of occupants) {
+    const s = a.stats;
+    if (kind === 'water') s.thirst = 0;
+    if (kind === 'vet') s.health = clamp((s.health ?? 0) + 50);
+    if (kind === 'enrich') s.happiness = clamp((s.happiness ?? 0) + 20);
+    if (kind === 'calm') {
+      s.stress = clamp((s.stress ?? 0) - 30);
+      s.energy = clamp((s.energy ?? 0) + 10);
+    }
+    s.happiness = clamp((s.happiness ?? 0) + bonus);
+  }
+  if (kind === 'clean') home.condition = 100;
+  sim.events.push({ type: 'cared', homeUid, kind, agents: occupants.length });
   return null;
 }
 
@@ -382,7 +467,18 @@ export function reactionAppropriate(
   return bound !== undefined && rule.items.includes(bound);
 }
 
-function react(sim: Sim, eventUid: string, reactionId: string): ActionError | null {
+/** How much of a reply's effect happens: in full, weakened by a slip, or not at all. */
+function effectFactor(language: LanguageOutcome | undefined): number {
+  if (!language || language.severity === 'none') return 1;
+  return language.severity === 'minor' ? 0.6 : 0;
+}
+
+function react(
+  sim: Sim,
+  eventUid: string,
+  reactionId: string,
+  language: LanguageOutcome | undefined,
+): ActionError | null {
   const event = sim.state.events.find((e) => e.uid === eventUid);
   if (event?.status !== 'open') return 'notOpen';
   const reaction = sim.theme
@@ -390,18 +486,34 @@ function react(sim: Sim, eventUid: string, reactionId: string): ActionError | nu
     ?.reactions.find((r) => r.id === reactionId);
   const appropriate = reactionAppropriate(sim.theme, event, reactionId);
   if (!reaction || appropriate === undefined) return 'unknown';
-  for (const effect of reaction.effects) applyEffect(sim, effect, event.bindings);
+  const factor = effectFactor(language);
+  if (factor > 0) {
+    for (const effect of reaction.effects) applyEffect(sim, effect, event.bindings, factor);
+  }
   if (!appropriate) sim.addRole('satisfaction', -sim.bal.wrongReactionPenalty);
   event.status = 'resolved';
   event.reactionId = reactionId;
   event.appropriate = appropriate;
-  sim.events.push({ type: 'eventResolved', uid: eventUid, reactionId, appropriate });
+  sim.events.push({
+    type: 'eventResolved',
+    uid: eventUid,
+    reactionId,
+    appropriate,
+    understood: factor > 0,
+  });
   return null;
 }
 
-function applyEffect(sim: Sim, effect: Effect, bindings: Readonly<Record<string, ItemId>>): void {
+function applyEffect(
+  sim: Sim,
+  effect: Effect,
+  bindings: Readonly<Record<string, ItemId>>,
+  factor = 1,
+): void {
   const op = (current: number): number =>
-    effect.op === 'add' ? current + effect.value : current * effect.value;
+    effect.op === 'add'
+      ? current + effect.value * factor
+      : current * (1 + (effect.value - 1) * factor);
   const [kind, rest = ''] = effect.target.split(':');
   if (kind === 'resource') {
     sim.add(rest, op(sim.state.resources[rest] ?? 0) - (sim.state.resources[rest] ?? 0));
@@ -416,6 +528,152 @@ function applyEffect(sim: Sim, effect: Effect, bindings: Readonly<Record<string,
   } else if (kind === 'global') {
     sim.state.buffs[rest] = round2(op(sim.state.buffs[rest] ?? 0));
   }
+}
+
+// ------------------------------------------------------------------ the day
+
+/** Structures worth asking the way to or naming as landmarks (not paths). */
+export function landmarks(state: GameState, theme: LoadedTheme): StructureInstance[] {
+  return state.structures.filter((s) => theme.structure(s.defId)?.category !== 'path');
+}
+
+function freeHomeFor(sim: Sim, def: AgentDef): boolean {
+  return sim.state.structures.some((s) => {
+    const occ = sim.occupants(s.uid);
+    return (
+      def.housedIn.includes(s.defId) &&
+      occ.length < (sim.structureDef(s)?.capacity ?? 0) &&
+      occ.every((o) => o.defId === def.id)
+    );
+  });
+}
+
+/** A goal the zoo can reach today, or null. */
+function pickGoal(sim: Sim, day: number): GoalState | null {
+  const { state, theme } = sim;
+  const options: GoalState[] = [];
+  const item = (kind: EntityKind, id: string): ItemId | undefined =>
+    (kind === 'structure' ? theme.structure(id) : theme.agent(id))?.itemId;
+  for (const t of theme.pack.goals) {
+    const base = { templateId: t.id, day, progress: 0, required: t.count, done: false };
+    const withSubject = (kind: EntityKind, ids: readonly string[]): void => {
+      if (ids.length === 0) return;
+      const id = sim.rng.pick([...ids]);
+      const itemId = item(kind, id);
+      if (itemId) options.push({ ...base, subject: id, bindings: { target: itemId } });
+    };
+    switch (t.kind) {
+      case 'build':
+        withSubject(
+          'structure',
+          (t.target ? [t.target] : theme.pack.structures.map((s) => s.id)).filter((id) => {
+            const def = theme.structure(id);
+            return (
+              def !== undefined &&
+              def.category !== 'path' &&
+              sim.unlocked('structure', id) &&
+              sim.canAfford(def.cost) &&
+              findFreeSpot(state, theme, id) !== null
+            );
+          }),
+        );
+        break;
+      case 'addAgent':
+        withSubject(
+          'agent',
+          (t.target ? [t.target] : theme.pack.agents.map((a) => a.id)).filter((id) => {
+            const def = theme.agent(id);
+            return (
+              def !== undefined &&
+              def.housedIn.length > 0 &&
+              sim.unlocked('agent', id) &&
+              sim.canAfford(def.cost) &&
+              freeHomeFor(sim, def)
+            );
+          }),
+        );
+        break;
+      case 'feed':
+        withSubject('agent', [...new Set(residents(state, theme).map((a) => a.defId))].sort());
+        break;
+      case 'orders':
+        options.push({ ...base, bindings: {} });
+        break;
+      case 'questions':
+        if (theme.pack.directions && landmarks(state, theme).length >= 2) {
+          options.push({ ...base, bindings: {} });
+        }
+        break;
+    }
+  }
+  return options.length > 0 ? sim.rng.pick(options) : null;
+}
+
+/** Sets today's goal unless there is one already. */
+function planDay(sim: Sim): void {
+  const day = Math.floor(sim.state.tick / sim.bal.dayTicks);
+  if (sim.state.goal?.day === day) return;
+  sim.state.goal = pickGoal(sim, day);
+  if (sim.state.goal) sim.events.push({ type: 'goalSet', templateId: sim.state.goal.templateId });
+}
+
+/** Counts what happened in this action towards today's goal; pays the reward once reached. */
+function updateGoal(sim: Sim): void {
+  const goal = sim.state.goal;
+  if (!goal || goal.done) return;
+  const template = sim.theme.pack.goals.find((g) => g.id === goal.templateId);
+  if (!template) return;
+  const speciesOf = (homeUid: string): string | undefined => sim.occupants(homeUid)[0]?.defId;
+  for (const e of sim.events) {
+    const counts =
+      (template.kind === 'build' && e.type === 'built' && e.defId === goal.subject) ||
+      (template.kind === 'addAgent' && e.type === 'agentAdded' && e.defId === goal.subject) ||
+      (template.kind === 'feed' && e.type === 'fed' && speciesOf(e.homeUid) === goal.subject) ||
+      (template.kind === 'orders' && e.type === 'orderUnderstood') ||
+      (template.kind === 'questions' && e.type === 'questionAnswered' && e.correct);
+    if (counts) goal.progress++;
+  }
+  if (goal.progress >= goal.required) {
+    goal.done = true;
+    for (const [id, n] of Object.entries(template.reward)) sim.add(id, n);
+    sim.events.push({
+      type: 'goalCompleted',
+      templateId: goal.templateId,
+      reward: template.reward,
+    });
+  }
+}
+
+function maybeAskQuestion(sim: Sim): void {
+  const { state, theme, bal } = sim;
+  if (!theme.pack.directions || state.questions.length >= 2) return;
+  if (residents(state, theme).length === 0) return;
+  const asked = new Set(state.questions.map((q) => q.structureUid));
+  const places = landmarks(state, theme);
+  const open = places.filter((s) => !asked.has(s.uid));
+  if (places.length < 2 || open.length === 0) return;
+  if (sim.rng.next() >= bal.questionChancePerDay / bal.dayTicks) return;
+  const subject = sim.rng.pick(open);
+  const uid = sim.uid('q');
+  state.questions.push({
+    uid,
+    structureUid: subject.uid,
+    askedTick: state.tick,
+    expiresTick: state.tick + bal.questionLifetimeTicks,
+  });
+  sim.events.push({ type: 'questionRaised', uid });
+}
+
+function answerQuestion(sim: Sim, uid: string, language: LanguageOutcome): ActionError | null {
+  const question = sim.state.questions.find((q) => q.uid === uid);
+  if (!question) return 'notOpen';
+  sim.state.questions = sim.state.questions.filter((q) => q.uid !== uid);
+  const correct = language.severity !== 'major';
+  const delta = language.severity === 'none' ? 3 : language.severity === 'minor' ? 1 : -2;
+  sim.addRole('satisfaction', delta);
+  if (correct) sim.state.today.questions++;
+  sim.events.push({ type: 'questionAnswered', uid, correct });
+  return null;
 }
 
 function academyReward(sim: Sim, accuracy: number, answers: number): void {
@@ -439,13 +697,17 @@ function tick(sim: Sim): void {
   const { state, bal } = sim;
   state.tick++;
   const perTick = 1 / bal.dayTicks;
+  // A feeding station keeps everyone a little less hungry.
+  const assist = state.structures.some((s) => (sim.structureDef(s)?.stats.feedAssist ?? 0) > 0)
+    ? bal.feedAssistFactor
+    : 1;
 
   for (const a of residents(state, sim.theme)) {
     const s = a.stats;
     const home = homeOf(sim, a);
     const quality = home?.quality ?? 1;
     const condition = home?.condition ?? 100;
-    const hunger = clamp((s.hunger ?? 0) + bal.hungerPerDay * perTick);
+    const hunger = clamp((s.hunger ?? 0) + bal.hungerPerDay * perTick * assist);
     const thirst = clamp((s.thirst ?? 0) + bal.thirstPerDay * perTick);
     // Stress and energy wander around a resting value; crowded homes are stressful.
     const crowd = home ? Math.max(0, sim.occupants(home.uid).length - 2) * 10 : 0;
@@ -505,6 +767,14 @@ function tick(sim: Sim): void {
     (e) => e.status === 'open' || state.tick - e.raisedTick < bal.dayTicks * 3,
   );
 
+  // Visitors who asked the way and got no answer leave unhappy.
+  for (const q of state.questions.filter((x) => x.expiresTick <= state.tick)) {
+    sim.addRole('satisfaction', -1);
+    sim.events.push({ type: 'questionExpired', uid: q.uid });
+  }
+  state.questions = state.questions.filter((q) => q.expiresTick > state.tick);
+  maybeAskQuestion(sim);
+
   if (sim.rng.next() < bal.eventChancePerDay * perTick) {
     const event = raiseEvent(
       state,
@@ -530,23 +800,14 @@ function endOfDay(sim: Sim): void {
   const day = state.tick / bal.dayTicks;
   let expenses = 0;
 
-  // Staff service homes: feed (if a structure allows it) and clean, neediest first.
-  const care = agentsWithRole(state, theme, 'staff').reduce(
-    (sum, a) => sum + (sim.agentDef(a)?.stats.carePerDay ?? 0),
-    0,
-  );
-  const autoFeed = state.structures.some((s) => (sim.structureDef(s)?.stats.autoFeed ?? 0) > 0);
-  const homes = state.structures
-    .filter((s) => sim.occupants(s.uid).length > 0)
-    .map((s) => {
-      const occ = sim.occupants(s.uid);
-      return { s, hunger: occ.reduce((sum, a) => sum + (a.stats.hunger ?? 0), 0) / occ.length };
-    })
-    .sort((a, b) => b.hunger - a.hunger || a.s.uid.localeCompare(b.s.uid));
-  for (const { s, hunger } of homes.slice(0, care)) {
-    if (autoFeed && hunger >= 30) feed(sim, s.uid, undefined, true);
-    s.condition = clamp(s.condition + 25);
+  // Nothing is fed or cleaned automatically: keepers only do what they are told.
+  // A new day: fresh working time, and yesterday's goal is over.
+  if (state.goal && !state.goal.done && state.goal.day < day) {
+    sim.events.push({ type: 'goalMissed', templateId: state.goal.templateId });
   }
+  state.workToday = 0;
+  state.today = { orders: 0, questions: 0 };
+  planDay(sim);
 
   // Upkeep: structures and non-resident agents pay daily (residents pay when fed).
   for (const s of state.structures) expenses += sim.pay(sim.structureDef(s)?.upkeep ?? {});
@@ -626,12 +887,14 @@ export function applyAction(state: GameState, action: GameAction, ctx: SimContex
   const error = run(sim, action);
   if (error) return { ok: false, error };
   sim.checkUnlocks();
+  updateGoal(sim);
   return { ok: true, state: sim.finish(), events: sim.events };
 }
 
 /**
  * Executes an action given as a target-language command, by its grade:
  * none → now; minor → after `command.delayTicks`; major → misunderstood (costs money).
+ * Understood orders count towards today's goal.
  */
 export function applyCommand(
   state: GameState,
@@ -639,9 +902,11 @@ export function applyCommand(
   language: LanguageOutcome,
   ctx: SimContext,
 ): ActionResult {
-  if (language.severity === 'none') return applyAction(state, action, ctx);
   const sim = new Sim(cloneState(state), ctx);
-  if (language.severity === 'minor') {
+  if (language.severity === 'none') {
+    const error = run(sim, action);
+    if (error) return { ok: false, error };
+  } else if (language.severity === 'minor') {
     const dueTick = sim.state.tick + sim.bal.commandDelayTicks;
     sim.state.pending.push({ dueTick, action });
     sim.events.push({ type: 'commandDelayed', dueTick, action });
@@ -649,6 +914,12 @@ export function applyCommand(
     sim.addRole('money', -sim.bal.misunderstoodCost);
     sim.events.push({ type: 'commandMisunderstood', action });
   }
+  if (language.severity !== 'major') {
+    sim.state.today.orders++;
+    sim.events.push({ type: 'orderUnderstood' });
+  }
+  sim.checkUnlocks();
+  updateGoal(sim);
   return { ok: true, state: sim.finish(), events: sim.events };
 }
 

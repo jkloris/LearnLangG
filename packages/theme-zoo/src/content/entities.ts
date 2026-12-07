@@ -34,7 +34,7 @@ export const structures: ThemePackInput['structures'] = [
     cost: { geld: 500 },
     upkeep: { geld: 5 },
     sprite: 'futterstand',
-    stats: { autoFeed: 1 },
+    stats: { feedAssist: 1 },
   },
   {
     id: 'kiosk',
@@ -98,7 +98,7 @@ export const agents: ThemePackInput['agents'] = [
     id: 'tierpfleger',
     itemId: 'tierpfleger',
     role: 'staff',
-    cost: {},
+    cost: { geld: 500 },
     upkeep: { geld: 60 },
     housedIn: [],
     consumes: [],

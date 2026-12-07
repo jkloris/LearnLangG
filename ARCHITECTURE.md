@@ -171,15 +171,15 @@ returned for the UI's feed; they are not stored.
 Hourly: residents get hungrier/thirstier, stress and energy random-walk around a resting
 value (crowding raises stress), happiness drifts toward a target set by needs, health,
 home quality and condition; homes decay; delayed commands come due; events expire or are
-raised. Daily: staff service the neediest homes (feed if a structure has `autoFeed`,
-clean), upkeep is paid (residents' upkeep is paid when fed), visitors = base × appeal ×
+raised, visitors may ask the way. Daily (since M7 nothing is fed or cleaned automatically,
+see ADR-021): unmet goals are recorded, working time resets, the next goal is set, upkeep is paid (residents' upkeep is paid when fed), visitors = base × appeal ×
 satisfaction × buffs, income = tickets + shops, satisfaction drifts toward what the zoo
 offers, rare sickness. Unlocks are permanent once reached and are only announced for
 entities gated by a rule.
 
 Generic semantics come from pack data, not ids: resources have a `role`
 (money/food/satisfaction), agent roles (animal/staff/visitor), structure stats
-(`autoFeed`, `incomePerVisitor`, `satisfaction`), agent stats (`appeal`, `carePerDay`), and
+(`feedAssist`, `incomePerVisitor`, `satisfaction`), agent stats (`appeal`, `carePerDay`), and
 balancing keys with defaults (`game/balance.ts`).
 
 ### ADR-014 Events are bound to the game state
@@ -200,7 +200,7 @@ reading it correctly is what makes the right reaction obvious. Reactions are log
 `Game` (core) wires theme, language engine, learner model (replayed from the log on
 start) and weakness service, and exposes `dispatch`, `answer`, `planMinigame`,
 `academySession`, `openEvents`, `react`. Every action naming a thing (build, add an animal,
-feed) starts a minigame about that word: difficulty = 0.25 + 0.6 × mastery (hints fade,
+feed) starts a minigame about that word: difficulty = 0.45 + 0.5 × mastery (since M7; hints fade,
 time limit 45 s → 20 s), article-picker for ~35 % of gendered nouns, else translate-word.
 The score feeds the action: building quality ×(1 + 0.2 × score), happier new animals,
 more effective feeding. Failing never blocks play, it just gives the base result. A good
@@ -253,7 +253,7 @@ gained three concept slots for this (`wordOrder`, `inflection`, `conjugation`).
 ### ADR-019 Adaptive difficulty
 
 Three dials, all driven by the learner model. Per item: minigame and command difficulty =
-0.25 + 0.6 × mastery (fewer hints, less time, more distractors). Per text: event templates
+0.45 + 0.5 × mastery (since M7; fewer hints, less time, more distractors). Per text: event templates
 above the learner's rough CEFR level (from mean word mastery) get weight ×0.35 (one level
 up) or ×0.1, so most events stay readable while harder ones still appear. Per content:
 event slots and Academy sessions prefer due and weak items (ADR-008).
@@ -263,6 +263,50 @@ mastery, error_count`; RFC 4180, UTF-8 with BOM for spreadsheet apps). Rows come
 core's `itemReport`, which reads article and plural through the `LanguageProfile`
 (gender system, `WRONG_PLURAL` alternate form), so it is not German-specific.
 
+### ADR-020 Grammar-aware templates and exercises (M7)
+
+Sentence templates now carry the grammar. `{slot:form}` picks an inflected form, and
+`{adj:form@noun}` makes an adjective agree with a noun slot (the profile's `agreement`
+gives the gender). `[gap]` marks the part a gap-fill exercise asks for, with either the
+slot's other forms or fixed choices `[im|ins|in den]` as distractors. lang-de derives
+regular verb forms (separable prefixes, linking e, -ieren) and adjective endings
+(weak/mixed/strong); only irregular forms are stored. `LanguageProfile.formError`
+classifies a wrong form (case, number, determiner, verb person) into an error code and
+concept, so the weakness statistics see _which_ grammar went wrong. Packs add `drills`
+(one concept each) for the Academy's grammar sessions, weighted by level × (1 + 3 × error
+rate). Placement quizzes rotate between exercise types (never the same twice in a row) and
+are skipped for words above a mastery threshold.
+
+### ADR-021 Nothing happens by itself: orders and keepers' time (M7)
+
+Feeding, water, cleaning, the vet, toys and calm (`care` with a kind) and hiring are
+orders. Each costs one job of the day's working time (`balance.baseWorkPerDay` + every
+staff member's `carePerDay`); with none left the action fails with `noStaff`. Feeding
+structures only slow hunger (`feedAssist`). Care orders are offered only for homes that
+need them (thresholds in `game/commands.ts`), so the list stays short. Each order action
+has several templates from A1 to B1; one is picked per order and day (stable hash),
+weighted by `levelWeight`. Slots that describe a mood bind only if the residents really are
+in that state, and food slots bind to something they eat.
+
+### ADR-022 The day: briefing, goal, questions (M7)
+
+A day starts with a briefing that the app shows before time runs (`briefingDue`,
+`startDay`; the app also never advances past dawn). Packs define `reports` (German lines
+by agent stat, home condition or resource level), `goals` (build / addAgent / feed /
+orders / questions, with a reward) and `directions`. Goals are picked at dawn and progress
+from domain events (understood orders, answered questions, …). Visitors ask where a home
+is; the answer is the pack's answer template with `{where}` = relation + the nearest
+landmark, computed from the map (the entrance is at the bottom: _vor_ is closer to it).
+Words from the other relations are the distractor tiles, so a wrong direction is a major
+error.
+
+### ADR-023 Event replies are said, not clicked (M7)
+
+Reaction labels have a target-language text. Choosing one is still the comprehension
+answer. If it fits and has at least three words, the player then builds it from tiles
+(`chooseReaction` → `completeReaction`). The grade scales the effects (none → full,
+minor → 60 %, major → nothing, `understood: false`). Unfitting choices resolve at once.
+
 ## Known limitations
 
 - Masculine/neuter genitive singular exists only where stored (animals have it). A
@@ -270,8 +314,8 @@ core's `itemReport`, which reads article and plural through the `LanguageProfile
   break silently.
 - Weather and supplier events have no simulated weather or market behind them; they
   are flavour plus comprehension practice.
-- Reaction labels exist only in the base language.
-- Translate-word supports word items only. Commands cover feeding, building, buying and
-  adding animals; there are no free-form sentences.
-- German item validation only knows nouns' features so far; verbs/adjectives get
-  feature schemas when exercises need them.
+- Translate-word supports word items only. Orders, replies and directions are built from
+  word tiles; there is no free typing of whole sentences.
+- Verb conjugation covers the present, imperative and participle; there is no past tense
+  (Präteritum) or subjunctive yet.
+- Directions know four relations (left/right/behind/front of the nearest landmark).

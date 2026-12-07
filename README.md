@@ -3,12 +3,22 @@
 A browser management game (zoo tycoon) in which the player learns German by playing.
 Understanding German makes you play better; it never blocks basic play.
 
-> Status: **M0–M6 done.** Playable: build a zoo on a Phaser map; every building, animal and
-> feeding starts a short German minigame whose score sets quality; German events need the
-> right reaction (reading comprehension); orders are German sentences built from word
-> tiles (right = now, small slip = later, wrong word = misunderstood); the Academy drills
-> due and weak words; Progress shows mastery, weak spots, unlocks and exports weak words
-> as CSV. Everything adapts to what you know and is saved in the browser.
+> Status: **M0–M7 done.** Playable: build a zoo on a Phaser map. Each day starts with a
+> **morning briefing**: the keepers report in German what needs doing, the director writes
+> a German letter with the day's goal (and reward), and you give the day's orders. Nothing
+> happens by itself: feeding, water, cleaning, the vet, toys and quiet are **orders**,
+> German sentences built from word tiles (right = now, small slip = later, wrong word =
+> misunderstood), limited by your keepers' working time. Orders rise from A1 to B1 with
+> your level (dative and genitive, adjective endings, separable verbs, modal verbs,
+> weil/dass/damit). Events offer German replies: pick the fitting one, then **say it**;
+> how well you say it decides how well it works. Visitors **ask the way**, and you answer
+> with a preposition phrase that matches the map ("links neben dem Gehege der Löwen").
+> New words get a short quiz (rotating types: word choice, gap fill, article, translation);
+> words you know are not quizzed again. The Academy has vocabulary and **grammar** sessions
+> (cases, articles, prepositions, adjective endings, verb forms, separable verbs, word
+> order), weighted towards your weak spots. Progress shows mastery, weak spots and
+> unlocks, and exports weak words as CSV. Content starts at A2/B1. Everything is saved in
+> the browser.
 
 ## Play
 
@@ -23,16 +33,21 @@ npm start          # builds the packages, then serves the app on http://localhos
 packages/
   core/        Pure TypeScript engine: no DOM, no rendering, no German. Fully unit-tested.
                language/   items, exercise contract, grading types, LanguageProfile interface
-               exercises/  translate-word, article-picker, reading-comprehension, sentence-builder
+               exercises/  translate-word, article-picker, word-choice, gap-fill, reading-comprehension,
+                           sentence-builder
                learner/    answer log, FSRS scheduler adapter, learner model, weakness service
                engine/     LanguageEngine facade (create → grade → log → learn)
                theme/      pack schema, validation, templates, unlock rules, LoadedTheme
-               game/       state, rules reducer (actions, ticks, economy, events), commands,
+               game/       state, rules reducer (actions, ticks, economy, events, care, goals,
+                           questions), commands, sentences, daily (briefing, directions),
                            saves, Game facade
   lang-de/     German LanguageProfile: articles, umlaut/ß equivalences, noun capitalisation,
-               declension tables, case-aware wrong-form detection
-  theme-zoo/   Zoo pack: 84 items in 6 vocab sets, 6 animals, 4 structures, 3 resources,
-               17 event templates, 5 commands, 5 unlock rules. CONTENT.md = generated review sheet.
+               declension, adjective endings, verb conjugation (separable prefixes), form-aware
+               error classification
+  theme-zoo/   Zoo pack: 121 items in 8 vocab sets (incl. 21 verbs, 14 adjectives), 6 animals,
+               4 structures, 18 events with German replies, 29 orders, 34 grammar drills,
+               9 report lines, 5 director's goals, directions, 5 unlock rules.
+               CONTENT.md = generated review sheet.
 apps/
   web/         Angular 21 app + Phaser 4 map: renders state, dispatches actions, hosts minigames
 ```

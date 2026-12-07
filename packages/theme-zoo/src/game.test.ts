@@ -1,7 +1,13 @@
 import {
   applyAction,
   bindTemplate,
+  briefingLines,
+  commandOption,
+  commandOptions,
   createInitialState,
+  goalView,
+  questionView,
+  renderTarget,
   createRng,
   createSave,
   InMemorySaveRepository,
@@ -66,6 +72,28 @@ describe('zoo simulation', () => {
     const rng = createRng(5);
     const templates = new Set<string>();
     for (let hour = 0; hour < 24 * 30; hour++) {
+      // nothing happens by itself: every morning the player gives the orders
+      if (hour % 24 === 0) {
+        const orders: GameAction[] = ['s1', 's2'].flatMap((homeUid) => [
+          { type: 'feed', homeUid },
+          { type: 'care', homeUid, kind: 'water' },
+          { type: 'care', homeUid, kind: 'clean' },
+        ]);
+        for (const order of orders) {
+          const r = applyAction(s, order, ctx);
+          if (r.ok) s = r.state;
+        }
+        s = ok(applyAction(s, { type: 'startDay' }, ctx));
+      }
+      for (const q of s.questions) {
+        s = ok(
+          applyAction(
+            s,
+            { type: 'answerQuestion', uid: q.uid, language: { score: 1, severity: 'none' } },
+            ctx,
+          ),
+        );
+      }
       const r = applyAction(s, { type: 'advance', ticks: 1 }, ctx);
       s = ok(r);
       if (!r.ok) continue;
@@ -148,6 +176,112 @@ describe('saves', () => {
       ok: false,
       error: 'save refers to unknown content: drache',
     });
+  });
+});
+
+describe('the zoo day', () => {
+  it('reports what needs doing in German and offers matching care orders', () => {
+    const s = startedZoo();
+    const needy: GameState = {
+      ...s,
+      agents: s.agents.map((a) =>
+        a.homeUid === 's1' ? { ...a, stats: { ...a.stats, hunger: 80, thirst: 70 } } : a,
+      ),
+      structures: s.structures.map((x) => (x.uid === 's2' ? { ...x, condition: 50 } : x)),
+    };
+    const lines = briefingLines(needy, theme).map((l) => l.text);
+    expect(lines).toContain('Die Löwen sind hungrig.');
+    expect(lines).toContain('Die Löwen haben Durst.');
+    expect(lines).toContain('Das Gehege der Affen ist schmutzig.');
+    const orders = commandOptions(needy, theme, 'B1').map((o) => `${o.action.type}:${o.homeUid}`);
+    expect(orders).toContain('care:s1');
+    expect(orders).toContain('feed:s1');
+    expect(lines.every((l) => !l.includes('{'))).toBe(true);
+    expect(briefingLines(startedZoo(), theme).length).toBeGreaterThan(0);
+  });
+
+  it('renders every care and hire order as a grammatical sentence', () => {
+    // care orders are only offered when the animals need them
+    const started = startedZoo();
+    const s: GameState = {
+      ...started,
+      agents: started.agents.map((a) => ({
+        ...a,
+        stats: { ...a.stats, thirst: 70, health: 50, stress: 60 },
+      })),
+      structures: started.structures.map((x) => ({ ...x, condition: 50 })),
+    };
+    const say = (templateId: string, target: string): string => {
+      const option = commandOption(s, theme, templateId, target);
+      const template = theme.pack.commands.find((c) => c.id === templateId);
+      if (!option || !template) throw new Error(`no ${templateId} for ${target}`);
+      return renderTarget(theme, template.text.de ?? '', option.bindings);
+    };
+    expect(say('water-bring', 'loewe')).toBe('Bring den Löwen frisches Wasser!');
+    expect(say('clean-tidy', 'affe')).toBe('Räum das Gehege der Affen auf!');
+    expect(say('vet-call', 'loewe')).toBe('Ruf bitte den Tierarzt für die Löwen!');
+    expect(say('calm-close', 'affe')).toBe('Schließ das Gehege, damit sich die Affen beruhigen!');
+    expect(say('hire-keeper', 'tierpfleger')).toBe('Stell bitte einen Tierpfleger ein!');
+    expect(commandOption(s, theme, 'hire-keeper', 'tierpfleger')?.action).toMatchObject({
+      type: 'addAgent',
+      agent: 'tierpfleger',
+    });
+  });
+
+  it('sets a German goal letter for the day', () => {
+    const s = ok(applyAction(startedZoo(), { type: 'planDay' }, ctx));
+    const goal = goalView(s, theme);
+    expect(goal?.text).toMatch(/^[A-ZÄÖÜ].*\.$/);
+    expect(goal?.text).not.toContain('{');
+  });
+
+  it('asks the way and expects a dative preposition phrase that matches the map', () => {
+    const question = { uid: 'q1', structureUid: 's2', askedTick: 0, expiresTick: 12 };
+    const s: GameState = { ...startedZoo(), questions: [question] };
+    const view = questionView(s, theme, question);
+    if (!view) throw new Error('no question');
+    expect(view.ask.text).toBe('Entschuldigung, wo sind die Affen?');
+    const where = { left: 'links neben', right: 'rechts neben', behind: 'hinter', front: 'vor' }[
+      view.relation
+    ];
+    const answer = renderTarget(theme, view.answerTemplate, view.bindings);
+    // the nearest landmark: a home is named by its residents (genitive)
+    const ref = view.refUid === 's1' ? 'dem Gehege der Löwen' : 'dem Futterstand';
+    expect(answer).toBe(`Die Affen sind ${where} ${ref}.`);
+    expect(view.wrongWords.length).toBeGreaterThan(0);
+  });
+
+  it('turns a fitting event reaction into a German reply to say', async () => {
+    const s = startedZoo();
+    const game = await Game.create({
+      theme,
+      clock: new ManualClock(Date.UTC(2026, 0, 1)),
+      log: new InMemoryAnswerLog(),
+      state: {
+        ...s,
+        events: [
+          {
+            uid: 'e1',
+            templateId: 'animals-want-food',
+            bindings: { animal: 'loewe' as ItemId, food: 'fleisch' as ItemId },
+            raisedTick: s.tick,
+            expiresTick: s.tick + 12,
+            status: 'open',
+          },
+        ],
+      },
+    });
+    const open = game.openEvents()[0];
+    expect(open?.instance.reactions.map((r) => r.targetLabel)).toContain(
+      'Gib den Löwen mehr Fleisch',
+    );
+    const chosen = await game.chooseReaction('e1', 'give', 2000);
+    expect(chosen.reply).toBeDefined();
+    if (!chosen.reply) return;
+    const words = chosen.reply.solution.tokens.map((t) => t.text);
+    const done = await game.completeReaction('e1', 'give', chosen.reply, words, 3000);
+    expect(done.submission.grade.severity).toBe('none');
+    expect(done.action.ok).toBe(true);
   });
 });
 

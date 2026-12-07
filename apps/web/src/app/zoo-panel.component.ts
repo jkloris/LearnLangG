@@ -98,7 +98,9 @@ const STAT_ORDER = ['hunger', 'thirst', 'happiness', 'health', 'stress', 'energy
               </small>
               <span class="spacer"></span>
               @if (h.occupants.length > 0) {
-                <button type="button" (click)="feed(h)">Feed</button>
+                @if (h.s.uid !== selected()) {
+                  <button type="button" (click)="selectHome.emit(h.s.uid)">Orders…</button>
+                }
               } @else {
                 <button type="button" class="link" (click)="demolish(h)">demolish</button>
               }
@@ -194,10 +196,6 @@ export class ZooPanelComponent {
 
   addAgent(def: AgentDef): void {
     void this.actions.addAgent(def);
-  }
-
-  feed(h: HomeView): void {
-    void this.actions.feed(h.s.uid);
   }
 
   demolish(h: HomeView): void {

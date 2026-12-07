@@ -1,5 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { workCapacity } from '@sprachzoo/core';
 import { AcademyComponent } from './academy.component';
+import { BriefingComponent } from './briefing.component';
 import { CommandsComponent } from './commands.component';
 import { EventsPanelComponent } from './events-panel.component';
 import { ExerciseComponent } from './exercise.component';
@@ -14,6 +16,7 @@ type Tab = 'zoo' | 'events' | 'commands' | 'academy' | 'progress';
   selector: 'app-root',
   imports: [
     AcademyComponent,
+    BriefingComponent,
     CommandsComponent,
     EventsPanelComponent,
     ExerciseComponent,
@@ -30,6 +33,9 @@ type Tab = 'zoo' | 'events' | 'commands' | 'academy' | 'progress';
           >
         }
         <span class="spacer"></span>
+        <span class="work" title="Jobs your keepers can still do today"
+          >keepers {{ work().used }}/{{ work().capacity }}</span
+        >
         <span class="clock">{{ clock() }}</span>
         <button type="button" class="link" (click)="save()" [title]="savedLabel()">save</button>
         <button type="button" class="link" (click)="newGame()">new zoo</button>
@@ -87,6 +93,14 @@ type Tab = 'zoo' | 'events' | 'commands' | 'academy' | 'progress';
         <div class="toast" role="status">{{ t }}</div>
       }
 
+      @if (game.briefingDue() && !game.minigame()) {
+        <div class="overlay">
+          <div class="dialog wide">
+            <app-briefing />
+          </div>
+        </div>
+      }
+
       @if (game.minigame(); as m) {
         <div class="overlay">
           <div class="dialog">
@@ -134,9 +148,18 @@ export class App {
     return s ? clockLabel(s.tick, this.game.core.balance.dayTicks) : '';
   });
 
-  readonly openEvents = computed(
-    () => this.game.state()?.events.filter((e) => e.status === 'open').length ?? 0,
-  );
+  readonly openEvents = computed(() => {
+    const s = this.game.state();
+    return (s?.events.filter((e) => e.status === 'open').length ?? 0) + (s?.questions.length ?? 0);
+  });
+
+  readonly work = computed(() => {
+    const s = this.game.state();
+    return {
+      used: s?.workToday ?? 0,
+      capacity: s ? workCapacity(s, this.game.theme) : 0,
+    };
+  });
 
   readonly savedLabel = computed(() => {
     const t = this.game.lastSaved();

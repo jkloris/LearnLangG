@@ -16,6 +16,7 @@ import {
   applyCommand,
   findFreeSpot,
   initializeUnlocks,
+  workCapacity,
   type ActionResult,
   type SimContext,
 } from './rules.js';
@@ -57,7 +58,7 @@ function pack(): ThemePackInput {
         cost: { mono: 50 },
         upkeep: {},
         sprite: 'box',
-        stats: { incomePerVisitor: 2, satisfaction: 1, autoFeed: 1 },
+        stats: { incomePerVisitor: 2, satisfaction: 1, feedAssist: 1 },
       },
     ],
     agents: [
@@ -309,12 +310,12 @@ describe('time', () => {
     expect(GameStateSchema.safeParse(a).success).toBe(true);
   });
 
-  it('lets staff auto-feed hungry residents when a structure allows it', () => {
+  it('feeds nobody automatically; a feeding structure only slows hunger', () => {
     const c = ctx();
     let s = run(zoo(c), [{ type: 'addAgent', agent: 'sxafo' }], c);
     s = run(s, [{ type: 'advance', ticks: 48 }], c);
-    // without a feeding structure, hunger keeps rising
-    expect(s.agents[0]?.stats.hunger).toBeGreaterThan(50);
+    const plain = s.agents[0]?.stats.hunger ?? 0;
+    expect(plain).toBeGreaterThan(50);
     let t = run(
       zoo(c),
       [
@@ -324,7 +325,125 @@ describe('time', () => {
       c,
     );
     t = run(t, [{ type: 'advance', ticks: 48 }], c);
-    expect(t.agents[0]?.stats.hunger).toBe(0);
+    const assisted = t.agents[0]?.stats.hunger ?? 0;
+    expect(assisted).toBeGreaterThan(0);
+    expect(assisted).toBeLessThan(plain);
+  });
+});
+
+describe('keepers and care', () => {
+  it('limits the work per day to the base plus what staff can do', () => {
+    const c = ctx();
+    let s = zoo(c);
+    expect(workCapacity(s, c.theme)).toBe(3);
+    for (let i = 0; i < 3; i++) s = run(s, [{ type: 'feed', homeUid: 's1' }], c);
+    expect(applyAction(s, { type: 'feed', homeUid: 's1' }, c)).toEqual({
+      ok: false,
+      error: 'noStaff',
+    });
+    s = run(s, [{ type: 'addAgent', agent: 'sxafo' }], c);
+    expect(workCapacity(s, c.theme)).toBe(5);
+    expect(applyAction(s, { type: 'feed', homeUid: 's1' }, c).ok).toBe(true);
+    // a new day brings fresh working time
+    s = run(s, [{ type: 'advance', ticks: 24 }], c);
+    expect(s.workToday).toBe(0);
+  });
+
+  it('waters, cleans and calls the vet only when told to', () => {
+    const c = ctx();
+    let s = run(zoo(c), [{ type: 'advance', ticks: 30 }], c);
+    const home = s.structures[0];
+    expect(s.agents[0]?.stats.thirst).toBeGreaterThan(20);
+    expect(home?.condition).toBeLessThan(100);
+    s = run(
+      s,
+      [
+        { type: 'care', homeUid: 's1', kind: 'water' },
+        { type: 'care', homeUid: 's1', kind: 'clean' },
+      ],
+      c,
+    );
+    expect(s.agents[0]?.stats.thirst).toBe(0);
+    expect(s.structures[0]?.condition).toBe(100);
+    const before = s.resources.mono ?? 0;
+    const vet = ok(applyAction(s, { type: 'care', homeUid: 's1', kind: 'vet' }, c));
+    expect(vet.state.resources.mono).toBe(before - 300);
+    expect(vet.events).toContainEqual({ type: 'cared', homeUid: 's1', kind: 'vet', agents: 1 });
+  });
+});
+
+describe('daily goals and visitor questions', () => {
+  const goals: ThemePackInput['goals'] = [
+    {
+      id: 'orders',
+      kind: 'orders',
+      count: 1,
+      reward: { mono: 100 },
+      cefr: 'A1',
+      text: { xx: 'Ordonu!', en: 'Give an order!' },
+    },
+  ];
+
+  it('sets a goal for the day, counts understood orders and pays the reward once', () => {
+    const c = ctx(theme({ goals }));
+    const planned = ok(applyAction(start(c), { type: 'planDay' }, c));
+    expect(planned.events).toContainEqual({ type: 'goalSet', templateId: 'orders' });
+    expect(planned.state.goal).toMatchObject({ templateId: 'orders', progress: 0, required: 1 });
+    const order: GameAction = { type: 'build', structure: 'pordo', x: 0, y: 0 };
+    const r = ok(applyCommand(planned.state, order, { score: 1, severity: 'none' }, c));
+    expect(r.events).toContainEqual({
+      type: 'goalCompleted',
+      templateId: 'orders',
+      reward: { mono: 100 },
+    });
+    expect(r.state.resources.mono).toBe(1000);
+    const again = ok(applyCommand(r.state, { ...order, x: 2 }, { score: 1, severity: 'none' }, c));
+    expect(again.events.some((e) => e.type === 'goalCompleted')).toBe(false);
+  });
+
+  it('misses an unfinished goal at the end of the day', () => {
+    const c = ctx(theme({ goals }));
+    const s = ok(applyAction(start(c), { type: 'planDay' }, c)).state;
+    const r = ok(applyAction(s, { type: 'advance', ticks: 24 }, c));
+    expect(r.events).toContainEqual({ type: 'goalMissed', templateId: 'orders' });
+    expect(r.state.goal?.day).toBe(1);
+  });
+
+  it('rewards right directions and penalises wrong ones', () => {
+    const c = ctx();
+    const s: GameState = {
+      ...zoo(c),
+      questions: [
+        { uid: 'q1', structureUid: 's1', askedTick: 0, expiresTick: 12 },
+        { uid: 'q2', structureUid: 's1', askedTick: 0, expiresTick: 12 },
+      ],
+    };
+    const right = ok(
+      applyAction(
+        s,
+        { type: 'answerQuestion', uid: 'q1', language: { score: 1, severity: 'none' } },
+        c,
+      ),
+    );
+    expect(right.state.resources.gxojo).toBe((s.resources.gxojo ?? 0) + 3);
+    expect(right.state.today.questions).toBe(1);
+    const wrong = ok(
+      applyAction(right.state, { type: 'answerQuestion', uid: 'q2', language: FAILED_OUTCOME }, c),
+    );
+    expect(wrong.events).toContainEqual({ type: 'questionAnswered', uid: 'q2', correct: false });
+    expect(wrong.state.resources.gxojo).toBe((s.resources.gxojo ?? 0) + 1);
+    expect(wrong.state.questions).toHaveLength(0);
+  });
+
+  it('lets unanswered questions expire with a small penalty', () => {
+    const c = ctx();
+    const s: GameState = {
+      ...zoo(c),
+      questions: [{ uid: 'q1', structureUid: 's1', askedTick: 0, expiresTick: 2 }],
+    };
+    const r = ok(applyAction(s, { type: 'advance', ticks: 3 }, c));
+    expect(r.events.some((e) => e.type === 'questionExpired')).toBe(true);
+    expect(r.state.questions).toHaveLength(0);
   });
 });
 
@@ -371,8 +490,19 @@ describe('events', () => {
       uid: 'e99',
       reactionId: 'feed',
       appropriate: true,
+      understood: true,
     });
     expect(good.state.agents[0]?.stats.hunger).toBeLessThan(s.agents[0]?.stats.hunger ?? 0);
+    // a misunderstood reply resolves the event but has no effect
+    const garbled = ok(
+      applyAction(
+        withEvent,
+        { type: 'react', eventUid: 'e99', reactionId: 'feed', language: FAILED_OUTCOME },
+        c,
+      ),
+    );
+    expect(garbled.state.agents[0]?.stats.hunger).toBe(s.agents[0]?.stats.hunger);
+    expect(garbled.events).toContainEqual(expect.objectContaining({ understood: false }));
     const bad = ok(
       applyAction(withEvent, { type: 'react', eventUid: 'e99', reactionId: 'sell' }, c),
     );

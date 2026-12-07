@@ -44,6 +44,7 @@ export * from './theme/validate.js';
 // simulation
 export * from './game/balance.js';
 export * from './game/commands.js';
+export * from './game/daily.js';
 export * from './game/events.js';
 export * from './game/game.js';
 export * from './game/minigame.js';

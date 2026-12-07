@@ -26,6 +26,14 @@ export interface Balance {
   readonly commandDelayTicks: number;
   /** Money lost when a command is misunderstood. */
   readonly misunderstoodCost: number;
+  /** Care orders the zoo manages per day without any hired keepers. */
+  readonly baseWorkPerDay: number;
+  readonly vetCost: number;
+  readonly enrichCost: number;
+  /** Hunger growth multiplier while a feeding-assist structure exists. */
+  readonly feedAssistFactor: number;
+  readonly questionChancePerDay: number;
+  readonly questionLifetimeTicks: number;
   lowThreshold(resourceId: string): number;
   /** Money per unit, or undefined if the resource can't be bought. */
   price(resourceId: string): number | undefined;
@@ -54,6 +62,12 @@ export function balanceOf(pack: ThemePack): Balance {
     academyBuffCap: n('academy.buffCap', 0.15),
     commandDelayTicks: n('command.delayTicks', 3),
     misunderstoodCost: n('command.misunderstoodCost', 50),
+    baseWorkPerDay: n('staff.baseWorkPerDay', 3),
+    vetCost: n('care.vetCost', 300),
+    enrichCost: n('care.enrichCost', 150),
+    feedAssistFactor: n('care.feedAssistFactor', 0.7),
+    questionChancePerDay: n('question.chancePerDay', 2),
+    questionLifetimeTicks: n('question.lifetimeTicks', 12),
     lowThreshold: (id) => n(`resource.lowThreshold.${id}`, 0),
     price: (id) => b[`resource.price.${id}`],
   };

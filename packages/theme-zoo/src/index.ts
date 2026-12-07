@@ -1,6 +1,7 @@
 import { loadTheme, type LoadedTheme, type ThemePackInput } from '@sprachzoo/core';
 import { germanProfile } from '@sprachzoo/lang-de';
 import { commands } from './content/commands.js';
+import { directions, goals, reports } from './content/daily.js';
 import { descriptors } from './content/descriptors.js';
 import { drills } from './content/drills.js';
 import { agents, assets, balancing, resources, structures } from './content/entities.js';
@@ -11,7 +12,7 @@ import { items, vocabSets } from './content/vocabulary.js';
 /** Raw zoo pack data (German for English speakers). Validate with `loadZooTheme`. */
 export const zooPack: ThemePackInput = {
   id: 'zoo',
-  version: '0.4.0',
+  version: '0.5.0',
   name: { de: 'Sprachzoo', en: 'Language Zoo' },
   languages: { target: 'de', base: 'en' },
   items,
@@ -24,6 +25,9 @@ export const zooPack: ThemePackInput = {
   unlockRules,
   commands,
   drills,
+  reports,
+  goals,
+  directions,
   assets,
   balancing,
 };

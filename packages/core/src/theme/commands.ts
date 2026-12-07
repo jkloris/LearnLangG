@@ -13,9 +13,18 @@ export interface CommandTarget {
 export function commandTargets(pack: ThemePack, action: CommandAction): CommandTarget[] {
   switch (action) {
     case 'feed':
+    case 'water':
+    case 'clean':
+    case 'vet':
+    case 'enrich':
+    case 'calm':
     case 'addAgent':
       return pack.agents
         .filter((a) => a.housedIn.length > 0)
+        .map((a) => ({ id: a.id, itemId: a.itemId }));
+    case 'hire':
+      return pack.agents
+        .filter((a) => a.role === 'staff')
         .map((a) => ({ id: a.id, itemId: a.itemId }));
     case 'build':
       return pack.structures.map((s) => ({ id: s.id, itemId: s.itemId }));

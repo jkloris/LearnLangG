@@ -74,7 +74,7 @@ export const StructureDefSchema = z.strictObject({
   sprite: ContentIdSchema,
   /**
    * Numbers the simulation reads by name:
-   * `autoFeed` (> 0: staff can feed residents automatically),
+   * `feedAssist` (> 0: residents of the zoo get hungry 30 % slower),
    * `incomePerVisitor` (shops), `satisfaction` (added to the satisfaction target).
    */
   stats: StatsSchema,
@@ -101,7 +101,7 @@ export const AgentDefSchema = z.strictObject({
   /** Learning items for what it consumes (e.g. food words). */
   consumes: z.array(ItemIdSchema),
   sprite: ContentIdSchema,
-  /** Read by name: `appeal` (residents: draws visitors), `carePerDay` (staff: homes fed per day). */
+  /** Read by name: `appeal` (residents: draws visitors), `carePerDay` (staff: care orders per day). */
   stats: StatsSchema,
 });
 export type AgentDef = z.infer<typeof AgentDefSchema>;
@@ -134,7 +134,11 @@ export type Effect = z.infer<typeof EffectSchema>;
 
 export const ReactionSchema = z.strictObject({
   id: ContentIdSchema,
-  /** Per language; may use the event's slots, e.g. "Feed the {animal:pl}". */
+  /**
+   * Per language; may use the event's slots, e.g. "Feed the {animal:pl}". With a
+   * target-language label the player reads the options in that language and
+   * says the chosen reply (word tiles); the base-language label is the translation.
+   */
   label: LocalizedSchema,
   /**
    * Whether this is a sensible reaction to the event text. Either fixed, or
@@ -202,7 +206,22 @@ export type UnlockRule = z.infer<typeof UnlockRuleSchema>;
 
 // ---------------------------------------------------------------- commands
 
-export const COMMAND_ACTIONS = ['feed', 'build', 'addAgent', 'buy'] as const;
+/**
+ * `feed` and the care actions (`water` … `calm`) are about the residents of one
+ * home and take keepers' time; `hire` adds staff.
+ */
+export const COMMAND_ACTIONS = [
+  'feed',
+  'water',
+  'clean',
+  'vet',
+  'enrich',
+  'calm',
+  'build',
+  'addAgent',
+  'hire',
+  'buy',
+] as const;
 export type CommandAction = (typeof COMMAND_ACTIONS)[number];
 
 const SlotsSchema = z.record(z.string().regex(/^[a-zA-Z][\w-]*$/u), SlotSchema);
@@ -249,6 +268,68 @@ export const DrillSchema = z.strictObject({
 });
 export type Drill = z.infer<typeof DrillSchema>;
 
+// ---------------------------------------------------------------- morning briefing
+
+/**
+ * A line of the morning report, shown when the zoo is in a state:
+ * - `agent`: the residents of a home have `stat` in [min, max] (mean), slot `animal`
+ * - `structure`: a home's `condition` is in [min, max], slot `animal` (its residents)
+ * - `resource`: `resource` is in [min, max]
+ * - `calm`: nothing else to report
+ */
+export const ReportTemplateSchema = z.strictObject({
+  id: ContentIdSchema,
+  cefr: CefrSchema,
+  when: z.enum(['agent', 'structure', 'resource', 'calm']),
+  stat: z.string().min(1).optional(),
+  resource: ContentIdSchema.optional(),
+  min: z.number().optional(),
+  max: z.number().optional(),
+  text: LocalizedSchema,
+});
+export type ReportTemplate = z.infer<typeof ReportTemplateSchema>;
+
+/**
+ * The director's request for the day, read in the target language:
+ * - `build` / `addAgent`: build / acquire one `target` (slot `{target}`); if
+ *   `target` is omitted, any unlocked one is chosen
+ * - `feed`: feed a resident species (`{target}`) today
+ * - `orders`: give `count` orders that are understood
+ * - `questions`: answer `count` visitor questions
+ */
+export const GoalTemplateSchema = z.strictObject({
+  id: ContentIdSchema,
+  kind: z.enum(['build', 'addAgent', 'feed', 'orders', 'questions']),
+  target: ContentIdSchema.optional(),
+  count: z.number().int().positive().default(1),
+  reward: AmountsSchema,
+  cefr: CefrSchema,
+  text: LocalizedSchema,
+});
+export type GoalTemplate = z.infer<typeof GoalTemplateSchema>;
+
+/**
+ * Visitors ask the way; the player answers with a preposition phrase that
+ * matches the map. Slots: `animal` (residents asked about), `place` (a structure
+ * asked about), `ref` (the landmark), `refAnimal` (its residents). In answers,
+ * `{where}` stands for the relation followed by the landmark phrase.
+ */
+export const DirectionsSchema = z.strictObject({
+  askResidents: LocalizedSchema,
+  askPlace: LocalizedSchema,
+  answerResidents: LocalizedSchema,
+  answerPlace: LocalizedSchema,
+  refPlace: LocalizedSchema,
+  refResidents: LocalizedSchema,
+  relations: z.strictObject({
+    left: LocalizedSchema,
+    right: LocalizedSchema,
+    behind: LocalizedSchema,
+    front: LocalizedSchema,
+  }),
+});
+export type Directions = z.infer<typeof DirectionsSchema>;
+
 // ---------------------------------------------------------------- pack
 
 export const ThemePackSchema = z.strictObject({
@@ -266,6 +347,9 @@ export const ThemePackSchema = z.strictObject({
   unlockRules: z.array(UnlockRuleSchema),
   commands: z.array(CommandTemplateSchema).default([]),
   drills: z.array(DrillSchema).default([]),
+  reports: z.array(ReportTemplateSchema).default([]),
+  goals: z.array(GoalTemplateSchema).default([]),
+  directions: DirectionsSchema.optional(),
   assets: z.record(ContentIdSchema, AssetSchema),
   /** Free-form tuning numbers read by the simulation. */
   balancing: z.record(z.string().min(1), z.number()),

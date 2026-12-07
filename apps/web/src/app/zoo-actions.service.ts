@@ -61,19 +61,6 @@ export class ZooActions {
     });
   }
 
-  /** Feeding quizzes one of the foods the residents eat. */
-  async feed(homeUid: string): Promise<void> {
-    const state = this.game.state();
-    const first = state?.agents.find((a) => a.homeUid === homeUid);
-    const foods = first ? (this.game.theme.agent(first.defId)?.consumes ?? []) : [];
-    const food = foods[Math.floor(Math.random() * foods.length)];
-    const language =
-      food === undefined
-        ? undefined
-        : await this.game.playMinigame(food, `Feed: ${this.name(food)}`);
-    this.game.dispatch({ type: 'feed', homeUid, ...(language ? { language } : {}) });
-  }
-
   demolish(uid: string): void {
     this.game.dispatch({ type: 'demolish', uid });
   }

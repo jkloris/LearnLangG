@@ -7,6 +7,7 @@ const V2 = 'syntax.verb-second';
 const SUBCLAUSE = 'syntax.subordinate-clauses';
 const MODAL = 'syntax.modal-verbs';
 const PREP = 'grammar.prepositions';
+const SEP = 'grammar.separable-verbs';
 
 /**
  * Orders given as German sentences built from word tiles, mostly A2–B1. For
@@ -166,5 +167,176 @@ export const commands: ThemePackInput['commands'] = [
     },
     concepts: [PREP],
     distractors: ['Bestellt', 'Bestellen'],
+  },
+
+  // ------------------------------------------------------------ water
+  {
+    id: 'water-bring',
+    action: 'water',
+    cefr: 'A2',
+    text: {
+      de: 'Bring {target:dat.pl.def} frisches Wasser!',
+      en: 'Bring the {target:pl} fresh water!',
+    },
+    concepts: [CASE],
+    distractors: ['Bringt', 'Bringen'],
+  },
+  {
+    id: 'water-refill',
+    action: 'water',
+    cefr: 'B1',
+    text: {
+      de: 'Füll bitte den Wassertrog {target:gen.pl.def} auf!',
+      en: 'Please refill the water trough of the {target:pl}!',
+    },
+    concepts: [SEP, CASE],
+    distractors: ['Füllt', 'auffüllen'],
+  },
+  {
+    id: 'water-thirsty',
+    action: 'water',
+    cefr: 'B1',
+    text: {
+      de: 'Die {mood:nom.pl.def@target} {target:nom.pl} brauchen sofort Wasser.',
+      en: 'The {mood} {target:pl} need water right away.',
+    },
+    slots: { mood: { items: ['durstig'] } },
+    concepts: [ADJ],
+    distractors: ['braucht', 'brauchst'],
+  },
+
+  // ------------------------------------------------------------ clean
+  {
+    id: 'clean-tidy',
+    action: 'clean',
+    cefr: 'A2',
+    text: {
+      de: 'Räum das Gehege {target:gen.pl.def} auf!',
+      en: 'Tidy up the enclosure of the {target:pl}!',
+    },
+    concepts: [SEP, CASE],
+    distractors: ['Räumt', 'aufräumen'],
+  },
+  {
+    id: 'clean-must',
+    action: 'clean',
+    cefr: 'B1',
+    text: {
+      de: 'Wir müssen das Gehege {target:gen.pl.def} heute putzen.',
+      en: 'We have to clean the enclosure of the {target:pl} today.',
+    },
+    concepts: [MODAL],
+    distractors: ['muss', 'geputzt'],
+  },
+  {
+    id: 'clean-before',
+    action: 'clean',
+    cefr: 'B1',
+    text: {
+      de: 'Putz das Gehege {target:gen.pl.def}, bevor die Besucher kommen!',
+      en: 'Clean the enclosure of the {target:pl} before the visitors come!',
+    },
+    concepts: [SUBCLAUSE],
+    distractors: ['Putzt', 'kommt'],
+  },
+
+  // ------------------------------------------------------------ vet
+  {
+    id: 'vet-call',
+    action: 'vet',
+    cefr: 'A2',
+    text: {
+      de: 'Ruf bitte den Tierarzt für {target:acc.pl.def}!',
+      en: 'Please call the vet for the {target:pl}!',
+    },
+    concepts: [PREP],
+    distractors: ['Ruft', 'Rufen'],
+  },
+  {
+    id: 'vet-examine',
+    action: 'vet',
+    cefr: 'B1',
+    text: {
+      de: 'Der Tierarzt soll {target:acc.pl.def} heute untersuchen.',
+      en: 'The vet should examine the {target:pl} today.',
+    },
+    concepts: [MODAL],
+    distractors: ['sollen', 'untersucht'],
+  },
+
+  // ------------------------------------------------------------ enrich
+  {
+    id: 'enrich-toys',
+    action: 'enrich',
+    cefr: 'A2',
+    text: {
+      de: 'Gib {target:dat.pl.def} neues Spielzeug!',
+      en: 'Give the {target:pl} new toys!',
+    },
+    concepts: [CASE],
+    distractors: ['Gibt', 'Geben'],
+  },
+  {
+    id: 'enrich-bored',
+    action: 'enrich',
+    cefr: 'B1',
+    text: {
+      de: 'Die {mood:nom.pl.def@target} {target:nom.pl} brauchen neues Spielzeug.',
+      en: 'The {mood} {target:pl} need new toys.',
+    },
+    slots: { mood: { items: ['gelangweilt', 'traurig'] } },
+    concepts: [ADJ],
+    distractors: ['braucht', 'brauchst'],
+  },
+
+  // ------------------------------------------------------------ calm
+  {
+    id: 'calm-rest',
+    action: 'calm',
+    cefr: 'A2',
+    text: {
+      de: 'Lass {target:acc.pl.def} heute in Ruhe!',
+      en: 'Leave the {target:pl} in peace today!',
+    },
+    distractors: ['Lasst', 'Lassen'],
+  },
+  {
+    id: 'calm-close',
+    action: 'calm',
+    cefr: 'B1',
+    text: {
+      de: 'Schließ das Gehege, damit sich {target:nom.pl.def} beruhigen!',
+      en: 'Close the enclosure so that the {target:pl} calm down!',
+    },
+    concepts: [SUBCLAUSE],
+    distractors: ['Schließt', 'beruhigt'],
+  },
+
+  // ------------------------------------------------------------ staff
+  {
+    id: 'hire-need',
+    action: 'hire',
+    cefr: 'A2',
+    text: { de: 'Wir brauchen {target:acc.sg.indef}.', en: 'We need a {target:sg}.' },
+    distractors: ['braucht', 'brauche'],
+  },
+  {
+    id: 'hire-keeper',
+    action: 'hire',
+    cefr: 'B1',
+    text: { de: 'Stell bitte {target:acc.sg.indef} ein!', en: 'Please hire a {target:sg}!' },
+    concepts: [SEP],
+    distractors: ['Stellt', 'einstellen'],
+  },
+  {
+    id: 'hire-because',
+    action: 'hire',
+    cefr: 'B1',
+    text: {
+      de: 'Wir stellen {target:acc.sg.indef} ein, weil wir zu viel Arbeit haben.',
+      en: 'We are hiring a {target:sg} because we have too much work.',
+    },
+    concepts: [SEP, SUBCLAUSE],
+    distractors: ['stellt', 'hat'],
   },
 ];

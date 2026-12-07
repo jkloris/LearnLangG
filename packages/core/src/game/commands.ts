@@ -10,7 +10,14 @@ import { slotCandidates } from '../theme/validate.js';
 import { matchesDescriptors } from './events.js';
 import { fits, findFreeSpot } from './rules.js';
 import { renderBase, tileExercise, type Bindings } from './sentences.js';
-import type { AgentInstance, GameAction, GameState } from './state.js';
+import {
+  CARE_KINDS,
+  type AgentInstance,
+  type CareKind,
+  type GameAction,
+  type GameState,
+  type StructureInstance,
+} from './state.js';
 
 /** One order the player can give right now. */
 export interface CommandOption {
@@ -54,18 +61,38 @@ function occupants(state: GameState, uid: string): AgentInstance[] {
   return state.agents.filter((a) => a.homeUid === uid);
 }
 
-/** The homes housing only `target` animals, neediest (by `stat`) first. */
-function homesOf(state: GameState, target: CommandTarget, stat: string): string[] {
+const mean = (occ: readonly AgentInstance[], stat: string): number =>
+  occ.reduce((sum, a) => sum + (a.stats[stat] ?? 0), 0) / occ.length;
+
+/**
+ * How much a home needs each kind of care (0..100), and from which need on the
+ * order is offered (so the list only shows what makes sense).
+ */
+const CARE_NEED: Readonly<
+  Record<CareKind, { need: (occ: AgentInstance[], s: StructureInstance) => number; from: number }>
+> = {
+  water: { need: (occ) => mean(occ, 'thirst'), from: 30 },
+  clean: { need: (_, s) => 100 - s.condition, from: 20 },
+  vet: { need: (occ) => 100 - Math.min(...occ.map((a) => a.stats.health ?? 100)), from: 20 },
+  enrich: { need: (occ) => 100 - mean(occ, 'happiness'), from: 40 },
+  calm: { need: (occ) => mean(occ, 'stress'), from: 40 },
+};
+
+/** The homes housing only `target` animals with their need, neediest first. */
+function homesOf(
+  state: GameState,
+  target: CommandTarget,
+  need: (occ: AgentInstance[], s: StructureInstance) => number,
+): { uid: string; need: number }[] {
   return state.structures
     .map((s) => ({ s, occ: occupants(state, s.uid) }))
     .filter(({ occ }) => occ.length > 0 && occ.every((a) => a.defId === target.id))
-    .map(({ s, occ }) => ({
-      uid: s.uid,
-      need: occ.reduce((sum, a) => sum + (a.stats[stat] ?? 0), 0) / occ.length,
-    }))
-    .sort((a, b) => b.need - a.need || a.uid.localeCompare(b.uid))
-    .map((h) => h.uid);
+    .map(({ s, occ }) => ({ uid: s.uid, need: need(occ, s) }))
+    .sort((a, b) => b.need - a.need || a.uid.localeCompare(b.uid));
 }
+
+const isCare = (action: string): action is CareKind =>
+  (CARE_KINDS as readonly string[]).includes(action);
 
 /** The concrete action a command would trigger, or null if it isn't possible now. */
 function subjectFor(
@@ -74,9 +101,21 @@ function subjectFor(
   state: GameState,
   theme: LoadedTheme,
 ): Subject | null {
-  switch (template.action) {
+  const kind = template.action;
+  if (isCare(kind)) {
+    const { need, from } = CARE_NEED[kind];
+    const home = homesOf(state, target, need).find((h) => h.need >= from)?.uid;
+    return home
+      ? {
+          action: { type: 'care', homeUid: home, kind },
+          residents: occupants(state, home),
+          homeUid: home,
+        }
+      : null;
+  }
+  switch (kind) {
     case 'feed': {
-      const home = homesOf(state, target, 'hunger')[0];
+      const home = homesOf(state, target, (occ) => mean(occ, 'hunger'))[0]?.uid;
       return home
         ? {
             action: { type: 'feed', homeUid: home },
@@ -84,6 +123,11 @@ function subjectFor(
             homeUid: home,
           }
         : null;
+    }
+    case 'hire': {
+      const def = theme.agent(target.id);
+      if (!def || !state.unlocked.agents.includes(def.id)) return null;
+      return { action: { type: 'addAgent', agent: def.id }, residents: [] };
     }
     case 'addAgent': {
       const def = theme.agent(target.id);
@@ -256,7 +300,9 @@ export function commandStillPossible(
     const def = theme.structure(a.structure);
     return def !== undefined && fits(state, theme, def, a.x, a.y);
   }
-  if (a.type === 'feed') return state.structures.some((s) => s.uid === a.homeUid);
+  if (a.type === 'feed' || a.type === 'care') {
+    return state.structures.some((s) => s.uid === a.homeUid);
+  }
   return true;
 }
 

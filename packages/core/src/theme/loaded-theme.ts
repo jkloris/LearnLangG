@@ -19,6 +19,10 @@ export interface ReactionInstance {
   readonly id: string;
   /** In the base language. */
   readonly label: string;
+  /** In the target language, if the pack has it: what the player says. */
+  readonly targetLabel?: string;
+  /** The unrendered target-language label (a template over the event's slots). */
+  readonly targetSource?: string;
   readonly appropriate: boolean;
   readonly effects: readonly Effect[];
 }
@@ -161,9 +165,13 @@ export class LoadedTheme {
       reactions: template.reactions.map((r) => {
         const rule = r.appropriate;
         const bound = typeof rule === 'boolean' ? undefined : bindings[rule.slot];
+        const targetSource = r.label[this.targetLang];
         return {
           id: r.id,
           label: render(r.label[this.baseLang], this.baseLang),
+          ...(targetSource !== undefined
+            ? { targetLabel: render(targetSource, this.targetLang), targetSource }
+            : {}),
           appropriate:
             typeof rule === 'boolean' ? rule : bound !== undefined && rule.items.includes(bound),
           effects: r.effects,

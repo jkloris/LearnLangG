@@ -23,6 +23,15 @@ import { WeaknessService } from '../learner/weakness-service.js';
 import type { EventInstance, LoadedTheme } from '../theme/loaded-theme.js';
 import { ruleStatus, type RuleStatus } from '../theme/unlocks.js';
 import { balanceOf, type Balance } from './balance.js';
+import {
+  briefingLines,
+  goalView,
+  questionView,
+  type GoalView,
+  type Line,
+  type QuestionView,
+} from './daily.js';
+import { sentenceWords } from '../theme/sentence.js';
 import { createGapFill, GAP_FILL } from '../exercises/gap-fill.js';
 import { createWordChoice } from '../exercises/word-choice.js';
 import type { ExerciseTypeId } from '../language/ids.js';
@@ -60,6 +69,7 @@ import {
   initializeUnlocks,
   type ActionResult,
   type SimContext,
+  workCapacity,
 } from './rules.js';
 import { createInitialState, type ActiveEvent, type GameAction, type GameState } from './state.js';
 
@@ -91,6 +101,14 @@ export interface ReactionResult {
 }
 
 export type StateListener = (state: GameState, result: ActionResult) => void;
+
+export interface Briefing {
+  readonly day: number;
+  readonly lines: readonly Line[];
+  readonly goal: GoalView | undefined;
+  /** Care orders used / possible today. */
+  readonly work: { readonly used: number; readonly capacity: number };
+}
 
 /**
  * Wires the simulation to the language side: one object the app talks to.
@@ -437,7 +455,144 @@ export class Game {
     return { submission, action };
   }
 
+  // ---------------------------------------------------------------- the day
+
+  /** Today's index (0-based). */
+  get day(): number {
+    return Math.floor(this.current.tick / this.balance.dayTicks);
+  }
+
+  /** Whether today's morning briefing hasn't been finished: time should wait for it. */
+  briefingDue(): boolean {
+    return this.current.briefedDay < this.day;
+  }
+
+  /**
+   * The morning report, the director's goal and how much the keepers can do
+   * today. Read-only: goals are set at dawn (and by `planDay` for a new or
+   * loaded game).
+   */
+  briefing(): Briefing {
+    const capacity = workCapacity(this.current, this.theme);
+    return {
+      day: this.day,
+      lines: briefingLines(this.current, this.theme),
+      goal: goalView(this.current, this.theme),
+      work: { used: this.current.workToday, capacity },
+    };
+  }
+
+  /** Ends the briefing; time runs again. */
+  startDay(): ActionResult {
+    return this.dispatch({ type: 'startDay' });
+  }
+
+  /** Open visitor questions, each answerable from the current map. */
+  questions(): QuestionView[] {
+    return this.current.questions
+      .map((q) => questionView(this.current, this.theme, q))
+      .filter((v) => v !== undefined);
+  }
+
+  /** The answer as word tiles; wrong direction words are among them. */
+  questionExercise(view: QuestionView): SentenceBuilderExercise {
+    const difficulty = minigameDifficulty(
+      this.model.masteryOf(Object.values(view.bindings), this.options.clock.now()),
+      this.minigameConfig,
+    );
+    return tileExercise(
+      this.theme,
+      {
+        target: view.answerTemplate,
+        instruction: view.ask.text,
+        wrongWords: view.wrongWords,
+      },
+      view.bindings,
+      this.languageRng,
+      this.drillIds,
+      difficulty,
+    );
+  }
+
+  /** Grades the answer (context `event`); the visitor is pleased, or sent the wrong way. */
+  async answerQuestion(
+    view: QuestionView,
+    exercise: SentenceBuilderExercise,
+    tiles: readonly string[],
+    responseTimeMs: number,
+  ): Promise<{ submission: SubmissionResult; action: ActionResult }> {
+    const submission = await this.answer(exercise, tiles, 'event', responseTimeMs);
+    const action = this.dispatch({
+      type: 'answerQuestion',
+      uid: view.uid,
+      language: languageOutcome(submission.grade),
+    });
+    return { submission, action };
+  }
+
   // ---------------------------------------------------------------- events
+
+  /**
+   * Choosing a reaction is a reading-comprehension answer. If it fits and the
+   * pack has it in the target language, the player then says it (word tiles,
+   * see `completeReaction`); otherwise it takes effect now.
+   */
+  async chooseReaction(
+    eventUid: string,
+    reactionId: string,
+    responseTimeMs: number,
+  ): Promise<{
+    submission: SubmissionResult;
+    instance: EventInstance;
+    reply?: SentenceBuilderExercise;
+    action?: ActionResult;
+  }> {
+    const event = this.current.events.find((e) => e.uid === eventUid && e.status === 'open');
+    if (!event) throw new Error(`event "${eventUid}" is not open`);
+    const instance = this.theme.instantiateEvent(event.templateId, event.bindings);
+    const exercise = comprehensionExercise(instance, `${event.uid}-${reactionId}`);
+    const submission = await this.answer(exercise, reactionId, 'event', responseTimeMs);
+    const reaction = instance.reactions.find((r) => r.id === reactionId);
+    if (
+      reaction?.appropriate &&
+      reaction.targetSource !== undefined &&
+      sentenceWords(reaction.targetLabel ?? '').length >= 3
+    ) {
+      const difficulty = minigameDifficulty(
+        this.model.masteryOf(instance.itemIds, this.options.clock.now()),
+        this.minigameConfig,
+      );
+      const reply = tileExercise(
+        this.theme,
+        { target: reaction.targetSource, instruction: reaction.label },
+        event.bindings,
+        this.languageRng,
+        this.drillIds,
+        difficulty,
+      );
+      return { submission, instance, reply };
+    }
+    const action = this.dispatch({ type: 'react', eventUid, reactionId });
+    return { submission, instance, action };
+  }
+
+  /** Grades the spoken reply; how well it was said decides how well it works. */
+  async completeReaction(
+    eventUid: string,
+    reactionId: string,
+    reply: SentenceBuilderExercise,
+    tiles: readonly string[],
+    responseTimeMs: number,
+  ): Promise<{ submission: SubmissionResult; action: ActionResult }> {
+    const submission = await this.answer(reply, tiles, 'event', responseTimeMs);
+    const action = this.dispatch({
+      type: 'react',
+      eventUid,
+      reactionId,
+      language: languageOutcome(submission.grade),
+    });
+    return { submission, action };
+  }
 
   openEvents(): OpenEvent[] {
     return this.current.events

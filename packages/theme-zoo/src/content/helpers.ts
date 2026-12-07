@@ -136,14 +136,18 @@ export function phrase(
   };
 }
 
-/** Reaction offered for an event. `appropriate` may depend on which item fills a slot. */
+/**
+ * Reaction offered for an event: what the player says (German) and its English
+ * translation. `appropriate` may depend on which item fills a slot.
+ */
 export function reaction(
   id: string,
+  de: string,
   en: string,
   appropriate: ReactionInput['appropriate'],
   effects: readonly EffectInput[] = [],
 ): ReactionInput {
-  return { id, label: { en }, appropriate, effects: [...effects] };
+  return { id, label: { de, en }, appropriate, effects: [...effects] };
 }
 
 export function when(slot: string, ...items: string[]): { slot: string; items: string[] } {

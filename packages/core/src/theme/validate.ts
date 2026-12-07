@@ -14,7 +14,10 @@ import { gapIssues, sentenceWords, splitGap, withoutGap } from './sentence.js';
 import {
   ThemePackSchema,
   type CommandTemplate,
+  type Directions,
   type Drill,
+  type GoalTemplate,
+  type ReportTemplate,
   type EventTemplate,
   type Slot,
   type ThemePack,
@@ -76,6 +79,17 @@ class PackChecker {
       this.pack.drills.map((d) => d.id),
     );
     for (const d of this.pack.drills) this.checkDrill(d);
+    this.unique(
+      'report',
+      this.pack.reports.map((r) => r.id),
+    );
+    for (const r of this.pack.reports) this.checkReport(r);
+    this.unique(
+      'goal',
+      this.pack.goals.map((g) => g.id),
+    );
+    for (const g of this.pack.goals) this.checkGoal(g);
+    if (this.pack.directions) this.checkDirections(this.pack.directions);
     this.checkUnlocks();
     return this.issues;
   }
@@ -420,6 +434,104 @@ class PackChecker {
       sentenceWords(source).length < 3
     ) {
       this.issue(`${where}: a word-order drill needs at least three words`);
+    }
+  }
+
+  private itemsOf(ids: readonly string[]): LearningItem[] {
+    return ids.flatMap((id) => {
+      const item = this.items.get(id);
+      return item ? [item] : [];
+    });
+  }
+
+  /** Items naming residents (animals) and landmark structures (not paths). */
+  private residentItems(): LearningItem[] {
+    return this.itemsOf(this.pack.agents.filter((a) => a.housedIn.length > 0).map((a) => a.itemId));
+  }
+
+  private landmarkItems(): LearningItem[] {
+    return this.itemsOf(
+      this.pack.structures.filter((s) => s.category !== 'path').map((s) => s.itemId),
+    );
+  }
+
+  private checkReport(r: ReportTemplate): void {
+    const where = `report "${r.id}"`;
+    if (r.when === 'agent' && r.stat === undefined) this.issue(`${where} needs a stat`);
+    if (r.when === 'resource' && !this.resources.has(r.resource ?? '')) {
+      this.issue(`${where} needs a known resource`);
+    }
+    const slots = new Map<string, LearningItem[]>();
+    if (r.when === 'agent' || r.when === 'structure') slots.set('animal', this.residentItems());
+    this.checkSentence(where, r.text, slots);
+  }
+
+  private checkGoal(g: GoalTemplate): void {
+    const where = `goal "${g.id}"`;
+    const slots = new Map<string, LearningItem[]>();
+    if (g.kind === 'build') {
+      if (g.target !== undefined && !this.structures.has(g.target)) {
+        this.issue(`${where} targets unknown structure "${g.target}"`);
+      }
+      const def = this.pack.structures.find((s) => s.id === g.target);
+      slots.set('target', def ? this.itemsOf([def.itemId]) : this.landmarkItems());
+    } else if (g.kind === 'addAgent' || g.kind === 'feed') {
+      if (g.target !== undefined && !this.agents.has(g.target)) {
+        this.issue(`${where} targets unknown agent "${g.target}"`);
+      }
+      const def = this.pack.agents.find((a) => a.id === g.target);
+      slots.set('target', def ? this.itemsOf([def.itemId]) : this.residentItems());
+    } else if (g.target !== undefined) {
+      this.issue(`${where}: "${g.kind}" goals have no target`);
+    }
+    for (const id of Object.keys(g.reward)) {
+      if (!this.resources.has(id)) this.issue(`${where} rewards unknown resource "${id}"`);
+    }
+    this.checkSentence(where, g.text, slots);
+  }
+
+  private checkDirections(d: Directions): void {
+    const residents = this.residentItems();
+    const places = this.landmarkItems();
+    const slots = (names: readonly string[]): Map<string, LearningItem[]> => {
+      const all: Record<string, LearningItem[]> = {
+        animal: residents,
+        place: places,
+        ref: places,
+        refAnimal: residents,
+      };
+      return new Map(names.map((n) => [n, all[n] ?? []]));
+    };
+    this.checkSentence('directions.askResidents', d.askResidents, slots(['animal']));
+    this.checkSentence('directions.askPlace', d.askPlace, slots(['place']));
+    const answers = [
+      ['answerResidents', d.answerResidents, 'animal'],
+      ['answerPlace', d.answerPlace, 'place'],
+    ] as const;
+    const refs = [
+      ['refPlace', d.refPlace, ['ref']],
+      ['refResidents', d.refResidents, ['ref', 'refAnimal']],
+    ] as const;
+    for (const [name, answer, subject] of answers) {
+      if (!Object.values(answer).every((t) => t.includes('{where}'))) {
+        this.issue(`directions.${name} must contain {where} in every language`);
+        continue;
+      }
+      for (const [refName, ref, refSlots] of refs) {
+        for (const [rel, relation] of Object.entries(d.relations)) {
+          const text = Object.fromEntries(
+            Object.entries(answer).map(([lang, t]) => [
+              lang,
+              t.replace('{where}', `${relation[lang] ?? ''} ${ref[lang] ?? ''}`),
+            ]),
+          );
+          this.checkSentence(
+            `directions.${name} (${rel}, ${refName})`,
+            text,
+            slots([subject, ...refSlots]),
+          );
+        }
+      }
     }
   }
 

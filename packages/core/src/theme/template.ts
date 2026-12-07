@@ -141,5 +141,7 @@ export function renderTemplate(
     }
     out += token.capitalize ? capitalizeFirst(value, locale) : value;
   }
+  // English "a" before a vowel-initial filler: "a {x}" → "an enclosure".
+  if (locale === 'en') out = out.replace(/\b([Aa]) (?=[aeiou])/g, '$1n ');
   return { ok: true, text: out };
 }

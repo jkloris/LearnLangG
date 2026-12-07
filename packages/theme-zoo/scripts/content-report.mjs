@@ -1,5 +1,5 @@
-// Writes CONTENT.md: every word with its German forms and every event with a
-// sample rendering, for native-speaker review. Run after `npm run build`:
+// Writes CONTENT.md: every word with its German forms, every event with a sample
+// rendering and its replies, and every sentence template, for native-speaker review. Run after `npm run build`:
 //   npm run content:report -w @sprachzoo/theme-zoo
 import { writeFileSync } from 'node:fs';
 import { germanProfile } from '@sprachzoo/lang-de';
@@ -64,8 +64,39 @@ for (const template of theme.pack.eventTemplates) {
     if (seen.has(event.text)) continue;
     seen.add(event.text);
     lines.push(`- ${event.text}  _(${event.translation})_`);
+    for (const r of event.reactions) {
+      lines.push(`  - ${r.appropriate ? '✓' : '✗'} ${r.targetLabel ?? ''}  _(${r.label})_`);
+    }
   }
   lines.push('');
+}
+
+/** A table of raw templates: `{slot:form}` placeholders, `[gap]`s and `@agreement` as written. */
+const templates = (title, rows) => {
+  lines.push(`## ${title}`, '', '| Id | CEFR | German | English |', '| --- | --- | --- | --- |');
+  const esc = (t) => (t ?? '').replaceAll('|', '\\|');
+  for (const r of rows) {
+    lines.push(`| ${r.id} | ${r.cefr ?? ''} | \`${esc(r.text.de)}\` | ${esc(r.text.en)} |`);
+  }
+  lines.push('');
+};
+templates('Orders (commands)', theme.pack.commands);
+templates('Grammar drills', theme.pack.drills);
+templates('Morning report lines', theme.pack.reports);
+templates('Director’s goals', theme.pack.goals);
+const d = theme.pack.directions;
+if (d) {
+  templates('Directions (visitor questions)', [
+    ...[
+      'askResidents',
+      'askPlace',
+      'answerResidents',
+      'answerPlace',
+      'refPlace',
+      'refResidents',
+    ].map((id) => ({ id, text: d[id] })),
+    ...Object.entries(d.relations).map(([id, text]) => ({ id: `relation ${id}`, text })),
+  ]);
 }
 
 lines.push('## Unlocks', '');
