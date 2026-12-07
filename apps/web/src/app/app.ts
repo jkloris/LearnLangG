@@ -48,6 +48,29 @@ const WIDE: ReadonlySet<PanelId> = new Set(['events', 'academy', 'progress']);
           >
           <span class="clock">{{ clock() }}</span>
           <button type="button" class="link" (click)="save()" [title]="savedLabel()">save</button>
+          <button
+            type="button"
+            class="link"
+            (click)="backup()"
+            title="Download your zoo and learning history as a file"
+          >
+            backup
+          </button>
+          <button
+            type="button"
+            class="link"
+            (click)="restoreFile.click()"
+            title="Load a backup file (replaces the current zoo and history)"
+          >
+            restore
+          </button>
+          <input
+            #restoreFile
+            type="file"
+            accept=".json,application/json"
+            hidden
+            (change)="restore(restoreFile)"
+          />
           <button type="button" class="link" (click)="newGame()">new zoo</button>
           <span class="speed">
             @for (sp of speeds; track sp) {
@@ -251,6 +274,41 @@ export class App {
   async save(): Promise<void> {
     await this.game.save();
     this.game.note('Game saved', 'info');
+  }
+
+  async backup(): Promise<void> {
+    const data = await this.game.backup();
+    const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `sprachzoo-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    this.game.note(`Backup downloaded (${data.answers.length} answers)`, 'good');
+  }
+
+  async restore(input: HTMLInputElement): Promise<void> {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    let raw: unknown;
+    try {
+      raw = JSON.parse(await file.text());
+    } catch {
+      this.game.note(`Could not restore: ${file.name} is not a backup file`, 'bad');
+      return;
+    }
+    if (
+      !confirm(
+        `Restore ${file.name}? Your current zoo and learning history are replaced by the backup's.`,
+      )
+    )
+      return;
+    if (await this.game.restore(raw)) {
+      this.ui.stopTool();
+      this.ui.selected.set(undefined);
+      this.ui.panel.set(undefined);
+    }
   }
 
   async newGame(): Promise<void> {

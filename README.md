@@ -55,6 +55,9 @@ Understanding German makes you play better; it never blocks basic play.
 > moments get a celebration card. Progress shows zoo statistics and income by source. In the
 > Academy a word you already know can be **marked as mastered** (button, M, or Alt+M while typing): it stops
 > coming up for a while, and a wrong answer later brings it back.
+>
+> **backup** in the top bar downloads the zoo and the whole answer history as one JSON
+> file; **restore** loads such a file (checked first, then it replaces both).
 
 ## Play
 

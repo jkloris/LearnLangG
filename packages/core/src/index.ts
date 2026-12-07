@@ -57,5 +57,6 @@ export * from './game/minigame.js';
 export * from './game/progress.js';
 export * from './game/rules.js';
 export * from './game/save.js';
+export * from './game/backup.js';
 export * from './game/sentences.js';
 export * from './game/state.js';

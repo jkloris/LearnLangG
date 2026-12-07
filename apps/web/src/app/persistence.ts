@@ -49,6 +49,14 @@ export class DexieAnswerLog implements AnswerLog {
   all(): Promise<AnswerRecord[]> {
     return this.db.answers.orderBy('timestamp').toArray();
   }
+
+  /** Replaces the whole history (restoring a backup), all or nothing. */
+  async replaceAll(records: readonly AnswerRecord[]): Promise<void> {
+    await this.db.transaction('rw', this.db.answers, async () => {
+      await this.db.answers.clear();
+      await this.db.answers.bulkAdd([...records]);
+    });
+  }
 }
 
 export class DexieSaveRepository implements SaveRepository {

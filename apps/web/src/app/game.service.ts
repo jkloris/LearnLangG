@@ -1,6 +1,9 @@
 import { computed, Injectable, signal, type OnDestroy } from '@angular/core';
 import {
+  createBackup,
   createSave,
+  parseBackup,
+  type Backup,
   FAILED_OUTCOME,
   Game,
   InMemoryAnswerLog,
@@ -175,6 +178,49 @@ export class GameService implements OnDestroy {
     await this.launch(this.answerLog ?? new InMemoryAnswerLog(), undefined);
     this.note('A new zoo! Your vocabulary progress carries over.', 'good');
     await this.save();
+  }
+
+  /** The zoo and the whole answer history, as one file's content. */
+  async backup(): Promise<Backup> {
+    return createBackup(
+      createSave(this.core.state, this.theme, Date.now()),
+      await this.allAnswers(),
+      Date.now(),
+    );
+  }
+
+  /**
+   * Replaces the zoo and the answer history with a backup's. Checks the whole
+   * file first: a bad file changes nothing.
+   */
+  async restore(raw: unknown): Promise<boolean> {
+    const parsed = parseBackup(raw, this.theme);
+    if (!parsed.ok) {
+      this.note(`Could not restore the backup: ${parsed.error}`, 'bad');
+      return false;
+    }
+    const { save, answers } = parsed.backup;
+    clearTimeout(this.saveTimer);
+    this.saveTimer = undefined;
+    let log: AnswerLog;
+    if (this.answerLog && this.saves) {
+      await this.answerLog.replaceAll(answers);
+      await this.saves.save(AUTOSAVE, save);
+      log = this.answerLog;
+    } else {
+      const memory = new InMemoryAnswerLog();
+      for (const a of answers) await memory.append(a);
+      log = memory;
+    }
+    this.feed.set([]);
+    this.interruption.set(false);
+    this.minigame.set(undefined);
+    this.holdTime.set(false);
+    await this.launch(log, save.state);
+    const when = new Date(parsed.backup.createdAt).toLocaleString();
+    this.note(`Backup from ${when} restored (${answers.length} answers)`, 'good');
+    this.lastSaved.set(Date.now());
+    return true;
   }
 
   /** All answers, oldest first (only with persistent storage). */
