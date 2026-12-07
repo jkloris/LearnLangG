@@ -42,7 +42,10 @@ Understanding German makes you play better; it never blocks basic play.
 > sites**: the workers finish them when you order it in German (bigger ones take several
 > orders, spread over days). Later the zoo grows into **new areas**: a farm (2★), a polar
 > world (3★), a tropical house (4★) and an aquarium (5★). Each area is opened by research
-> (Wissen, money and its own words) and brings 4–5 animals that share one home.
+> (Wissen, money and its own words) and brings 4–5 animals that share one home. New kinds
+> of **orders** come with a better zoo: upgrades ("Baut das Café aus!", from 2★),
+> feeding shows for the visitors (from 3★), and moving animals into a bigger new home. A
+> vet (der Tierarzt) can be hired once the words for illness are known.
 >
 > A wrong answer means nothing is bought. Known words are typed, not picked; gaps are
 > typed first, with choices on request. Structures can be moved and resized, and things in

@@ -223,6 +223,20 @@ export const GameActionSchema = z.discriminatedUnion('type', [
     uid: Uid,
     language: LanguageOutcomeSchema.optional(),
   }),
+  /** A feeding show for the visitors at a home, today (one per home and day). */
+  z.strictObject({
+    type: z.literal('show'),
+    homeUid: Uid,
+    language: LanguageOutcomeSchema.optional(),
+  }),
+  /** All animals of one species move from one home to another. */
+  z.strictObject({
+    type: z.literal('relocate'),
+    agent: z.string().min(1),
+    from: Uid,
+    to: Uid,
+    language: LanguageOutcomeSchema.optional(),
+  }),
   z.strictObject({ type: z.literal('setPrice'), uid: Uid, price: z.enum(PRICE_LEVELS) }),
   /** A new look for a structure (an unlocked skin), or back to the default (null). */
   z.strictObject({ type: z.literal('setSkin'), uid: Uid, skin: z.string().min(1).nullable() }),
@@ -323,7 +337,12 @@ export const GameStateSchema = z.strictObject({
   questions: z.array(VisitorQuestionSchema).default([]),
   /** Today's counts, for goals. */
   today: z
-    .strictObject({ orders: NonNegInt, questions: NonNegInt })
+    .strictObject({
+      orders: NonNegInt,
+      questions: NonNegInt,
+      /** Homes that had a feeding show today. */
+      shows: z.array(Uid).optional(),
+    })
     .default({ orders: 0, questions: 0 }),
   /** Daily jobs the keepers do each morning without being told. */
   routines: z.array(RoutineSchema).default([]),

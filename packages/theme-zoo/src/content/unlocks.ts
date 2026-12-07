@@ -37,6 +37,9 @@ export const unlockRules: ThemePackInput['unlockRules'] = [
     3,
   ),
 
+  // ------------------------------------------------------------ staff
+  rule('agent', 'tierarzt', ['tierarzt', 'krank', 'gesund', 'untersuchen'], TIER.known, 3),
+
   // ------------------------------------------------------------ first buildings
   rule(
     'structure',

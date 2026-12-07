@@ -261,6 +261,16 @@ function care() {
     act({ type: 'addAgent', agent: 'tierpfleger' });
   if ((s.resources.futter ?? 0) < 80 && money() > 500)
     act({ type: 'buy', resource: 'futter', amount: 100 });
+  // One vet once there is one to hire.
+  if (s.unlocked.agents.includes('tierarzt') && !s.agents.some((a) => a.defId === 'tierarzt')) {
+    if (money() > 5000) act({ type: 'addAgent', agent: 'tierarzt' });
+  }
+  // Feeding shows with the time left (from three stars).
+  if (s.bestStars >= 3) {
+    for (const home of homes()) {
+      if (occupants(home.uid).length > 0) act({ type: 'show', homeUid: home.uid, language: GOOD });
+    }
+  }
 }
 
 // ------------------------------------------------------------------ play

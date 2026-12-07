@@ -94,6 +94,14 @@ export type DomainEvent =
       readonly left: number;
     }
   | { readonly type: 'constructed'; readonly uid: string; readonly defId: string }
+  | { readonly type: 'showHeld'; readonly homeUid: string; readonly visitors: number }
+  | {
+      readonly type: 'relocated';
+      readonly agent: string;
+      readonly from: string;
+      readonly to: string;
+      readonly count: number;
+    }
   | {
       readonly type: 'painted';
       /** Null: ground on the open land (or in several places at once). */
@@ -230,7 +238,9 @@ export type ActionError =
   /** Still a construction site: the workers must finish it first. */
   | 'underConstruction'
   /** Not a construction site (nothing left to build). */
-  | 'notSite';
+  | 'notSite'
+  /** That home already had its show today. */
+  | 'alreadyToday';
 
 export type ActionResult =
   | { readonly ok: true; readonly state: GameState; readonly events: readonly DomainEvent[] }
@@ -289,6 +299,10 @@ function run(sim: Sim, action: GameAction): ActionError | null {
       return upgrade(sim, action.uid, action.language);
     case 'construct':
       return construct(sim, action.uid, action.language);
+    case 'show':
+      return show(sim, action.homeUid, action.language);
+    case 'relocate':
+      return relocate(sim, action.agent, action.from, action.to, action.language);
     case 'setPrice':
       return setPrice(sim, action.uid, action.price);
     case 'setSkin':
@@ -411,6 +425,65 @@ function construct(
     sim.count('constructed');
     sim.events.push({ type: 'constructed', uid, defId: s.defId });
   }
+  return null;
+}
+
+/**
+ * A feeding show: the keepers feed a home's animals in front of the visitors.
+ * More visitors today (up to a cap for all shows) and a little satisfaction;
+ * one show per home and day, from the day's work time.
+ */
+function show(
+  sim: Sim,
+  homeUid: string,
+  language: LanguageOutcome | undefined,
+): ActionError | null {
+  const home = sim.state.structures.find((x) => x.uid === homeUid);
+  if (!home) return 'unknown';
+  if (sim.occupants(homeUid).length === 0) return 'nobodyHome';
+  const today = sim.state.today.shows ?? [];
+  if (today.includes(homeUid)) return 'alreadyToday';
+  if (language?.severity === 'major') return 'misunderstood';
+  const noTime = useWork(sim);
+  if (noTime) return noTime;
+  sim.state.today = { ...sim.state.today, shows: [...today, homeUid] };
+  const value = round2(
+    Math.min(sim.bal.showCap, (sim.state.buffs.show ?? 0) + sim.bal.showVisitors),
+  );
+  sim.state.buffs.show = value;
+  const satisfaction = sim.resourceByRole('satisfaction');
+  if (satisfaction) sim.add(satisfaction.id, sim.bal.showSatisfaction);
+  sim.count('shows');
+  sim.events.push({ type: 'showHeld', homeUid, visitors: value });
+  return null;
+}
+
+/** Every animal of a species moves to another home that can take them all. */
+function relocate(
+  sim: Sim,
+  agent: string,
+  from: string,
+  to: string,
+  language: LanguageOutcome | undefined,
+): ActionError | null {
+  const target = sim.state.structures.find((x) => x.uid === to);
+  const moving = sim.state.agents.filter((a) => a.homeUid === from && a.defId === agent);
+  if (!target || from === to || moving.length === 0) return 'unknown';
+  const problem = houseProblem(sim.state, sim.theme, agent, target);
+  if (problem) return problem;
+  const room = capacityOf(sim.theme, target) - sim.occupants(to).length;
+  if (room < moving.length) return 'homeFull';
+  if (language?.severity === 'major') return 'misunderstood';
+  const noTime = useWork(sim);
+  if (noTime) return noTime;
+  for (const a of moving) a.homeUid = to;
+  // Routines belong to the home: they go with the last residents.
+  if (sim.occupants(from).length === 0) {
+    sim.state.routines = sim.state.routines.map((r) =>
+      r.homeUid === from ? { ...r, homeUid: to } : r,
+    );
+  }
+  sim.events.push({ type: 'relocated', agent, from, to, count: moving.length });
   return null;
 }
 
@@ -1404,7 +1477,7 @@ function endOfDay(sim: Sim): void {
           bal.visitorsBasePerDay *
             Math.min(bal.visitorCap, appeal / 10) *
             (0.5 + satisfaction / 100) *
-            (1 + (state.buffs.appeal ?? 0)),
+            (1 + (state.buffs.appeal ?? 0) + (state.buffs.show ?? 0)),
         );
   const shopIncome = built.reduce(
     (sum, b) =>
@@ -1436,6 +1509,8 @@ function endOfDay(sim: Sim): void {
   };
   const income = Object.values(breakdown).reduce((a, b) => a + b, 0);
   sim.addRole('money', income);
+  // Shows were for today's visitors.
+  delete state.buffs.show;
 
   // Satisfaction drifts toward what the zoo offers.
   if (satisfactionDef) {
@@ -1465,6 +1540,14 @@ function endOfDay(sim: Sim): void {
     sim.add(satisfactionDef.id, (target - satisfaction) * 0.2);
   }
 
+  // Vets on the staff look after everyone a little each day.
+  const heal = agentsWithRole(state, theme, 'staff').reduce(
+    (sum, a) => sum + (theme.agent(a.defId)?.stats.healPerDay ?? 0),
+    0,
+  );
+  if (heal > 0) {
+    for (const a of residentList) a.stats.health = clamp((a.stats.health ?? 0) + heal);
+  }
   // Occasional illness; then the life cycle (age, deaths, young).
   for (const a of residentList) {
     if (sim.rng.next() < bal.sicknessChancePerDay)

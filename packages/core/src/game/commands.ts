@@ -8,7 +8,8 @@ import type { LoadedTheme } from '../theme/loaded-theme.js';
 import type { CommandTemplate, Slot } from '../theme/theme-pack.js';
 import { slotCandidates } from '../theme/validate.js';
 import { matchesDescriptors } from './events.js';
-import { findFreeSpot, fits, houseProblem } from './layout.js';
+import { upgradeCost } from './economy.js';
+import { areaOf, capacityOf, findFreeSpot, fits, houseProblem } from './layout.js';
 import { renderBase, tileExercise, type Bindings } from './sentences.js';
 import {
   CARE_KINDS,
@@ -63,6 +64,14 @@ function occupants(state: GameState, uid: string): AgentInstance[] {
   return state.agents.filter((a) => a.homeUid === uid);
 }
 
+/** The 	arget animals of a home (a shared house has others too). */
+function residentsOf(state: GameState, uid: string, target: CommandTarget): AgentInstance[] {
+  return occupants(state, uid).filter((a) => a.defId === target.id);
+}
+
+const canAfford = (state: GameState, cost: Readonly<Record<string, number>>): boolean =>
+  Object.entries(cost).every(([id, n]) => (state.resources[id] ?? 0) >= n);
+
 const mean = (occ: readonly AgentInstance[], stat: string): number =>
   occ.reduce((sum, a) => sum + (a.stats[stat] ?? 0), 0) / occ.length;
 
@@ -80,7 +89,7 @@ const CARE_NEED: Readonly<
   calm: { need: (occ) => mean(occ, 'stress'), from: 40 },
 };
 
-/** The homes housing only `target` animals with their need, neediest first. */
+/** The homes where `target` animals live (shared houses too), neediest first. */
 function homesOf(
   state: GameState,
   target: CommandTarget,
@@ -88,7 +97,7 @@ function homesOf(
 ): { uid: string; need: number }[] {
   return state.structures
     .map((s) => ({ s, occ: occupants(state, s.uid) }))
-    .filter(({ occ }) => occ.length > 0 && occ.every((a) => a.defId === target.id))
+    .filter(({ occ }) => occ.some((a) => a.defId === target.id))
     .map(({ s, occ }) => ({ uid: s.uid, need: need(occ, s) }))
     .sort((a, b) => b.need - a.need || a.uid.localeCompare(b.uid));
 }
@@ -116,7 +125,7 @@ function subjectFor(
     return home
       ? {
           action: { type: 'care', homeUid: home, kind },
-          residents: occupants(state, home),
+          residents: residentsOf(state, home, target),
           homeUid: home,
         }
       : null;
@@ -133,7 +142,7 @@ function subjectFor(
       return home
         ? {
             action: { type: 'setRoutine', homeUid: home, kind: routine },
-            residents: occupants(state, home),
+            residents: residentsOf(state, home, target),
             homeUid: home,
           }
         : null;
@@ -143,7 +152,7 @@ function subjectFor(
       return home
         ? {
             action: { type: 'feed', homeUid: home },
-            residents: occupants(state, home),
+            residents: residentsOf(state, home, target),
             homeUid: home,
           }
         : null;
@@ -185,7 +194,59 @@ function subjectFor(
           }
         : null;
     }
+    case 'upgrade': {
+      // The first finished one of this kind the zoo can afford to improve.
+      const s = state.structures.find((x) => {
+        const cost =
+          x.defId === target.id && x.site === undefined ? upgradeCost(theme, x) : undefined;
+        return cost !== undefined && canAfford(state, cost);
+      });
+      return s ? { action: { type: 'upgrade', uid: s.uid }, residents: [], homeUid: s.uid } : null;
+    }
+    case 'show': {
+      const shown = state.today.shows ?? [];
+      const home = homesOf(state, target, () => 0).find((h) => !shown.includes(h.uid))?.uid;
+      return home
+        ? {
+            action: { type: 'show', homeUid: home },
+            residents: residentsOf(state, home, target),
+            homeUid: home,
+          }
+        : null;
+    }
+    case 'relocate':
+      return relocation(state, theme, target);
   }
+}
+
+/**
+ * Moving `target` animals into a bigger home: an empty one of the right kind
+ * with room for all of them, larger than where they live now (the largest).
+ */
+function relocation(state: GameState, theme: LoadedTheme, target: CommandTarget): Subject | null {
+  for (const { uid } of homesOf(state, target, () => 0)) {
+    const from = state.structures.find((s) => s.uid === uid);
+    if (!from) continue;
+    const moving = residentsOf(state, uid, target);
+    const to = state.structures
+      .filter(
+        (s) =>
+          s.uid !== uid &&
+          occupants(state, s.uid).length === 0 &&
+          houseProblem(state, theme, target.id, s) === null &&
+          capacityOf(theme, s) >= moving.length &&
+          areaOf(theme, s) > areaOf(theme, from),
+      )
+      .sort((a, b) => areaOf(theme, b) - areaOf(theme, a))[0];
+    if (to) {
+      return {
+        action: { type: 'relocate', agent: target.id, from: uid, to: to.uid },
+        residents: moving,
+        homeUid: to.uid,
+      };
+    }
+  }
+  return null;
 }
 
 /**
@@ -224,6 +285,10 @@ function bindCommand(
   return out;
 }
 
+/** Orders of some kinds come only with a better zoo (the best rating reached). */
+const starsReached = (state: GameState, t: CommandTemplate): boolean =>
+  t.minStars === undefined || state.bestStars >= t.minStars;
+
 const CEFR_ORDER: readonly Cefr[] = ['A1', 'A2', 'B1', 'B2'];
 
 /**
@@ -253,6 +318,7 @@ export function commandOptions(
   const options: CommandOption[] = [];
   const byAction = new Map<string, CommandTemplate[]>();
   for (const t of theme.pack.commands) {
+    if (!starsReached(state, t)) continue;
     byAction.set(t.action, [...(byAction.get(t.action) ?? []), t]);
   }
   for (const [action, templates] of byAction) {
@@ -308,7 +374,7 @@ export function commandOption(
   const target = template
     ? commandTargets(theme.pack, template.action).find((t) => t.id === targetId)
     : undefined;
-  if (!template || !target) return undefined;
+  if (!template || !target || !starsReached(state, template)) return undefined;
   const subject = subjectFor(template, target, state, theme);
   if (!subject) return undefined;
   const day = Math.floor(state.tick / dayTicks);

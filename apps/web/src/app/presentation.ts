@@ -107,6 +107,9 @@ export const COMMAND_ICONS: Readonly<Record<CommandAction, string>> = {
   addAgent: '🐾',
   hire: '👷',
   buy: '🛒',
+  upgrade: '⬆',
+  show: '🎪',
+  relocate: '🚚',
 };
 
 /** The icon for a command template (by its id). */
@@ -193,6 +196,16 @@ export function describeEvent(
       };
     case 'constructed':
       return { text: `${entityName(theme, 'structure', e.defId)} is finished!`, tone: 'good' };
+    case 'showHeld':
+      return {
+        text: `Feeding show! Today +${Math.round(e.visitors * 100)} % visitors from shows.`,
+        tone: 'good',
+      };
+    case 'relocated':
+      return {
+        text: `${entityName(theme, 'agent', e.agent)} moved into their new home (${e.count}).`,
+        tone: 'good',
+      };
     case 'agentAdded':
       return { text: `Welcome, ${entityName(theme, 'agent', e.defId)}!`, tone: 'good' };
     case 'agentBorn':

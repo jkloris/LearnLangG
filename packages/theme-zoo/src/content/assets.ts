@@ -27,6 +27,7 @@ export const assets: ThemePackInput['assets'] = {
   nashorn: image('nashorn', '#9aa0a6'),
   besucher: image('besucher', '#4a90d9'),
   tierpfleger: image('tierpfleger', '#3c8d40'),
+  tierarzt: { kind: 'shape', shape: 'circle', color: '#e8f0f8', label: 'TA' },
   gehege: { kind: 'shape', shape: 'square', color: '#d8c38a' },
   futterstand: image('futterstand', '#c0703a'),
   kiosk: image('kiosk', '#d94a6a'),

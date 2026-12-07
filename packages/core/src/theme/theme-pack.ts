@@ -359,6 +359,12 @@ export const COMMAND_ACTIONS = [
   'addAgent',
   'hire',
   'buy',
+  /** A bigger, better {target} building (the next level). */
+  'upgrade',
+  /** A feeding show for visitors at the home of the {target} animals. */
+  'show',
+  /** The {target} animals move into a bigger empty home. */
+  'relocate',
 ] as const;
 export type CommandAction = (typeof COMMAND_ACTIONS)[number];
 
@@ -382,6 +388,8 @@ export const CommandTemplateSchema = z.strictObject({
   slots: SlotsSchema.default({}),
   concepts: z.array(ConceptIdSchema).default([]),
   distractors: z.array(z.string().min(1)).default([]),
+  /** The order is offered only from this best star rating on (new kinds of orders later). */
+  minStars: z.number().int().min(1).max(5).optional(),
 });
 export type CommandTemplate = z.infer<typeof CommandTemplateSchema>;
 

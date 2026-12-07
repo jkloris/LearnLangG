@@ -451,4 +451,137 @@ export const commands: ThemePackInput['commands'] = [
     concepts: [SEP, SUBCLAUSE],
     distractors: ['stellt', 'hat'],
   },
+
+  // ------------------------------------------------------------ upgrades (from 2 stars)
+  {
+    id: 'upgrade',
+    action: 'upgrade',
+    cefr: 'A2',
+    minStars: 2,
+    text: { de: 'Baut {target:acc.sg.def} aus!', en: 'Expand the {target:sg}!' },
+    concepts: [SEP],
+    distractors: ['Baue', 'ausbaut'],
+  },
+  {
+    id: 'upgrade-bigger',
+    action: 'upgrade',
+    cefr: 'A2',
+    minStars: 2,
+    text: {
+      de: 'Macht {target:acc.sg.def} größer und schöner!',
+      en: 'Make the {target:sg} bigger and nicer!',
+    },
+    distractors: ['Mach', 'großer'],
+  },
+  {
+    id: 'upgrade-because',
+    action: 'upgrade',
+    cefr: 'B1',
+    minStars: 2,
+    text: {
+      de: 'Wir bauen {target:acc.sg.def} aus, weil so viele Besucher kommen.',
+      en: 'We are expanding the {target:sg} because so many visitors are coming.',
+    },
+    concepts: [SEP, SUBCLAUSE],
+    distractors: ['baut', 'kommt'],
+  },
+  {
+    id: 'upgrade-should',
+    action: 'upgrade',
+    cefr: 'B1',
+    minStars: 2,
+    text: {
+      de: '{^target:nom.sg.def} soll nächste Woche größer werden.',
+      en: 'The {target:sg} is to get bigger next week.',
+    },
+    concepts: [MODAL],
+    distractors: ['sollen', 'wird'],
+  },
+
+  // ------------------------------------------------------------ feeding shows (from 3 stars)
+  // The keepers feed animals in front of the visitors: more visitors today.
+  {
+    id: 'show',
+    action: 'show',
+    cefr: 'A2',
+    minStars: 3,
+    text: {
+      de: 'Zeigt den Besuchern die Fütterung {target:gen.pl.def}!',
+      en: 'Show the visitors how the {target:pl} are fed!',
+    },
+    concepts: [CASE],
+    distractors: ['Zeig', 'Besucher'],
+  },
+  {
+    id: 'show-three',
+    action: 'show',
+    cefr: 'A2',
+    minStars: 3,
+    text: {
+      de: 'Um drei Uhr füttern wir {target:acc.pl.def} vor den Besuchern.',
+      en: 'At three o’clock we feed the {target:pl} in front of the visitors.',
+    },
+    concepts: [V2, PREP],
+    distractors: ['füttert', 'dem'],
+  },
+  {
+    id: 'show-explain',
+    action: 'show',
+    cefr: 'B1',
+    minStars: 3,
+    text: {
+      de: 'Die Tierpfleger erklären den Besuchern, was {target:nom.pl.def} gern fressen.',
+      en: 'The keepers explain to the visitors what the {target:pl} like to eat.',
+    },
+    concepts: [SUBCLAUSE],
+    distractors: ['erklärt', 'frisst'],
+  },
+  {
+    id: 'show-afternoon',
+    action: 'show',
+    cefr: 'B1',
+    minStars: 3,
+    text: {
+      de: 'Heute Nachmittag soll es eine Show bei {target:dat.pl.def} geben.',
+      en: 'This afternoon there is to be a show at the {target:pl}.',
+    },
+    concepts: [MODAL, PREP],
+    distractors: ['gibt', 'sollen'],
+  },
+
+  // ------------------------------------------------------------ moving animals
+  // Offered when a bigger empty home of the right kind is ready.
+  {
+    id: 'relocate',
+    action: 'relocate',
+    cefr: 'A2',
+    text: {
+      de: 'Bringt {target:acc.pl.def} ins neue Gehege!',
+      en: 'Take the {target:pl} to the new enclosure!',
+    },
+    concepts: [PREP],
+    distractors: ['Bring', 'im'],
+  },
+  {
+    id: 'relocate-space',
+    action: 'relocate',
+    cefr: 'B1',
+    text: {
+      de: '{^target:nom.pl.def} brauchen mehr Platz, deshalb ziehen sie heute um.',
+      en: 'The {target:pl} need more space, so they are moving today.',
+    },
+    concepts: [SEP, V2],
+    distractors: ['braucht', 'umziehen'],
+  },
+  {
+    id: 'relocate-because',
+    action: 'relocate',
+    cefr: 'B1',
+    text: {
+      de: 'Weil das alte Gehege zu klein ist, bringen wir {target:acc.pl.def} ins größere.',
+      en: 'Because the old enclosure is too small, we take the {target:pl} to the bigger one.',
+    },
+    concepts: [SUBCLAUSE],
+    distractors: ['sind', 'bringt'],
+  },
 ];

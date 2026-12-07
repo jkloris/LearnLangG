@@ -22,6 +22,8 @@ export function commandTargets(pack: ThemePack, action: CommandAction): CommandT
     case 'waterRoutine':
     case 'cleanRoutine':
     case 'addAgent':
+    case 'show':
+    case 'relocate':
       return pack.agents
         .filter((a) => a.housedIn.length > 0)
         .map((a) => ({ id: a.id, itemId: a.itemId }));
@@ -31,6 +33,7 @@ export function commandTargets(pack: ThemePack, action: CommandAction): CommandT
         .map((a) => ({ id: a.id, itemId: a.itemId }));
     case 'build':
     case 'construct':
+    case 'upgrade':
       return pack.structures.map((s) => ({ id: s.id, itemId: s.itemId }));
     case 'buy':
       return pack.resources

@@ -512,6 +512,30 @@ After 5 stars the zoo had nothing left to open. Four areas now carry the later g
   and 53. Money is spent until the end (10–30k instead of 180k at day 90), and the
   zoo still gains species after day 60.
 
+### ADR-036 New kinds of orders as the zoo grows
+
+Orders were feeding, care, building and buying from day one, so the later game had
+nothing new to say. Three command actions were added, plus one staff member:
+
+- **`upgrade`** ("Baut den Kiosk aus!"): the next level of a finished building the zoo
+  can afford. It uses the existing upgrade action.
+- **`show`** ("Zeigt den Besuchern die Fütterung der Pinguine!"): a feeding show at a
+  home. It uses the day's work time, once per home and day
+  (`state.today.shows`). Each show adds `show.visitors` (+10 %) to today's
+  visitors, up to `show.cap` (30 %), as `buffs.show`, which is cleared after the day's
+  count. It also adds `show.satisfaction`.
+- **`relocate`** ("Bringt die Zebras ins neue Gehege!"): all animals of a species move
+  into an empty home of the right kind that is bigger than theirs and has room for all
+  of them. It is offered only then. Routines move along when the old home empties.
+- **`minStars`** on a command template: the order is offered only from that best rating
+  on. Upgrades open at 2★ and shows at 3★, so new kinds of orders arrive as the zoo
+  grows.
+- **Der Tierarzt**: staff with `healPerDay` (every resident +10 health each morning),
+  unlocked by the illness words and 3★. Hiring uses the existing hire orders.
+- Feed and care orders now reach shared houses: `homesOf` takes homes where the species
+  lives, not only homes where it lives alone, and mood and food words bind to that
+  species.
+
 ## Known limitations
 
 - Masculine/neuter genitive singular exists only where stored (animals have it). A

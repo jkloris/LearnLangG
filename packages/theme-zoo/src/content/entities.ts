@@ -311,6 +311,18 @@ export const agents: ThemePackInput['agents'] = [
     sprite: 'tierpfleger',
     stats: { carePerDay: 4 },
   },
+  {
+    // A specialist: every animal a little healthier each day (and some help with the work).
+    id: 'tierarzt',
+    itemId: 'tierarzt',
+    role: 'staff',
+    cost: { geld: 1500 },
+    upkeep: { geld: 250 },
+    housedIn: [],
+    consumes: [],
+    sprite: 'tierarzt',
+    stats: { carePerDay: 1, healPerDay: 10 },
+  },
 ];
 
 /** Looks for enclosures (fence) and shops (roof), researched in the academy. */

@@ -392,6 +392,7 @@ function errorText(error: string): string {
     maxLevel: 'that is already the top level',
     underConstruction: 'it is still a construction site: order the workers to build it first',
     notSite: 'there is nothing left to build there',
+    alreadyToday: 'that home already had its show today',
     unknown: 'unknown',
   };
   return texts[error] ?? error;

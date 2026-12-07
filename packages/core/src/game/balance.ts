@@ -86,6 +86,11 @@ export interface Balance {
   readonly sameSpeciesFactor: number;
   /** Price per construction order: a building costing n× this needs n orders (0: instant). */
   readonly buildWorkPer: number;
+  /** A feeding show draws this many more visitors today (0.1 = +10 %), up to showCap in all. */
+  readonly showVisitors: number;
+  readonly showCap: number;
+  /** Satisfaction a show adds. */
+  readonly showSatisfaction: number;
   lowThreshold(resourceId: string): number;
   /** Money per unit, or undefined if the resource can't be bought. */
   price(resourceId: string): number | undefined;
@@ -156,6 +161,9 @@ export function balanceOf(pack: ThemePack): Balance {
     visitorCap: n('visitors.cap', 4),
     sameSpeciesFactor: n('appeal.sameSpecies', 1),
     buildWorkPer: n('build.workPer', 0),
+    showVisitors: n('show.visitors', 0.1),
+    showCap: n('show.cap', 0.3),
+    showSatisfaction: n('show.satisfaction', 2),
     lowThreshold: (id) => n(`resource.lowThreshold.${id}`, 0),
     price: (id) => b[`resource.price.${id}`],
   };
