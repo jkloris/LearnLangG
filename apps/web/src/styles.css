@@ -110,16 +110,6 @@ td {
   flex: 1;
 }
 
-header {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  padding: 0.5rem 1rem;
-  background: var(--panel);
-  border-bottom: 1px solid var(--line);
-  flex-wrap: wrap;
-}
-
 .resource {
   font-variant-numeric: tabular-nums;
 }
@@ -127,16 +117,6 @@ header {
 .speed button {
   margin-left: 0.2rem;
   padding: 0.15rem 0.5rem;
-}
-
-nav {
-  display: flex;
-  gap: 0.3rem;
-  padding: 0.5rem 1rem 0;
-}
-
-nav button {
-  border-radius: 6px 6px 0 0;
 }
 
 .badge {
@@ -197,33 +177,6 @@ h3.group {
 .routines {
   margin: 0.2rem 0;
   padding-left: 1.1rem;
-}
-
-main {
-  display: grid;
-  grid-template-columns: 1fr 20rem;
-  gap: 1rem;
-  padding: 0 1rem 1rem;
-}
-
-.content,
-.feed {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 0 8px 8px 8px;
-  padding: 1rem;
-  min-height: 70vh;
-}
-
-.content section + section {
-  margin-top: 1.25rem;
-}
-
-.feed {
-  border-radius: 8px;
-  max-height: 85vh;
-  overflow: auto;
-  font-size: 0.85rem;
 }
 
 .feed p {
@@ -394,32 +347,6 @@ li.done {
   font-size: 0.9rem;
 }
 
-.map-wrap {
-  position: relative;
-  margin-bottom: 1rem;
-}
-
-.world canvas {
-  display: block;
-  max-width: 100%;
-  border-radius: 6px;
-}
-
-.inspector {
-  position: absolute;
-  top: 0.5rem;
-  right: 0.5rem;
-  width: 17rem;
-  max-height: calc(100% - 1rem);
-  overflow: auto;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 0.6rem 0.8rem;
-  box-shadow: 0 4px 16px #0002;
-  font-size: 0.85rem;
-}
-
 .inspector h3 {
   margin-top: 0;
   padding-right: 1.2rem;
@@ -539,12 +466,6 @@ li.done {
   align-items: center;
   flex-wrap: wrap;
   margin-bottom: 0.5rem;
-}
-
-@media (max-width: 900px) {
-  main {
-    grid-template-columns: 1fr;
-  }
 }
 
 /* Morning briefing */
@@ -1035,4 +956,184 @@ button.command .icon {
   color: #24601a;
   font-weight: 600;
   animation: pop-in 0.35s ease-out both;
+}
+
+/* ---- full-window map with floating bars and panels ---- */
+.game {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+
+app-zoo-view,
+app-world {
+  display: contents;
+}
+
+.world {
+  position: absolute;
+  inset: 0;
+}
+
+.world canvas {
+  display: block;
+}
+
+.topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.45rem 1rem;
+  background: #fffdf7ee;
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 2px 10px #0001;
+  flex-wrap: wrap;
+}
+
+.menu {
+  position: absolute;
+  top: 3.6rem;
+  left: 0.5rem;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.menu button {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  text-align: left;
+  min-width: 8.5rem;
+  background: #fffdf7f2;
+  box-shadow: 0 2px 8px #0002;
+}
+
+.menu button.on {
+  background: var(--accent);
+  color: #fff;
+}
+
+.menu .icon {
+  width: 1.3rem;
+  text-align: center;
+}
+
+.panel,
+.inspector,
+.feed {
+  position: absolute;
+  z-index: 6;
+  overflow: auto;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 6px 24px #0003;
+}
+
+.panel {
+  z-index: 7;
+  top: 3.6rem;
+  left: 10rem;
+  width: min(26rem, calc(100vw - 11rem));
+  max-height: calc(100vh - 4.6rem);
+  padding: 1rem 1.1rem;
+}
+
+.panel.wide {
+  width: min(58rem, calc(100vw - 11rem));
+}
+
+.panel section + section {
+  margin-top: 1.25rem;
+}
+
+.panel > .close,
+.inspector > .close {
+  position: absolute;
+  top: 0.2rem;
+  right: 0.4rem;
+  font-size: 1.2rem;
+  text-decoration: none;
+}
+
+.inspector {
+  top: 3.6rem;
+  right: 0.5rem;
+  width: 19rem;
+  max-height: calc(100vh - 7.5rem);
+  padding: 0.6rem 0.8rem;
+  font-size: 0.85rem;
+}
+
+.news-toggle {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  z-index: 6;
+  box-shadow: 0 2px 8px #0002;
+}
+
+.feed {
+  right: 0.5rem;
+  bottom: 3rem;
+  width: min(22rem, calc(100vw - 1rem));
+  max-height: 38vh;
+  padding: 0.6rem 0.8rem;
+  font-size: 0.85rem;
+}
+
+.feed p {
+  margin: 0.25rem 0;
+}
+
+.feed small {
+  color: var(--muted);
+}
+
+.map-controls {
+  position: absolute;
+  left: 0.5rem;
+  bottom: 0.5rem;
+  z-index: 5;
+  display: flex;
+  gap: 0.25rem;
+}
+
+.map-controls button {
+  min-width: 2.2rem;
+  font-weight: 700;
+  box-shadow: 0 2px 8px #0002;
+}
+
+.tool-hint {
+  position: absolute;
+  left: 50%;
+  top: 3.6rem;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem 0.6rem;
+  flex-wrap: wrap;
+  width: max-content;
+  max-width: calc(100vw - 42rem);
+  min-width: 18rem;
+  padding: 0.45rem 0.9rem;
+  border-radius: 12px;
+  background: #fffdf7f2;
+  border: 1px solid var(--accent);
+  box-shadow: 0 4px 16px #0003;
+  font-size: 0.9rem;
+}
+
+.tool-hint button {
+  padding: 0.15rem 0.6rem;
 }

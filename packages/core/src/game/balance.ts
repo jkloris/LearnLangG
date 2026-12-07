@@ -36,9 +36,21 @@ export interface Balance {
   readonly questionLifetimeTicks: number;
   /** Error-free orders of a kind needed before keepers take it on as a routine. */
   readonly routineAfter: number;
-  /** Columns of land open at one star, and more per further star (best reached). */
-  readonly landBase: number;
+  /**
+   * Land comes in square parcels of this many cells a side (0: the whole map
+   * is the zoo's from the start). The zoo starts with `landStartCols` ×
+   * `landStartRows` parcels at the entrance and buys more next to them.
+   */
+  readonly landParcel: number;
+  readonly landStartCols: number;
+  readonly landStartRows: number;
+  /** Price of the first parcel bought; each further one costs `landPriceGrowth` × that more. */
+  readonly landPrice: number;
+  readonly landPriceGrowth: number;
+  /** Parcels that may be bought per star of the best rating reached. */
   readonly landPerStar: number;
+  /** Most appeal natural things outside habitats add together. */
+  readonly decorAppealCap: number;
   /** How much a structure no path connects to the entrance still works for visitors. */
   readonly unconnectedFactor: number;
   /** Moving a structure costs this share of its building cost. */
@@ -76,8 +88,13 @@ export function balanceOf(pack: ThemePack): Balance {
   const n = (key: string, fallback: number): number => b[key] ?? fallback;
   const mapWidth = n('map.width', 30);
   return {
-    landBase: n('land.baseWidth', mapWidth),
-    landPerStar: n('land.perStar', 0),
+    landParcel: n('land.parcel', 0),
+    landStartCols: n('land.startCols', 2),
+    landStartRows: n('land.startRows', 2),
+    landPrice: n('land.price', 2500),
+    landPriceGrowth: n('land.priceGrowth', 0.3),
+    landPerStar: n('land.perStar', 2),
+    decorAppealCap: n('decor.appealCap', 10),
     unconnectedFactor: n('path.unconnectedFactor', 0.5),
     moveShare: n('move.costShare', 0.1),
     dayTicks: n('day.ticks', 24),

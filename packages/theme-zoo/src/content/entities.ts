@@ -50,12 +50,14 @@ const path = (id: string, cost: number, comfort: number): StructureInput => ({
 
 export const structures: ThemePackInput['structures'] = [
   {
-    // Drawn to any size from 3×3 to 8×8; cost and capacity are for 4×4.
+    // Drawn as a fence of posts (9 to 120 cells); cost and capacity are for 16 cells.
+    // Older zoos have rectangles (3×3 to 8×8), which can still be resized.
     id: 'gehege',
     itemId: 'gehege',
     category: 'habitat',
     size: { w: 4, h: 4 },
     resizable: { min: { w: 3, h: 3 }, max: { w: 8, h: 8 } },
+    outline: { minCells: 9, maxCells: 120 },
     ground: 'gras',
     cost: { geld: 2000 },
     upkeep: { geld: 20 },
@@ -116,7 +118,7 @@ export const structures: ThemePackInput['structures'] = [
   path('holzsteg', 60, 2),
 ];
 
-/** Ground inside enclosures, bought per cell. */
+/** Ground for enclosures and anywhere on the zoo's land, bought per cell. */
 export const terrains: ThemePackInput['terrains'] = [
   { id: 'gras', itemId: 'gras', color: '#8fc36a', cost: { geld: 10 } },
   { id: 'erde', itemId: 'erde', color: '#9a7650', cost: { geld: 10 } },
@@ -126,12 +128,33 @@ export const terrains: ThemePackInput['terrains'] = [
   { id: 'schnee', itemId: 'schnee', color: '#f1f6fa', cost: { geld: 30 } },
 ];
 
-/** Things to put into enclosures. */
+/** Things to put into enclosures; natural ones may also stand anywhere on the land. */
 export const furnishings: ThemePackInput['furnishings'] = [
-  { id: 'baum', itemId: 'baum', cost: { geld: 300 }, sprite: 'f-baum' },
-  { id: 'busch', itemId: 'busch', cost: { geld: 120 }, sprite: 'f-busch' },
-  { id: 'felsen', itemId: 'felsen', cost: { geld: 200 }, sprite: 'f-felsen' },
-  { id: 'teich', itemId: 'teich', cost: { geld: 600 }, sprite: 'f-teich' },
+  { id: 'baum', itemId: 'baum', cost: { geld: 300 }, sprite: 'f-baum', natural: true, appeal: 0.4 },
+  {
+    id: 'busch',
+    itemId: 'busch',
+    cost: { geld: 120 },
+    sprite: 'f-busch',
+    natural: true,
+    appeal: 0.2,
+  },
+  {
+    id: 'felsen',
+    itemId: 'felsen',
+    cost: { geld: 200 },
+    sprite: 'f-felsen',
+    natural: true,
+    appeal: 0.2,
+  },
+  {
+    id: 'teich',
+    itemId: 'teich',
+    cost: { geld: 600 },
+    sprite: 'f-teich',
+    natural: true,
+    appeal: 0.6,
+  },
   { id: 'hoehle', itemId: 'hoehle', cost: { geld: 800 }, sprite: 'f-hoehle' },
   { id: 'klettergeruest', itemId: 'klettergeruest', cost: { geld: 700 }, sprite: 'f-kletter' },
   { id: 'unterstand', itemId: 'unterstand', cost: { geld: 500 }, sprite: 'f-unterstand' },
@@ -375,9 +398,16 @@ export const balancing: ThemePackInput['balancing'] = {
   // A calmer day: 2.5 minutes at 1×, and one event or visitor at a time.
   'day.lengthMs': 150000,
   'event.maxOpen': 1,
-  // Land opens with the zoo rating: 18 columns at one star, 3 more per star.
-  'land.baseWidth': 18,
-  'land.perStar': 3,
+  // A big map you pan and zoom; land is bought in 8×8 parcels next to your own.
+  // You start with 2×3 parcels at the entrance; each best star allows 2 purchases.
+  'map.width': 64,
+  'map.height': 48,
+  'land.parcel': 8,
+  'land.startCols': 2,
+  'land.startRows': 3,
+  'land.price': 3000,
+  'land.priceGrowth': 0.3,
+  'land.perStar': 2,
   'ticket.price': 12,
   'visitors.basePerDay': 35,
   'minigame.qualityBonus': 0.2,

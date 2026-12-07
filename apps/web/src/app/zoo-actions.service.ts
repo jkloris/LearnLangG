@@ -1,6 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import {
   capacityOf,
+  contains,
   findFreeSpot,
   languageOutcome,
   type AgentDef,
@@ -78,16 +79,61 @@ export class ZooActions {
     else this.game.note(`Built ${built} × ${this.name(def.itemId)}`, 'good');
   }
 
-  /** New ground for cells of an enclosure (a quiz on the ground word first). */
-  async paint(uid: string, terrainId: string, cells: readonly Cell[]): Promise<void> {
+  /**
+   * A drawn enclosure from its closed fence (a quiz on the word first, as for
+   * any building). Returns the new structure's uid, or undefined if nothing was built.
+   */
+  async buildOutline(
+    def: StructureDef,
+    points: readonly Cell[],
+    draft?: string,
+  ): Promise<string | undefined> {
+    const action = {
+      type: 'build',
+      structure: def.id,
+      x: 0,
+      y: 0,
+      outline: points.map((p) => ({ x: p.x, y: p.y })),
+      ...(draft !== undefined ? { draft } : {}),
+    } as const;
+    if (!this.game.possible(action)) return undefined;
+    const language = await this.game.playMinigame(def.itemId, `Build: ${this.name(def.itemId)}`);
+    const r = this.game.dispatch({ ...action, language });
+    return r.ok ? r.state.structures.at(-1)?.uid : undefined;
+  }
+
+  /** Keeps an unfinished fence to go on with later. */
+  saveDraft(def: StructureDef, points: readonly Cell[], uid?: string): boolean {
+    if (points.length === 0) return false;
+    const r = this.game.dispatch({
+      type: 'draft',
+      structure: def.id,
+      points: points.map((p) => ({ x: p.x, y: p.y })),
+      ...(uid !== undefined ? { uid } : {}),
+    });
+    if (r.ok) this.game.note('Fence saved: click it on the map to go on.', 'info');
+    return r.ok;
+  }
+
+  /**
+   * New ground (a quiz on the ground word first): for cells of one enclosure,
+   * or without `uid` anywhere on the zoo's land.
+   */
+  async paint(uid: string | undefined, terrainId: string, cells: readonly Cell[]): Promise<void> {
     const terrain = this.game.theme.terrain(terrainId);
     if (!terrain) return;
-    if (!this.game.possible({ type: 'paint', uid, terrain: terrainId, cells: [...cells] })) return;
+    const action = {
+      type: 'paint',
+      terrain: terrainId,
+      cells: cells.map((c) => ({ x: c.x, y: c.y })),
+      ...(uid !== undefined ? { uid } : {}),
+    } as const;
+    if (!this.game.possible(action)) return;
     const language = await this.game.playMinigame(
       terrain.itemId,
       `Ground: ${this.name(terrain.itemId)}`,
     );
-    this.game.dispatch({ type: 'paint', uid, terrain: terrainId, cells: [...cells], language });
+    this.game.dispatch({ ...action, language });
   }
 
   /** Moves a structure (and resizes it, for resizable ones). No quiz: the word is already known. */
@@ -105,20 +151,44 @@ export class ZooActions {
     this.game.dispatch({ type: 'moveItem', uid, from, to });
   }
 
-  /** A furnishing into a cell: sometimes a preposition quiz ("Pflanz einen Baum ins Gehege …"). */
-  async furnish(uid: string, furnishingId: string, x: number, y: number): Promise<void> {
+  /**
+   * A furnishing into a cell: in an enclosure sometimes a preposition quiz
+   * ("Pflanz einen Baum ins Gehege …"); on the open land a quiz on the word.
+   * Without `uid` the cell decides: an enclosure's cell, or free land.
+   */
+  async furnish(
+    uid: string | undefined,
+    furnishingId: string,
+    x: number,
+    y: number,
+  ): Promise<void> {
     const def = this.game.theme.furnishing(furnishingId);
-    if (!def) return;
-    if (!this.game.possible({ type: 'furnish', uid, item: furnishingId, x, y })) return;
-    const plan = this.game.core.planPlacement(furnishingId, uid);
+    const state = this.game.state();
+    if (!def || !state) return;
+    const home =
+      uid ??
+      state.structures.find(
+        (s) => capacityOf(this.game.theme, s) > 0 && contains(this.game.theme, s, { x, y }),
+      )?.uid;
+    const action = {
+      type: 'furnish',
+      item: furnishingId,
+      x,
+      y,
+      ...(home !== undefined ? { uid: home } : {}),
+    } as const;
+    if (!this.game.possible(action)) return;
+    const plan = home !== undefined ? this.game.core.planPlacement(furnishingId, home) : undefined;
     const language = plan
       ? await this.game.playPlan(plan, `Put in: ${this.name(def.itemId)}`)
-      : languageOutcome({ score: this.game.core.itemMastery(def.itemId), severity: 'none' });
-    this.game.dispatch({ type: 'furnish', uid, item: furnishingId, x, y, language });
+      : home !== undefined
+        ? languageOutcome({ score: this.game.core.itemMastery(def.itemId), severity: 'none' })
+        : await this.game.playMinigame(def.itemId, `Plant: ${this.name(def.itemId)}`);
+    this.game.dispatch({ ...action, language });
   }
 
-  unfurnish(uid: string, x: number, y: number): void {
-    this.game.dispatch({ type: 'unfurnish', uid, x, y });
+  unfurnish(uid: string | undefined, x: number, y: number): void {
+    this.game.dispatch({ type: 'unfurnish', x, y, ...(uid !== undefined ? { uid } : {}) });
   }
 
   /** Free home for an agent: suitable, not full, no other species. */

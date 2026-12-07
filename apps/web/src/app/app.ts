@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { workCapacity, zooRating } from '@sprachzoo/core';
 import { AcademyComponent } from './academy.component';
 import { BriefingComponent } from './briefing.component';
@@ -7,11 +7,14 @@ import { CommandsComponent } from './commands.component';
 import { EventsPanelComponent } from './events-panel.component';
 import { ExerciseComponent } from './exercise.component';
 import { GameService } from './game.service';
+import { MapUi, type PanelId } from './map-ui.service';
 import { clockLabel, languageOutcomeOf, resourceName, stars } from './presentation';
 import { ProgressComponent } from './progress.component';
+import { ZooPanelComponent } from './zoo-panel.component';
 import { ZooViewComponent } from './zoo-view.component';
 
-type Tab = 'zoo' | 'events' | 'commands' | 'academy' | 'progress';
+/** Panels that need more room than the narrow side panel. */
+const WIDE: ReadonlySet<PanelId> = new Set(['events', 'academy', 'progress']);
 
 @Component({
   selector: 'app-root',
@@ -23,74 +26,114 @@ type Tab = 'zoo' | 'events' | 'commands' | 'academy' | 'progress';
     EventsPanelComponent,
     ExerciseComponent,
     ProgressComponent,
+    ZooPanelComponent,
     ZooViewComponent,
   ],
   template: `
     @if (game.state(); as s) {
-      <header>
-        <h1>{{ title }}</h1>
-        @for (r of resources(); track r.id) {
-          <span class="resource" [title]="r.id"
-            ><span class="de">{{ r.name }}</span> {{ r.value }}</span
+      <div class="game">
+        <app-zoo-view />
+
+        <header class="topbar">
+          <h1>{{ title }}</h1>
+          @for (r of resources(); track r.id) {
+            <span class="resource" [title]="r.id"
+              ><span class="de">{{ r.name }}</span> {{ r.value }}</span
+            >
+          }
+          <span class="spacer"></span>
+          <span class="stars" [title]="ratingTitle()">{{ starsLabel() }}</span>
+          <span class="work" title="Jobs your keepers can still do today"
+            >keepers {{ work().used }}/{{ work().capacity }}</span
           >
-        }
-        <span class="spacer"></span>
-        <span class="stars" [title]="ratingTitle()">{{ starsLabel() }}</span>
-        <span class="work" title="Jobs your keepers can still do today"
-          >keepers {{ work().used }}/{{ work().capacity }}</span
-        >
-        <span class="clock">{{ clock() }}</span>
-        <button type="button" class="link" (click)="save()" [title]="savedLabel()">save</button>
-        <button type="button" class="link" (click)="newGame()">new zoo</button>
-        <span class="speed">
-          @for (sp of speeds; track sp) {
-            <button type="button" [class.on]="game.speed() === sp" (click)="game.speed.set(sp)">
-              {{ sp === 0 ? '❚❚' : sp + '×' }}
+          <span class="clock">{{ clock() }}</span>
+          <button type="button" class="link" (click)="save()" [title]="savedLabel()">save</button>
+          <button type="button" class="link" (click)="newGame()">new zoo</button>
+          <span class="speed">
+            @for (sp of speeds; track sp) {
+              <button type="button" [class.on]="game.speed() === sp" (click)="game.speed.set(sp)">
+                {{ sp === 0 ? '❚❚' : sp + '×' }}
+              </button>
+            }
+          </span>
+        </header>
+
+        <nav class="menu" aria-label="Menu">
+          @for (m of menu; track m.id) {
+            <button
+              type="button"
+              [class.on]="ui.panel() === m.id"
+              [attr.aria-expanded]="ui.panel() === m.id"
+              (click)="ui.togglePanel(m.id)"
+            >
+              <span class="icon" aria-hidden="true">{{ m.icon }}</span> {{ m.label }}
+              @if (m.id === 'events' && openEvents() > 0) {
+                <span class="badge">{{ openEvents() }}</span>
+              }
             </button>
           }
-        </span>
-      </header>
+        </nav>
 
-      <nav>
-        @for (t of tabs; track t.id) {
-          <button type="button" [class.on]="tab() === t.id" (click)="tab.set(t.id)">
-            {{ t.label }}
-            @if (t.id === 'events' && openEvents() > 0) {
-              <span class="badge">{{ openEvents() }}</span>
+        @if (ui.panel(); as p) {
+          <section class="panel" [class.wide]="wide.has(p)" [attr.aria-label]="panelLabel(p)">
+            <button
+              type="button"
+              class="link close"
+              title="Close"
+              (click)="ui.panel.set(undefined)"
+            >
+              ×
+            </button>
+            @switch (p) {
+              @case ('zoo') {
+                <app-zoo-panel section="zoo" />
+              }
+              @case ('build') {
+                <app-zoo-panel section="build" />
+              }
+              @case ('animals') {
+                <app-zoo-panel section="animals" />
+              }
+              @case ('events') {
+                <app-events-panel />
+              }
+              @case ('commands') {
+                <app-commands />
+              }
+              @case ('academy') {
+                <app-academy />
+              }
+              @case ('progress') {
+                <app-progress />
+              }
             }
-          </button>
+          </section>
         }
-      </nav>
 
-      <main>
-        <div class="content">
-          @switch (tab()) {
-            @case ('zoo') {
-              <app-zoo-view />
-            }
-            @case ('events') {
-              <app-events-panel />
-            }
-            @case ('commands') {
-              <app-commands />
-            }
-            @case ('academy') {
-              <app-academy />
-            }
-            @case ('progress') {
-              <app-progress />
-            }
+        <button
+          type="button"
+          class="news-toggle"
+          [class.on]="ui.newsOpen()"
+          [attr.aria-expanded]="ui.newsOpen()"
+          (click)="ui.toggleNews()"
+        >
+          📰 News
+          @if (!ui.newsOpen() && unread() > 0) {
+            <span class="badge">{{ unread() }}</span>
           }
-        </div>
-        <aside class="feed">
-          <h2>News</h2>
-          @for (f of game.feed(); track f.id) {
-            <p [class]="f.tone">
-              <small>Day {{ f.day }}</small> {{ f.text }}
-            </p>
-          }
-        </aside>
-      </main>
+        </button>
+        @if (ui.newsOpen()) {
+          <aside class="feed" aria-label="News">
+            @for (f of game.feed(); track f.id) {
+              <p [class]="f.tone">
+                <small>Day {{ f.day }}</small> {{ f.text }}
+              </p>
+            } @empty {
+              <p class="muted">Nothing new.</p>
+            }
+          </aside>
+        }
+      </div>
 
       <app-celebrations />
 
@@ -139,18 +182,25 @@ type Tab = 'zoo' | 'events' | 'commands' | 'academy' | 'progress';
 })
 export class App {
   readonly game = inject(GameService);
-  readonly tab = signal<Tab>('zoo');
+  readonly ui = inject(MapUi);
   readonly error = signal<string | undefined>(undefined);
   readonly speeds = [0, 1, 2, 4];
-  readonly tabs: readonly { id: Tab; label: string }[] = [
-    { id: 'zoo', label: 'Zoo' },
-    { id: 'events', label: 'Events' },
-    { id: 'commands', label: 'Commands' },
-    { id: 'academy', label: 'Academy' },
-    { id: 'progress', label: 'Progress' },
+  readonly wide = WIDE;
+  readonly menu: readonly { id: PanelId; icon: string; label: string }[] = [
+    { id: 'zoo', icon: '🏠', label: 'My zoo' },
+    { id: 'build', icon: '🔨', label: 'Build' },
+    { id: 'animals', icon: '🐾', label: 'Animals' },
+    { id: 'events', icon: '📨', label: 'Events' },
+    { id: 'commands', icon: '📋', label: 'Orders' },
+    { id: 'academy', icon: '🎓', label: 'Academy' },
+    { id: 'progress', icon: '📈', label: 'Progress' },
   ];
   readonly title = this.game.theme.pack.name[this.game.theme.baseLang] ?? this.game.theme.pack.id;
   readonly outcome = languageOutcomeOf;
+
+  /** News entries that came in while the log was hidden. */
+  private readonly seen = signal(0);
+  readonly unread = computed(() => this.game.feed().filter((f) => f.id > this.seen()).length);
 
   readonly resources = computed(() => {
     const s = this.game.state();
@@ -194,6 +244,10 @@ export class App {
     return t === undefined ? 'Saves automatically' : `Saved ${new Date(t).toLocaleTimeString()}`;
   });
 
+  panelLabel(id: PanelId): string {
+    return this.menu.find((m) => m.id === id)?.label ?? id;
+  }
+
   async save(): Promise<void> {
     await this.game.save();
     this.game.note('Game saved', 'info');
@@ -203,12 +257,19 @@ export class App {
     if (!confirm('Start a new zoo? Your current zoo is lost; your vocabulary progress stays.'))
       return;
     await this.game.newGame();
-    this.tab.set('zoo');
+    this.ui.stopTool();
+    this.ui.selected.set(undefined);
+    this.ui.panel.set(undefined);
   }
 
   constructor() {
     this.game.start().catch((e: unknown) => {
       this.error.set(`Could not start the game: ${String(e)}`);
+    });
+    // While the news are open, everything in them counts as read.
+    effect(() => {
+      const latest = this.game.feed()[0]?.id ?? 0;
+      if (this.ui.newsOpen()) this.seen.set(latest);
     });
   }
 }

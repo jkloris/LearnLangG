@@ -1,6 +1,8 @@
 import type { LoadedTheme } from '../theme/loaded-theme.js';
 import type { StructureDef } from '../theme/theme-pack.js';
 import { balanceOf } from './balance.js';
+import { boundsOf, outlineCells, selfIntersects, type Point } from './geometry.js';
+import { ownsCell } from './land.js';
 import type { GameState, StructureInstance } from './state.js';
 
 /** Map geometry: sizes, capacity, ground cells, and which places the paths connect. */
@@ -15,7 +17,9 @@ export interface Cell {
   readonly y: number;
 }
 
-/** The size a structure was built with. */
+const key = (c: Cell): string => `${c.x},${c.y}`;
+
+/** The size a structure was built with (the bounding box of a drawn one). */
 export function sizeOf(theme: LoadedTheme, s: StructureInstance): Size {
   const def = theme.structure(s.defId);
   return { w: s.w ?? def?.size.w ?? 1, h: s.h ?? def?.size.h ?? 1 };
@@ -28,30 +32,139 @@ export function sizeAllowed(def: StructureDef, size: Size): boolean {
   return size.w >= r.min.w && size.w <= r.max.w && size.h >= r.min.h && size.h <= r.max.h;
 }
 
-/** How much bigger than the default size (1 = default). */
-const areaFactor = (def: StructureDef, size: Size): number =>
-  (size.w * size.h) / (def.size.w * def.size.h);
+/** How much bigger than the default size (1 = default), by cells covered. */
+const areaFactor = (def: StructureDef, cells: number): number => cells / (def.size.w * def.size.h);
 
-/** Cost for building at a size: the definition's cost scaled by area. */
-export function costAt(def: StructureDef, size: Size): Record<string, number> {
-  const f = areaFactor(def, size);
+/** Cost for building with this many cells: the definition's cost scaled by area. */
+export function costForCells(def: StructureDef, cells: number): Record<string, number> {
+  const f = areaFactor(def, cells);
   return Object.fromEntries(Object.entries(def.cost).map(([id, n]) => [id, Math.round(n * f)]));
 }
 
-/** How many agents a structure houses: the definition's capacity, scaled by area. */
+/** Cost for building at a size (rectangles). */
+export function costAt(def: StructureDef, size: Size): Record<string, number> {
+  return costForCells(def, size.w * size.h);
+}
+
+// ------------------------------------------------------------ drawn outlines
+
+interface Shape {
+  readonly inside: readonly Cell[];
+  readonly insideSet: ReadonlySet<string>;
+  readonly touchedSet: ReadonlySet<string>;
+}
+
+const shapeCache = new Map<string, Shape>();
+
+/** Member and touched cells of a closed outline (map coordinates), cached. */
+function shapeOfOutline(points: readonly Point[]): Shape {
+  const k = points.map(key).join(';');
+  let shape = shapeCache.get(k);
+  if (!shape) {
+    const { inside, touched } = outlineCells(points);
+    shape = { inside, insideSet: new Set(inside.map(key)), touchedSet: new Set(touched.map(key)) };
+    if (shapeCache.size > 500) shapeCache.clear();
+    shapeCache.set(k, shape);
+  }
+  return shape;
+}
+
+/** A drawn structure's fence posts in map coordinates (undefined for rectangles). */
+export function outlineOf(s: StructureInstance): Point[] | undefined {
+  return s.outline?.map((p) => ({ x: s.x + p.x, y: s.y + p.y }));
+}
+
+/** The cells that belong to a structure (map coordinates). */
+export function cellsOf(theme: LoadedTheme, s: StructureInstance): Cell[] {
+  const outline = outlineOf(s);
+  if (outline) return [...shapeOfOutline(outline).inside];
+  const { w, h } = sizeOf(theme, s);
+  const out: Cell[] = [];
+  for (let y = s.y; y < s.y + h; y++) for (let x = s.x; x < s.x + w; x++) out.push({ x, y });
+  return out;
+}
+
+/** Number of cells a structure has. */
+export function areaOf(theme: LoadedTheme, s: StructureInstance): number {
+  if (s.outline) return cellsOf(theme, s).length;
+  const { w, h } = sizeOf(theme, s);
+  return w * h;
+}
+
+/**
+ * Why an outline can't be built, or null: posts on the map, a closed shape
+ * that doesn't cross itself, and a size within the definition's limits.
+ */
+export function outlineProblem(
+  theme: LoadedTheme,
+  def: StructureDef,
+  points: readonly Cell[],
+): 'badSize' | 'blocked' | null {
+  if (!def.outline || points.length < 3) return 'badSize';
+  const bal = balanceOf(theme.pack);
+  if (points.some((p) => p.x < 0 || p.y < 0 || p.x > bal.mapWidth || p.y > bal.mapHeight)) {
+    return 'blocked';
+  }
+  if (selfIntersects(points, true)) return 'blocked';
+  const n = shapeOfOutline(points).inside.length;
+  if (n < def.outline.minCells || n > def.outline.maxCells) return 'badSize';
+  return null;
+}
+
+/** An outline as a structure's fields: corner, bounding box, posts relative to the corner. */
+export function placeOutline(points: readonly Cell[]): {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  outline: Cell[];
+} {
+  const b = boundsOf(points);
+  return { ...b, outline: points.map((p) => ({ x: p.x - b.x, y: p.y - b.y })) };
+}
+
+/** How many residents a structure houses: the definition's capacity, scaled by area. */
 export function capacityOf(theme: LoadedTheme, s: StructureInstance): number {
   const def = theme.structure(s.defId);
   const base = def?.capacity ?? 0;
   if (!def || base === 0) return 0;
-  return Math.max(1, Math.round(base * areaFactor(def, sizeOf(theme, s))));
+  return Math.max(1, Math.round(base * areaFactor(def, areaOf(theme, s))));
 }
 
-/** The free land the player may build on: the left `landWidth` columns of the map. */
-export function landWidth(state: GameState, theme: LoadedTheme): number {
-  const bal = balanceOf(theme.pack);
-  return Math.min(bal.mapWidth, bal.landBase + bal.landPerStar * Math.max(0, state.bestStars - 1));
+/** Whether a cell belongs to a structure (for drawn ones: at least half inside). */
+export function contains(theme: LoadedTheme, s: StructureInstance, cell: Cell): boolean {
+  const outline = outlineOf(s);
+  if (outline) return shapeOfOutline(outline).insideSet.has(key(cell));
+  const { w, h } = sizeOf(theme, s);
+  return cell.x >= s.x && cell.x < s.x + w && cell.y >= s.y && cell.y < s.y + h;
 }
 
+/** Whether a structure covers any part of a cell (its fence may cut through it). */
+export function covers(theme: LoadedTheme, s: StructureInstance, cell: Cell): boolean {
+  const outline = outlineOf(s);
+  if (outline) return shapeOfOutline(outline).touchedSet.has(key(cell));
+  return contains(theme, s, cell);
+}
+
+/** The structure covering a map cell, if any. */
+export function structureAt(
+  state: GameState,
+  theme: LoadedTheme,
+  cell: Cell,
+): StructureInstance | undefined {
+  return state.structures.find((s) => covers(theme, s, cell));
+}
+
+/** A natural thing on the open land at a cell, if any. */
+export function decorAt(state: GameState, cell: Cell): GameState['decor'][number] | undefined {
+  return state.decor.find((d) => d.x === cell.x && d.y === cell.y);
+}
+
+/**
+ * Whether a structure can go here: on the zoo's land, over no other structure,
+ * and (unless it takes them in, like a habitat) over no natural things.
+ * With `outline` the structure is drawn and x, y, size are ignored.
+ */
 export function fits(
   state: GameState,
   theme: LoadedTheme,
@@ -61,13 +174,32 @@ export function fits(
   size: Size = def.size,
   /** A structure to leave out of the check (the one being moved). */
   ignoreUid?: string,
+  outline?: readonly Cell[],
 ): boolean {
-  const bal = balanceOf(theme.pack);
-  if (x + size.w > landWidth(state, theme) || y + size.h > bal.mapHeight) return false;
+  let cells: Cell[];
+  if (outline) {
+    if (outlineProblem(theme, def, outline) !== null) return false;
+    const shape = shapeOfOutline(outline);
+    cells = [...shape.touchedSet].map((k) => {
+      const [cx = 0, cy = 0] = k.split(',').map(Number);
+      return { x: cx, y: cy };
+    });
+  } else {
+    cells = [];
+    for (let cy = y; cy < y + size.h; cy++)
+      for (let cx = x; cx < x + size.w; cx++) cells.push({ x: cx, y: cy });
+  }
+  if (!cells.every((c) => ownsCell(state, theme, c))) return false;
+  // A new habitat takes in what stands there; nothing else (and no move) may cover it.
+  const takesDecor = def.ground !== undefined && ignoreUid === undefined;
+  if (!takesDecor && cells.some((c) => decorAt(state, c))) return false;
   return state.structures.every((s) => {
     if (s.uid === ignoreUid) return true;
-    const other = sizeOf(theme, s);
-    return x + size.w <= s.x || s.x + other.w <= x || y + size.h <= s.y || s.y + other.h <= y;
+    if (!outline && !s.outline) {
+      const other = sizeOf(theme, s);
+      return x + size.w <= s.x || s.x + other.w <= x || y + size.h <= s.y || s.y + other.h <= y;
+    }
+    return !cells.some((c) => covers(theme, s, c));
   });
 }
 
@@ -90,21 +222,7 @@ export function findFreeSpot(
   return null;
 }
 
-export function contains(theme: LoadedTheme, s: StructureInstance, cell: Cell): boolean {
-  const { w, h } = sizeOf(theme, s);
-  return cell.x >= s.x && cell.x < s.x + w && cell.y >= s.y && cell.y < s.y + h;
-}
-
-/** The structure covering a map cell, if any. */
-export function structureAt(
-  state: GameState,
-  theme: LoadedTheme,
-  cell: Cell,
-): StructureInstance | undefined {
-  return state.structures.find((s) => contains(theme, s, cell));
-}
-
-/** Terrain id of every cell, row by row (the default ground where none was set). */
+/** Terrain id of every cell of the bounding box, row by row (the default ground where none was set). */
 export function groundOf(theme: LoadedTheme, s: StructureInstance): string[] {
   const def = theme.structure(s.defId);
   const { w, h } = sizeOf(theme, s);
@@ -113,9 +231,13 @@ export function groundOf(theme: LoadedTheme, s: StructureInstance): string[] {
   return Array.from({ length: w * h }, (_, i) => cells[i] ?? def.ground ?? '');
 }
 
-/** Share of the ground covered by each terrain (0..1). */
+/** Share of the ground covered by each terrain (0..1), over the structure's own cells. */
 export function groundShares(theme: LoadedTheme, s: StructureInstance): Record<string, number> {
-  const cells = groundOf(theme, s);
+  const all = groundOf(theme, s);
+  const { w } = sizeOf(theme, s);
+  const cells = s.outline
+    ? cellsOf(theme, s).map((c) => all[(c.y - s.y) * w + (c.x - s.x)] ?? '')
+    : all;
   const count: Record<string, number> = {};
   for (const t of cells) count[t] = (count[t] ?? 0) + 1;
   return Object.fromEntries(Object.entries(count).map(([t, n]) => [t, n / cells.length]));
@@ -140,7 +262,6 @@ const isPath = (theme: LoadedTheme, s: StructureInstance): boolean =>
  * reached when they are part of that network.
  */
 export function reachable(state: GameState, theme: LoadedTheme): Set<string> {
-  const key = (c: Cell): string => `${c.x},${c.y}`;
   const pathAt = new Map<string, StructureInstance>();
   for (const s of state.structures) if (isPath(theme, s)) pathAt.set(key(s), s);
   const seen = new Set<string>();
@@ -186,7 +307,6 @@ export function reachable(state: GameState, theme: LoadedTheme): Set<string> {
 export function routeTo(state: GameState, theme: LoadedTheme, uid: string): Cell[] | undefined {
   const target = state.structures.find((s) => s.uid === uid);
   if (!target) return undefined;
-  const key = (c: Cell): string => `${c.x},${c.y}`;
   const paths = new Set(state.structures.filter((s) => isPath(theme, s)).map((s) => key(s)));
   const around = (c: Cell): Cell[] => [
     { x: c.x, y: c.y - 1 },
@@ -194,9 +314,9 @@ export function routeTo(state: GameState, theme: LoadedTheme, uid: string): Cell
     { x: c.x + 1, y: c.y },
     { x: c.x, y: c.y + 1 },
   ];
-  const touches = (c: Cell): boolean => around(c).some((n) => contains(theme, target, n));
+  const touches = (c: Cell): boolean => around(c).some((n) => covers(theme, target, n));
   const entrance = entranceCells(theme);
-  if (entrance.some((c) => contains(theme, target, c))) return [];
+  if (entrance.some((c) => covers(theme, target, c))) return [];
   const from = new Map<string, Cell | null>();
   const queue: Cell[] = [];
   for (const c of entrance) {

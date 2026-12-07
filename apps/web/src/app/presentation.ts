@@ -170,10 +170,14 @@ export function describeEvent(
     case 'furnished': {
       const f = theme.furnishing(e.item);
       return {
-        text: `New in the enclosure: ${f ? targetName(theme, f.itemId) : e.item}`,
+        text: `New ${e.uid === null ? 'in the zoo' : 'in the enclosure'}: ${f ? targetName(theme, f.itemId) : e.item}`,
         tone: 'good',
       };
     }
+    case 'landBought':
+      return { text: 'New land bought: the zoo is bigger now.', tone: 'good' };
+    case 'drafted':
+      return null;
     case 'demolished':
       return { text: `Demolished ${entityName(theme, 'structure', e.defId)}`, tone: 'info' };
     case 'agentAdded':
@@ -271,7 +275,7 @@ export function describeEvent(
     case 'rated':
       return e.best
         ? {
-            text: `Your zoo now has ${stars(e.stars)} — a new best! More land and buildings open up.`,
+            text: `Your zoo now has ${stars(e.stars)} — a new best! New buildings open up, and you may buy more land.`,
             tone: 'good',
           }
         : { text: `Zoo rating: ${stars(e.stars)}`, tone: e.stars >= 3 ? 'info' : 'bad' };
@@ -383,7 +387,7 @@ export function celebrationFor(
         ? {
             icon: '⭐',
             title: `${stars(e.stars)} — a new best!`,
-            detail: 'More land and new buildings open up.',
+            detail: 'New buildings open up, and you may buy more land.',
           }
         : null;
     case 'agentBorn': {

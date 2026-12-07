@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { LoadedTheme } from '../theme/loaded-theme.js';
+import { migrateLayout } from './land.js';
 import { GameStateSchema, type GameState } from './state.js';
 
 /**
@@ -60,7 +61,7 @@ export function parseSave(raw: unknown, theme: LoadedTheme): ParseSaveResult {
       error: `save refers to unknown content: ${[...new Set(missing)].join(', ')}`,
     };
   }
-  return { ok: true, save };
+  return { ok: true, save: { ...save, state: migrateLayout(save.state, theme) } };
 }
 
 export class InMemorySaveRepository implements SaveRepository {

@@ -1,6 +1,6 @@
 import type { LoadedTheme } from '../theme/loaded-theme.js';
-import { balanceOf } from './balance.js';
-import { groundShares, sizeOf } from './layout.js';
+import { parcelGrid } from './land.js';
+import { areaOf, groundShares } from './layout.js';
 import type { GameState, StructureInstance } from './state.js';
 
 /** How well a habitat suits its residents, by the species' needs (0..1 each). */
@@ -37,8 +37,7 @@ export function habitatScore(
   const first = residents[0];
   const needs = first ? theme.agent(first.defId)?.needs : undefined;
   if (!first || !needs) return undefined;
-  const { w, h } = sizeOf(theme, home);
-  const perAnimal = (w * h) / residents.length;
+  const perAnimal = areaOf(theme, home) / residents.length;
   const space = Math.min(1, perAnimal / needs.space);
   const shares = groundShares(theme, home);
   const groundParts = Object.entries(needs.ground).map(([id, want]) => ({
@@ -126,8 +125,7 @@ export function zooRating(state: GameState, theme: LoadedTheme): ZooRating {
 /** How much a habitat score changes what residents draw: 0.6 (bad) … 1.4 (perfect). */
 export const appealOfScore = (score: number): number => 0.6 + 0.8 * score;
 
-/** Whether the pack opens land with stars (else everything is open from the start). */
+/** Whether the pack sells land in parcels (else everything is open from the start). */
 export function landGrows(theme: LoadedTheme): boolean {
-  const bal = balanceOf(theme.pack);
-  return bal.landBase < bal.mapWidth && bal.landPerStar > 0;
+  return parcelGrid(theme) !== undefined;
 }

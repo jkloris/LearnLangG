@@ -22,11 +22,20 @@ Understanding German makes you play better; it never blocks basic play.
 >
 > The day is slow (2.5 min at 1×) and only one event or question interrupts at a time,
 > with time stopped. After three error-free orders of a kind you can make it a **daily
-> routine**. Building: drag out enclosures (3×3 to 8×8), paint the ground (grass, sand,
-> water, …), furnish them (each placement can be a preposition quiz), drag paths of three
-> kinds from the entrance, and add shops, attractions and amenities. Each animal says in
-> German what it **needs**; the habitat score drives happiness and appeal. Every evening
-> the zoo gets a **1–5 star rating**; new stars unlock buildings and land.
+> routine**. The **map fills the window**: drag (or right-drag, arrow keys) to pan, mouse
+> wheel or +/− to zoom. The menu on the left opens panels (My zoo, Build, Animals, Events,
+> Orders, Academy, Progress); the news log can be hidden. The zoo starts on a few parcels
+> at the entrance; more land is **bought** parcel by parcel (click one marked "Zu
+> verkaufen"), and a better best rating allows more purchases. Enclosures are **drawn as a
+> fence**: click the corners (any angle), then the first post again to close it; an
+> unfinished fence can be saved and continued later, and animals move in only once it is
+> closed. Paint the ground (grass, sand, water, …) and furnish enclosures (each placement
+> can be a preposition quiz); ground and natural things (trees, bushes, rocks, ponds) also
+> go **anywhere** on your land, and a new enclosure takes in what stands where it is
+> drawn. Drag paths of three kinds from the entrance, and add shops, attractions and
+> amenities. Each animal says in German what it **needs**; the habitat score drives
+> happiness and appeal. Every evening the zoo gets a **1–5 star rating**; new stars unlock
+> buildings and allow more land.
 >
 > A wrong answer means nothing is bought. Known words are typed, not picked; gaps are
 > typed first, with choices on request. Structures can be moved and resized, and things in

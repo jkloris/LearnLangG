@@ -19,9 +19,9 @@ import {
   type SimContext,
 } from '@sprachzoo/core';
 import { describe, expect, it } from 'vitest';
-import { loadZooTheme } from './index.js';
+import { loadSmallZooTheme } from './test-theme.js';
 
-const theme = loadZooTheme();
+const theme = loadSmallZooTheme();
 const ctx: SimContext = {
   theme,
   vocabMastery: () => 0,

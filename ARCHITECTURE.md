@@ -407,6 +407,34 @@ history stays. Later answers rate the card as usual, so a wrong answer brings th
 back. The Academy offers it only for single-word exercises. Before an answer, the button
 doesn't name the word, so it can't give the answer away.
 
+### ADR-032 Land parcels, drawn outlines, things anywhere
+
+- **Land.** With `land.parcel` set, the map is cut into square parcels. `state.land` lists
+  the ones the zoo owns. A new zoo gets a block at the entrance; `buyLand` buys a parcel
+  next to owned land, at a price that grows with each purchase. The best rating caps how
+  many can be bought (`land.perStar`). This replaces the old "columns open with stars".
+- **Old saves.** `state.map` records the map size. `parseSave` moves an older save's
+  coordinates with the entrance (bottom middle) when the map grew, and gives it every
+  parcel its old map covered.
+- **Drawn outlines.** A structure definition with `outline` is drawn as a closed polygon:
+  fence posts at grid corners, any angle. The instance keeps the posts relative to its
+  corner, with (w, h) as the bounding box.
+  - A cell belongs to the structure when at least half of it is inside (clipping each
+    cell against the polygon). Capacity, cost and space scale with those cells.
+  - Collisions use every cell the polygon touches, so fences never cross other
+    structures.
+  - An unfinished fence is a `draft` in the state. It is not a structure, so nothing can
+    live in it; building with `draft` removes it.
+  - Rectangles from older saves stay rectangles and can still be resized.
+- **Ground and natural things anywhere.** `paint` and `furnish` without a structure uid
+  work on any owned cell. In a habitat they change the habitat; on open land they write
+  `groundAt` and `decor`. Only furnishings marked `natural` may stand on open land. They
+  block buildings, except a new habitat, which takes them in (and the ground under it).
+  Their `appeal` (capped) adds to visitor appeal.
+- **UI.** The map fills the window: Phaser RESIZE mode, camera pan/zoom inside the map
+  bounds. Panels open from a side menu. The map's tool, selection and open panel live in
+  a small `MapUi` service shared by the map and the panels.
+
 ## Known limitations
 
 - Masculine/neuter genitive singular exists only where stored (animals have it). A

@@ -2,10 +2,13 @@ import { z } from 'zod';
 import { SeveritySchema } from '../language/grading.js';
 import { ItemIdSchema } from '../language/ids.js';
 import type { LoadedTheme } from '../theme/loaded-theme.js';
+import { balanceOf } from './balance.js';
+import { startLand } from './land.js';
 
 const Int = z.number().int();
 const NonNegInt = Int.nonnegative();
 const Uid = z.string().min(1);
+const CellSchema = z.strictObject({ x: NonNegInt, y: NonNegInt });
 
 /** Result of the language part of an action (minigame or command). */
 export const LanguageOutcomeSchema = z.strictObject({
@@ -42,8 +45,26 @@ export const StructureInstanceSchema = z.strictObject({
   price: z.enum(PRICE_LEVELS).optional(),
   /** Look chosen from the unlocked skins (else the default). */
   skin: z.string().min(1).optional(),
+  /**
+   * Drawn structures: the fence posts (grid corners) relative to (x, y), a
+   * closed polygon; (w, h) is its bounding box. The cells at least half
+   * inside belong to it.
+   */
+  outline: z.array(CellSchema).min(3).optional(),
 });
 export type StructureInstance = z.infer<typeof StructureInstanceSchema>;
+
+/** Something natural standing on the land outside any structure (a tree, a rock). */
+export const DecorSchema = z.strictObject({ defId: z.string().min(1), x: NonNegInt, y: NonNegInt });
+export type Decor = z.infer<typeof DecorSchema>;
+
+/** A fence still being drawn: posts so far (grid corners, map coordinates). Not built yet. */
+export const DraftSchema = z.strictObject({
+  uid: Uid,
+  defId: z.string().min(1),
+  points: z.array(CellSchema).min(1),
+});
+export type Draft = z.infer<typeof DraftSchema>;
 
 /** Agent stats are 0..100: hunger, thirst, happiness, health, stress, energy. */
 export const AgentInstanceSchema = z.strictObject({
@@ -125,12 +146,30 @@ export const GameActionSchema = z.discriminatedUnion('type', [
     /** Size for resizable structures (default: the definition's size). */
     w: Int.positive().optional(),
     h: Int.positive().optional(),
+    /** Drawn structures: the closed outline (grid corners, map coordinates); x, y are ignored. */
+    outline: z.array(CellSchema).min(3).optional(),
+    /** The unfinished fence this completes (removed once built). */
+    draft: Uid.optional(),
     language: LanguageOutcomeSchema.optional(),
   }),
-  /** Changes the ground of some cells of a structure (map coordinates). */
+  /** Buys a parcel of land (parcel coordinates) next to land the zoo already has. */
+  z.strictObject({ type: z.literal('buyLand'), x: NonNegInt, y: NonNegInt }),
+  /** Saves an unfinished fence (new, or more posts for an existing one). Free: nothing is built yet. */
+  z.strictObject({
+    type: z.literal('draft'),
+    uid: Uid.optional(),
+    structure: z.string().min(1),
+    points: z.array(CellSchema).min(1),
+  }),
+  z.strictObject({ type: z.literal('dropDraft'), uid: Uid }),
+  /**
+   * Changes the ground of some cells (map coordinates): of one structure, or
+   * without `uid` anywhere on the zoo's land (in habitats their ground, outside
+   * structures the land's own ground).
+   */
   z.strictObject({
     type: z.literal('paint'),
-    uid: Uid,
+    uid: Uid.optional(),
     terrain: z.string().min(1),
     cells: z.array(z.strictObject({ x: NonNegInt, y: NonNegInt })).min(1),
     language: LanguageOutcomeSchema.optional(),
@@ -155,16 +194,20 @@ export const GameActionSchema = z.discriminatedUnion('type', [
     from: z.strictObject({ x: NonNegInt, y: NonNegInt }),
     to: z.strictObject({ x: NonNegInt, y: NonNegInt }),
   }),
-  /** Puts a furnishing into a cell of a habitat (map coordinates). */
+  /**
+   * Puts a furnishing into a cell (map coordinates): of one habitat, or
+   * without `uid` wherever the cell is (a habitat, or free land for natural things).
+   */
   z.strictObject({
     type: z.literal('furnish'),
-    uid: Uid,
+    uid: Uid.optional(),
     item: z.string().min(1),
     x: NonNegInt,
     y: NonNegInt,
     language: LanguageOutcomeSchema.optional(),
   }),
-  z.strictObject({ type: z.literal('unfurnish'), uid: Uid, x: NonNegInt, y: NonNegInt }),
+  /** Takes a furnishing out (without `uid`: wherever it stands, also on the open land). */
+  z.strictObject({ type: z.literal('unfurnish'), uid: Uid.optional(), x: NonNegInt, y: NonNegInt }),
   z.strictObject({ type: z.literal('demolish'), uid: Uid }),
   /** Raises a structure's level (a quiz on its name first, like building). */
   z.strictObject({
@@ -289,12 +332,23 @@ export const GameStateSchema = z.strictObject({
   researched: z.array(z.string()).default([]),
   /** Achievements reached. */
   achievements: z.array(z.string()).default([]),
+  /** Map size the coordinates refer to (missing: an old save, 30×20). */
+  map: z.strictObject({ w: Int.positive(), h: Int.positive() }).optional(),
+  /** Parcels of land the zoo owns, as "x,y" parcel coordinates (missing: an old save). */
+  land: z.array(z.string()).optional(),
+  /** Ground laid outside structures, by "x,y" cell. */
+  groundAt: z.record(z.string(), z.string()).default({}),
+  /** Natural things standing on the land outside structures. */
+  decor: z.array(DecorSchema).default([]),
+  /** Fences being drawn. */
+  drafts: z.array(DraftSchema).default([]),
 });
 export type GameState = z.infer<typeof GameStateSchema>;
 /** A state as stored (older saves may lack the newer fields). */
 export type GameStateInput = z.input<typeof GameStateSchema>;
 
 export function createInitialState(theme: LoadedTheme, seed: number): GameState {
+  const bal = balanceOf(theme.pack);
   return {
     version: 1,
     themeId: theme.pack.id,
@@ -322,6 +376,11 @@ export function createInitialState(theme: LoadedTheme, seed: number): GameState 
     sponsored: [],
     researched: [],
     achievements: [],
+    map: { w: bal.mapWidth, h: bal.mapHeight },
+    land: startLand(theme),
+    groundAt: {},
+    decor: [],
+    drafts: [],
   };
 }
 

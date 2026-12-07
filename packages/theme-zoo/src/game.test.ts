@@ -14,7 +14,6 @@ import {
   parseSave,
   findFreeSpot,
   habitatScore,
-  landWidth,
   zooRating,
   capacityOf,
   entranceCells,
@@ -35,9 +34,9 @@ import {
   type SimContext,
 } from '@sprachzoo/core';
 import { describe, expect, it } from 'vitest';
-import { loadZooTheme } from './index.js';
+import { loadSmallZooTheme } from './test-theme.js';
 
-const theme = loadZooTheme();
+const theme = loadSmallZooTheme();
 const ctx: SimContext = {
   theme,
   vocabMastery: () => 0,
@@ -560,14 +559,9 @@ describe('needs and progress', () => {
     expect(happy(day(s))).toBeGreaterThan(happy(day(lions())));
   });
 
-  it('rates the zoo in stars; a new best opens land and unlocks buildings', () => {
+  it('rates the zoo in stars; a new best unlocks buildings', () => {
     const s0 = fresh();
     expect(zooRating(s0, theme).stars).toBe(1);
-    expect(landWidth(s0, theme)).toBe(18);
-    expect(applyAction(s0, { type: 'build', structure: 'weg', x: 20, y: 0 }, ctx)).toEqual({
-      ok: false,
-      error: 'blocked',
-    });
     let s = lions();
     s = ok(applyAction(s, { type: 'build', structure: 'gehege', x: 5, y: 0 }, ctx));
     s = ok(applyAction(s, { type: 'addAgent', agent: 'affe', homeUid: s.structures[1]?.uid }, ctx));
@@ -576,7 +570,6 @@ describe('needs and progress', () => {
     if (!r.ok) throw new Error(r.error);
     expect(r.state.stars).toBeGreaterThanOrEqual(2);
     expect(r.events).toContainEqual({ type: 'rated', stars: r.state.stars, best: true });
-    expect(landWidth(r.state, theme)).toBeGreaterThan(18);
     expect(r.state.unlocked.structures).toContain('cafe');
   });
 

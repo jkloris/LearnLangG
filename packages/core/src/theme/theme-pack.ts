@@ -78,6 +78,14 @@ export const StructureDefSchema = z.strictObject({
   size: SizeSchema,
   /** If set, the player chooses the size within these bounds; cost and capacity scale with the area. */
   resizable: z.strictObject({ min: SizeSchema, max: SizeSchema }).optional(),
+  /**
+   * If set, the player draws it as a polygon (fence posts at grid corners)
+   * instead of a rectangle; cost and capacity scale with the cells inside.
+   * Residents may move in only once the outline is closed.
+   */
+  outline: z
+    .strictObject({ minCells: z.number().int().positive(), maxCells: z.number().int().positive() })
+    .optional(),
   /** Ground (terrain id) a new one starts with; with it, the ground can be changed cell by cell. */
   ground: ContentIdSchema.optional(),
   cost: AmountsSchema,
@@ -99,7 +107,7 @@ export const StructureDefSchema = z.strictObject({
 });
 export type StructureDef = z.infer<typeof StructureDefSchema>;
 
-/** A kind of ground inside a habitat (grass, sand, water…), bought per cell. */
+/** A kind of ground (grass, sand, water…), bought per cell, in habitats or anywhere on the land. */
 export const TerrainDefSchema = z.strictObject({
   id: ContentIdSchema,
   itemId: ItemIdSchema,
@@ -115,6 +123,10 @@ export const FurnishingDefSchema = z.strictObject({
   itemId: ItemIdSchema,
   cost: AmountsSchema,
   sprite: ContentIdSchema,
+  /** Natural things (trees, rocks) may also stand anywhere on the zoo's land, not only in habitats. */
+  natural: z.boolean().optional(),
+  /** Outside habitats: how much it adds to the zoo's appeal for visitors. */
+  appeal: z.number().nonnegative().optional(),
 });
 export type FurnishingDef = z.infer<typeof FurnishingDefSchema>;
 

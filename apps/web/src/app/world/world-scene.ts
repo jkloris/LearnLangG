@@ -1,13 +1,23 @@
 import {
+  cellsOf,
+  clipToCell,
   contains,
+  decorAt,
   entranceCells,
   fits,
   groundOf,
-  landWidth,
+  landPrice,
   lifeStage,
   needsPath,
+  outlineOf,
+  ownsCell,
+  parcelGrid,
+  parcelStatus,
+  polygonArea,
   reachable,
+  selfIntersects,
   sizeOf,
+  structureAt,
   type Asset,
   type Cell,
   type GameState,
@@ -16,6 +26,7 @@ import {
   type StructureInstance,
 } from '@sprachzoo/core';
 import * as Phaser from 'phaser';
+import type { Selection } from '../map-ui.service';
 
 export const TILE = 32;
 
@@ -25,24 +36,39 @@ export type Tool =
   | { readonly kind: 'place'; readonly def: StructureDef }
   /** Resizable building: drag out a rectangle. */
   | { readonly kind: 'area'; readonly def: StructureDef }
+  /** Drawn building: click fence posts, click the first post again to close. */
+  | {
+      readonly kind: 'outline';
+      readonly def: StructureDef;
+      /** Continuing an unfinished fence. */
+      readonly draftUid?: string;
+      readonly points?: readonly Cell[];
+    }
   /** Paths: drag to lay a line of tiles. */
   | { readonly kind: 'line'; readonly def: StructureDef }
-  /** New ground: drag over cells of one enclosure. */
-  | { readonly kind: 'paint'; readonly uid: string; readonly color: string }
-  /** Furnishing: click a free cell of one enclosure. */
-  | { readonly kind: 'furnish'; readonly uid: string }
-  /** Take a furnishing out: click it. */
-  | { readonly kind: 'remove'; readonly uid: string }
+  /** New ground: drag over cells of one enclosure, or (no uid) anywhere on the land. */
+  | { readonly kind: 'paint'; readonly uid?: string; readonly color: string }
+  /** Furnishing: click a free cell of one enclosure, or (no uid) any free cell it may go to. */
+  | { readonly kind: 'furnish'; readonly uid?: string; readonly natural?: boolean }
+  /** Take a furnishing out: click it (no uid: wherever it stands). */
+  | { readonly kind: 'remove'; readonly uid?: string }
   /** Drag a furnishing to another cell of its enclosure. */
   | { readonly kind: 'arrange'; readonly uid: string }
   /** Pick a new place for a structure: click where its top-left corner goes. */
-  | { readonly kind: 'move'; readonly uid: string; readonly w: number; readonly h: number }
+  | {
+      readonly kind: 'move';
+      readonly uid: string;
+      readonly w: number;
+      readonly h: number;
+      /** Drawn structures: the fence posts relative to the corner. */
+      readonly outline?: readonly Cell[];
+    }
   /** Drag out a new size (and place) for a resizable structure. */
   | { readonly kind: 'resize'; readonly uid: string; readonly def: StructureDef };
 
 export interface WorldCallbacks {
-  /** A structure was clicked (null: empty ground). */
-  select(uid: string | null): void;
+  /** Something was clicked (null: nothing of interest). */
+  select(sel: Selection | null): void;
   /** A building was placed (size only for resizable ones). */
   place(x: number, y: number, w?: number, h?: number): void;
   /** Cells dragged over with the line or paint tool. */
@@ -53,21 +79,40 @@ export interface WorldCallbacks {
   moveItem(from: Cell, to: Cell): void;
   /** Right click or Esc with nothing being dragged: put the tool away. */
   cancel(): void;
+  /** The fence posts of the outline being drawn changed. */
+  posts(points: readonly Cell[]): void;
+  /** The outline was closed (the first post clicked again). */
+  closeOutline(points: readonly Cell[]): void;
 }
 
 interface Walker {
   readonly shape: Phaser.GameObjects.Container;
-  /** Area the walker stays in, in pixels. */
-  bounds: Phaser.Geom.Rectangle;
+  /** Rectangles (pixels) the walker stays in: one per cell of its home, or one big one. */
+  area: readonly Phaser.Geom.Rectangle[];
   target: Phaser.Math.Vector2;
   readonly speed: number;
+}
+
+interface Pan {
+  readonly x: number;
+  readonly y: number;
+  readonly scrollX: number;
+  readonly scrollY: number;
+  readonly button: 'left' | 'right' | 'middle';
+  moved: boolean;
 }
 
 const GRASS = 0x9cc97a;
 const GRID = 0x8bb86b;
 const FENCE = 0x7a5a30;
+const MIN_ZOOM = 0.35;
+const MAX_ZOOM = 2.5;
+const MARGIN = 6 * TILE;
+const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
 
 const toColor = (hex: string): number => Number.parseInt(hex.slice(1), 16);
+const same = (a: Cell, b: Cell): boolean => a.x === b.x && a.y === b.y;
+const vec = (x: number, y: number): Phaser.Math.Vector2 => new Phaser.Math.Vector2(x, y);
 
 /** A darker (f < 1) or lighter (f > 1) shade. */
 function shade(color: number, f: number): number {
@@ -76,16 +121,48 @@ function shade(color: number, f: number): number {
   return (c(16) << 16) | (c(8) << 8) | c(0);
 }
 
+/** A dashed line (Graphics has none of its own). */
+function dashed(
+  g: Phaser.GameObjects.Graphics,
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  dash = 8,
+  gap = 6,
+): void {
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  if (len === 0) return;
+  const ux = (b.x - a.x) / len;
+  const uy = (b.y - a.y) / len;
+  for (let d = 0; d < len; d += dash + gap) {
+    const e = Math.min(len, d + dash);
+    g.lineBetween(a.x + ux * d, a.y + uy * d, a.x + ux * e, a.y + uy * e);
+  }
+}
+
+/** Distance from point p to segment ab. */
+function segmentDistance(
+  p: { x: number; y: number },
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
 /**
- * Draws the zoo from `GameState`: land, entrance, structures with their ground
- * and furnishings, wandering animals, keepers and visitors. Purely a view:
- * movement is decoration, the simulation decides everything. Talks back only
- * through `WorldCallbacks`.
+ * Draws the zoo from `GameState`: land and parcels for sale, entrance,
+ * structures with their ground and furnishings, ground and natural things on
+ * the open land, unfinished fences, wandering animals, keepers and visitors.
+ * The camera pans (drag, arrow keys) and zooms (wheel). Purely a view: the
+ * simulation decides everything; it talks back only through `WorldCallbacks`.
  */
 export class WorldScene extends Phaser.Scene {
   private state: GameState | undefined;
   private tool: Tool | undefined;
-  private selected: string | undefined;
+  private selected: Selection | undefined;
 
   private readonly structureViews = new Map<
     string,
@@ -93,16 +170,31 @@ export class WorldScene extends Phaser.Scene {
   >();
   private readonly walkers = new Map<string, Walker>();
   private visitors: Walker[] = [];
-  private land: Phaser.GameObjects.Graphics | undefined;
-  private landShown = -1;
+  private landLayer: Phaser.GameObjects.Container | undefined;
+  private landShown = '';
+  private groundLayer: Phaser.GameObjects.Graphics | undefined;
+  private groundShown = '';
+  private decorLayer: Phaser.GameObjects.Container | undefined;
+  private decorShown = '';
+  private draftLayer: Phaser.GameObjects.Graphics | undefined;
+  private draftShown = '';
   private ghost: Phaser.GameObjects.Graphics | undefined;
-  private selection: Phaser.GameObjects.Rectangle | undefined;
+  private selection: Phaser.GameObjects.Graphics | undefined;
   private ready = false;
 
   /** Drag in progress. */
   private dragStart: Cell | undefined;
   private dragLast: Cell | undefined;
   private dragCells: Cell[] = [];
+  private pan: Pan | undefined;
+  /** Fence posts of the outline being drawn. */
+  private posts: Cell[] = [];
+  private hoverCell: Cell = { x: 0, y: 0 };
+  private hoverCorner: Cell = { x: 0, y: 0 };
+  private refused = 0;
+  private readonly onKey = (e: KeyboardEvent): void => {
+    this.key(e);
+  };
 
   constructor(
     private readonly theme: LoadedTheme,
@@ -126,30 +218,43 @@ export class WorldScene extends Phaser.Scene {
     g.lineStyle(1, GRID, 0.5);
     for (let x = 0; x <= this.mapW; x++) g.lineBetween(x * TILE, 0, x * TILE, this.mapH * TILE);
     for (let y = 0; y <= this.mapH; y++) g.lineBetween(0, y * TILE, this.mapW * TILE, y * TILE);
+    this.groundLayer = this.add.graphics().setDepth(0.5);
     this.drawEntrance();
-    this.land = this.add.graphics().setDepth(7);
+    this.decorLayer = this.add.container(0, 0).setDepth(1.5);
+    this.landLayer = this.add.container(0, 0).setDepth(7);
+    this.draftLayer = this.add.graphics().setDepth(6);
+    this.selection = this.add.graphics().setDepth(5);
+    this.ghost = this.add.graphics().setDepth(8);
 
-    this.selection = this.add.rectangle(0, 0, TILE, TILE).setOrigin(0).setDepth(5);
-    this.selection.setStrokeStyle(3, 0xffffff).setVisible(false);
-    this.ghost = this.add.graphics().setDepth(6);
+    const cam = this.cameras.main;
+    cam.setBounds(-MARGIN, -MARGIN, this.mapW * TILE + 2 * MARGIN, this.mapH * TILE + 2 * MARGIN);
 
     this.input.mouse?.disableContextMenu();
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
-      // Right click: cancel the drag, or with none, the tool.
-      if (p.rightButtonDown()) this.cancel();
-      else this.down(p);
-    });
-    this.input.keyboard?.on('keydown-ESC', () => {
-      this.cancel();
+      this.pointerDown(p);
     });
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
-      this.move(p);
+      this.pointerMove(p);
     });
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
-      this.up(p);
+      this.pointerUp(p);
+    });
+    this.input.on('pointerupoutside', (p: Phaser.Input.Pointer) => {
+      this.pointerUp(p);
+    });
+    this.input.on(
+      'wheel',
+      (p: Phaser.Input.Pointer, _objects: unknown, _dx: number, dy: number) => {
+        this.zoomAt(p.x, p.y, dy < 0 ? 1.15 : 1 / 1.15);
+      },
+    );
+    window.addEventListener('keydown', this.onKey);
+    this.events.once('destroy', () => {
+      window.removeEventListener('keydown', this.onKey);
     });
     this.ready = true;
     if (this.state) this.sync(this.state);
+    this.home();
   }
 
   /** Called by Angular whenever the game state changes. */
@@ -157,38 +262,128 @@ export class WorldScene extends Phaser.Scene {
     this.state = state;
     if (!this.ready) return;
     this.syncLand(state);
+    this.syncGround(state);
+    this.syncDecor(state);
     this.syncStructures(state);
+    this.syncDrafts(state);
     this.syncAgents(state);
     this.syncVisitors(state);
     this.syncSelection();
+    this.drawGhost();
   }
 
   setTool(tool: Tool | undefined): void {
     this.tool = tool;
     this.dragStart = undefined;
     this.dragCells = [];
-    this.ghost?.clear();
+    this.posts = tool?.kind === 'outline' ? [...(tool.points ?? [])] : [];
+    this.drawGhost();
   }
 
-  private cancel(): void {
-    if (this.dragStart) this.cancelDrag();
-    else if (this.tool) this.callbacks.cancel();
-  }
-
-  /** Drops the drag in progress without doing anything. */
-  cancelDrag(): void {
-    this.dragStart = undefined;
-    this.dragCells = [];
-    if (this.dragLast) this.drawGhost(this.dragLast);
-  }
-
-  setSelected(uid: string | undefined): void {
-    this.selected = uid;
+  setSelected(sel: Selection | undefined): void {
+    this.selected = sel;
     if (this.ready) this.syncSelection();
+  }
+
+  /** Centres the camera on a cell. */
+  showCell(c: Cell): void {
+    if (!this.ready) return;
+    this.cameras.main.pan(c.x * TILE + TILE / 2, c.y * TILE + TILE / 2, 350, 'Sine.easeInOut');
+  }
+
+  /** Back to the zoo's own land, at normal zoom. */
+  home(): void {
+    if (!this.ready) return;
+    const state = this.state;
+    const owned: Cell[] = [];
+    const grid = parcelGrid(this.theme);
+    if (state && grid) {
+      for (const k of state.land ?? []) {
+        const [x = 0, y = 0] = k.split(',').map(Number);
+        owned.push({ x: (x + 0.5) * grid.size, y: (y + 0.5) * grid.size });
+      }
+    }
+    const cam = this.cameras.main;
+    cam.setZoom(1);
+    if (owned.length === 0) {
+      cam.centerOn((this.mapW * TILE) / 2, (this.mapH * TILE) / 2);
+      return;
+    }
+    const cx = owned.reduce((s, c) => s + c.x, 0) / owned.length;
+    const cy = owned.reduce((s, c) => s + c.y, 0) / owned.length;
+    cam.centerOn(cx * TILE, cy * TILE);
+  }
+
+  zoomBy(f: number): void {
+    const cam = this.cameras.main;
+    this.zoomAt(cam.width / 2, cam.height / 2, f);
   }
 
   override update(_time: number, delta: number): void {
     for (const w of [...this.walkers.values(), ...this.visitors]) this.walk(w, delta);
+    if (this.refused > 0) {
+      this.refused = Math.max(0, this.refused - delta);
+      if (this.refused === 0) this.drawGhost();
+    }
+  }
+
+  // ------------------------------------------------------------ camera
+
+  /** Zooms keeping the world point under (sx, sy) on screen where it is. */
+  private zoomAt(sx: number, sy: number, f: number): void {
+    const cam = this.cameras.main;
+    const z0 = cam.zoom;
+    const z1 = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z0 * f));
+    if (z1 === z0) return;
+    const hw = cam.width / 2;
+    const hh = cam.height / 2;
+    const wx = cam.scrollX + hw + (sx - hw) / z0;
+    const wy = cam.scrollY + hh + (sy - hh) / z0;
+    cam.setZoom(z1);
+    cam.setScroll(wx - hw - (sx - hw) / z1, wy - hh - (sy - hh) / z1);
+  }
+
+  private key(e: KeyboardEvent): void {
+    if (!this.ready || e.ctrlKey || e.metaKey || e.altKey) return;
+    const target = e.target as HTMLElement | null;
+    if (target && (/^(INPUT|TEXTAREA|SELECT)$/u.test(target.tagName) || target.isContentEditable)) {
+      return;
+    }
+    // Not while a dialog is open over the map.
+    if (document.querySelector('.overlay')) return;
+    const cam = this.cameras.main;
+    const step = 64 / cam.zoom;
+    switch (e.key) {
+      case 'ArrowLeft':
+        cam.scrollX -= step;
+        break;
+      case 'ArrowRight':
+        cam.scrollX += step;
+        break;
+      case 'ArrowUp':
+        cam.scrollY -= step;
+        break;
+      case 'ArrowDown':
+        cam.scrollY += step;
+        break;
+      case '+':
+      case '=':
+        this.zoomBy(1.2);
+        break;
+      case '-':
+        this.zoomBy(1 / 1.2);
+        break;
+      case 'Escape':
+        this.cancel();
+        return;
+      case 'Backspace':
+        if (this.tool?.kind !== 'outline' || this.posts.length === 0) return;
+        this.removePost();
+        break;
+      default:
+        return;
+    }
+    e.preventDefault();
   }
 
   // ------------------------------------------------------------ land and entrance
@@ -206,27 +401,123 @@ export class WorldScene extends Phaser.Scene {
     g.fillRect(x + w, y - 22, 6, 22);
     g.fillRect(x - 6, y - 26, w + 12, 5);
     this.add
-      .text(x + w / 2, y - 34, 'Eingang', { fontSize: '11px', color: '#3a2a14', fontStyle: 'bold' })
+      .text(x + w / 2, y - 34, 'Eingang', {
+        fontFamily: FONT,
+        fontSize: '11px',
+        color: '#3a2a14',
+        fontStyle: 'bold',
+      })
       .setOrigin(0.5)
       .setDepth(4);
   }
 
-  /** Land not yet open (more opens with a better zoo rating). */
+  /** Land the zoo doesn't own yet: shaded; parcels for sale say so, with the price. */
   private syncLand(state: GameState): void {
-    const open = landWidth(state, this.theme);
-    if (!this.land || open === this.landShown) return;
-    this.landShown = open;
-    this.land.clear();
-    if (open >= this.mapW) return;
-    const x = open * TILE;
-    const w = (this.mapW - open) * TILE;
-    const h = this.mapH * TILE;
-    this.land.fillStyle(0x4d6b3c, 0.55);
-    this.land.fillRect(x, 0, w, h);
-    this.land.lineStyle(1, 0x3b5530, 0.5);
-    for (let d = -h; d < w; d += 16) this.land.lineBetween(x + d, h, x + d + h, 0);
-    this.land.lineStyle(3, 0xffffff, 0.7);
-    this.land.lineBetween(x, 0, x, h);
+    const grid = parcelGrid(this.theme);
+    const layer = this.landLayer;
+    if (!grid || !layer) return;
+    const price = landPrice(state, this.theme);
+    const signature = JSON.stringify([state.land, state.bestStars, price]);
+    if (signature === this.landShown) return;
+    this.landShown = signature;
+    layer.removeAll(true);
+    const g = this.add.graphics();
+    layer.add(g);
+    const p = grid.size * TILE;
+    for (let py = 0; py < grid.rows; py++) {
+      for (let px = 0; px < grid.cols; px++) {
+        const status = parcelStatus(state, this.theme, px, py);
+        if (status === 'owned') continue;
+        const x = px * p;
+        const y = py * p;
+        const w = Math.min(p, this.mapW * TILE - x);
+        const h = Math.min(p, this.mapH * TILE - y);
+        g.fillStyle(0x3d5a2e, status === 'forSale' ? 0.35 : 0.55);
+        g.fillRect(x, y, w, h);
+        if (status === 'forSale') {
+          g.lineStyle(2, 0xffffff, 0.8);
+          dashed(g, { x, y }, { x: x + w, y });
+          dashed(g, { x: x + w, y }, { x: x + w, y: y + h });
+          dashed(g, { x: x + w, y: y + h }, { x, y: y + h });
+          dashed(g, { x, y: y + h }, { x, y });
+          layer.add(
+            this.add
+              .text(x + w / 2, y + h / 2, `Zu verkaufen\n${price}`, {
+                fontFamily: FONT,
+                fontSize: '14px',
+                color: '#ffffff',
+                fontStyle: 'bold',
+                align: 'center',
+                stroke: '#24361b',
+                strokeThickness: 4,
+              })
+              .setOrigin(0.5),
+          );
+        }
+      }
+    }
+  }
+
+  /** Ground laid on the open land. */
+  private syncGround(state: GameState): void {
+    const g = this.groundLayer;
+    if (!g) return;
+    const signature = JSON.stringify(state.groundAt);
+    if (signature === this.groundShown) return;
+    this.groundShown = signature;
+    g.clear();
+    let i = 0;
+    for (const [k, t] of Object.entries(state.groundAt)) {
+      const [cx = 0, cy = 0] = k.split(',').map(Number);
+      const def = this.theme.terrain(t);
+      const color = def ? toColor(def.color) : GRASS;
+      g.fillStyle(color);
+      g.fillRect(cx * TILE, cy * TILE, TILE, TILE);
+      this.groundPattern(g, t, color, cx * TILE, cy * TILE, i++);
+    }
+  }
+
+  /** Natural things standing on the open land. */
+  private syncDecor(state: GameState): void {
+    const layer = this.decorLayer;
+    if (!layer) return;
+    const signature = JSON.stringify(state.decor);
+    if (signature === this.decorShown) return;
+    this.decorShown = signature;
+    layer.removeAll(true);
+    for (const d of state.decor) {
+      const def = this.theme.furnishing(d.defId);
+      if (!def) continue;
+      layer.add(
+        this.drawFurnishing(
+          this.theme.pack.assets[def.sprite],
+          def.sprite,
+          d.x * TILE + TILE / 2,
+          d.y * TILE + TILE / 2,
+        ),
+      );
+    }
+  }
+
+  /** Fences still being drawn: dashed, with their posts. */
+  private syncDrafts(state: GameState): void {
+    const g = this.draftLayer;
+    if (!g) return;
+    const signature = JSON.stringify(state.drafts);
+    if (signature === this.draftShown) return;
+    this.draftShown = signature;
+    g.clear();
+    for (const d of state.drafts) {
+      const pts = d.points.map((p) => ({ x: p.x * TILE, y: p.y * TILE }));
+      g.lineStyle(3, FENCE, 0.9);
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const a = pts[i];
+        const b = pts[i + 1];
+        if (a && b) dashed(g, a, b);
+      }
+      g.fillStyle(shade(FENCE, 0.7));
+      for (const p of pts) g.fillRect(p.x - 3, p.y - 3, 7, 7);
+    }
   }
 
   // ------------------------------------------------------------ structures
@@ -246,8 +537,11 @@ export class WorldScene extends Phaser.Scene {
       if (!def) continue;
       const cut = hasPaths && needsPath(this.theme, s) && !reached.has(s.uid);
       const signature = JSON.stringify([
+        s.x,
+        s.y,
         s.w,
         s.h,
+        s.outline,
         s.ground,
         s.items,
         cut,
@@ -283,17 +577,22 @@ export class WorldScene extends Phaser.Scene {
     if (asset?.kind === 'image') {
       container.add(this.add.image(0, 0, def.sprite).setOrigin(0).setDisplaySize(w, h));
     } else if (def.ground !== undefined) {
-      this.drawHabitat(container, s, cw, ch);
+      this.drawHabitat(container, def, s, cw, ch);
     } else if (def.category === 'path') {
       this.drawPath(container, def, asset);
     } else {
       this.drawBuilding(container, def, asset, w, h, this.skinOf(s));
     }
+    // Badges go to the first cell that belongs to it (a drawn one may not cover its corner).
+    const anchor = cellsOf(this.theme, s)[0] ?? { x: s.x, y: s.y };
+    const ax = (anchor.x - s.x) * TILE;
+    const ay = (anchor.y - s.y) * TILE;
     if ((s.level ?? 1) > 1) {
       // Upgrades: a small star per level above the first.
       container.add(
         this.add
-          .text(3, h - 3, '★'.repeat((s.level ?? 1) - 1), {
+          .text(ax + 3, (s.outline ? ay + TILE : h) - 3, '★'.repeat((s.level ?? 1) - 1), {
+            fontFamily: FONT,
             fontSize: '10px',
             color: '#ffd84a',
             stroke: '#5a4200',
@@ -304,9 +603,16 @@ export class WorldScene extends Phaser.Scene {
     }
     if (cut) {
       // Not connected to the entrance by a path.
-      const badge = this.add.circle(w - 7, 7, 7, 0xd04040).setStrokeStyle(1, 0xffffff);
+      const bx = s.outline ? ax + TILE - 7 : w - 7;
+      const by = s.outline ? ay + 7 : 7;
+      const badge = this.add.circle(bx, by, 7, 0xd04040).setStrokeStyle(1, 0xffffff);
       const mark = this.add
-        .text(w - 7, 7, '!', { fontSize: '11px', color: '#ffffff', fontStyle: 'bold' })
+        .text(bx, by, '!', {
+          fontFamily: FONT,
+          fontSize: '11px',
+          color: '#ffffff',
+          fontStyle: 'bold',
+        })
         .setOrigin(0.5);
       container.add([badge, mark]);
     }
@@ -315,43 +621,83 @@ export class WorldScene extends Phaser.Scene {
 
   private drawHabitat(
     container: Phaser.GameObjects.Container,
+    def: StructureDef,
     s: StructureInstance,
     cw: number,
     ch: number,
   ): void {
     const g = this.add.graphics();
     const ground = groundOf(this.theme, s);
-    ground.forEach((t, i) => {
-      const x = (i % cw) * TILE;
-      const y = Math.floor(i / cw) * TILE;
-      const def = this.theme.terrain(t);
-      const color = def ? toColor(def.color) : GRASS;
-      g.fillStyle(color);
-      g.fillRect(x, y, TILE, TILE);
-      this.groundPattern(g, t, color, x, y, i);
-    });
-    // Fence with posts, in the enclosure's look (skin) if it has one.
+    const fallback = this.theme.terrain(def.ground ?? '');
     const skin = this.skinOf(s);
     const fence = skin ? toColor(skin.color) : FENCE;
-    g.lineStyle(skin ? 6 : 4, fence);
-    g.strokeRect(1, 1, cw * TILE - 2, ch * TILE - 2);
-    g.fillStyle(skin?.accent ? toColor(skin.accent) : shade(fence, 0.7));
-    for (let x = 0; x <= cw; x++) {
-      g.fillRect(x * TILE - 2, -2, 5, 5);
-      g.fillRect(x * TILE - 2, ch * TILE - 3, 5, 5);
-    }
-    for (let y = 0; y <= ch; y++) {
-      g.fillRect(-2, y * TILE - 2, 5, 5);
-      g.fillRect(cw * TILE - 3, y * TILE - 2, 5, 5);
+    const posts = skin?.accent ? toColor(skin.accent) : shade(fence, 0.7);
+    if (s.outline) {
+      const poly = s.outline;
+      for (let cy = 0; cy < ch; cy++) {
+        for (let cx = 0; cx < cw; cx++) {
+          const piece = clipToCell(poly, cx, cy);
+          const area = piece.length >= 3 ? polygonArea(piece) : 0;
+          if (area < 1e-6) continue;
+          const mine = contains(this.theme, s, { x: s.x + cx, y: s.y + cy });
+          const t = mine ? (ground[cy * cw + cx] ?? def.ground ?? '') : (def.ground ?? '');
+          const tdef = mine ? this.theme.terrain(t) : fallback;
+          const color = tdef ? toColor(tdef.color) : GRASS;
+          g.fillStyle(color);
+          g.fillPoints(
+            piece.map((p) => vec(p.x * TILE, p.y * TILE)),
+            true,
+          );
+          if (area > 0.999) this.groundPattern(g, t, color, cx * TILE, cy * TILE, cy * cw + cx);
+        }
+      }
+      const pts = poly.map((p) => vec(p.x * TILE, p.y * TILE));
+      g.lineStyle(skin ? 6 : 4, fence);
+      g.strokePoints(pts, true, true);
+      g.fillStyle(posts);
+      // Posts at the corners and about one per cell along the fence.
+      for (let i = 0; i < poly.length; i++) {
+        const a = poly[i];
+        const b = poly[(i + 1) % poly.length];
+        if (!a || !b) continue;
+        const n = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.y - a.y)));
+        for (let k = 0; k < n; k++) {
+          const x = (a.x + ((b.x - a.x) * k) / n) * TILE;
+          const y = (a.y + ((b.y - a.y) * k) / n) * TILE;
+          g.fillRect(x - 2.5, y - 2.5, 5, 5);
+        }
+      }
+    } else {
+      ground.forEach((t, i) => {
+        const x = (i % cw) * TILE;
+        const y = Math.floor(i / cw) * TILE;
+        const tdef = this.theme.terrain(t);
+        const color = tdef ? toColor(tdef.color) : GRASS;
+        g.fillStyle(color);
+        g.fillRect(x, y, TILE, TILE);
+        this.groundPattern(g, t, color, x, y, i);
+      });
+      // Fence with posts, in the enclosure's look (skin) if it has one.
+      g.lineStyle(skin ? 6 : 4, fence);
+      g.strokeRect(1, 1, cw * TILE - 2, ch * TILE - 2);
+      g.fillStyle(posts);
+      for (let x = 0; x <= cw; x++) {
+        g.fillRect(x * TILE - 2, -2, 5, 5);
+        g.fillRect(x * TILE - 2, ch * TILE - 3, 5, 5);
+      }
+      for (let y = 0; y <= ch; y++) {
+        g.fillRect(-2, y * TILE - 2, 5, 5);
+        g.fillRect(cw * TILE - 3, y * TILE - 2, 5, 5);
+      }
     }
     container.add(g);
     for (const item of s.items ?? []) {
-      const def = this.theme.furnishing(item.defId);
-      if (!def) continue;
+      const fdef = this.theme.furnishing(item.defId);
+      if (!fdef) continue;
       container.add(
         this.drawFurnishing(
-          this.theme.pack.assets[def.sprite],
-          def.sprite,
+          this.theme.pack.assets[fdef.sprite],
+          fdef.sprite,
           item.x * TILE + TILE / 2,
           item.y * TILE + TILE / 2,
         ),
@@ -465,6 +811,7 @@ export class WorldScene extends Phaser.Scene {
       container.add(
         this.add
           .text(w / 2, h / 2 + 3, asset.label, {
+            fontFamily: FONT,
             fontSize: '13px',
             color: '#ffffff',
             fontStyle: 'bold',
@@ -494,24 +841,11 @@ export class WorldScene extends Phaser.Scene {
         g.strokeTriangle(-r, r - 3, r, r - 3, 0, -r);
         break;
       case 'diamond':
-        g.fillPoints(
-          [
-            new Phaser.Math.Vector2(0, -r),
-            new Phaser.Math.Vector2(r, 0),
-            new Phaser.Math.Vector2(0, r - 3),
-            new Phaser.Math.Vector2(-r, 0),
-          ],
-          true,
-        );
+        g.fillPoints([vec(0, -r), vec(r, 0), vec(0, r - 3), vec(-r, 0)], true);
         break;
       case 'hexagon': {
-        const pts = Array.from(
-          { length: 6 },
-          (_, k) =>
-            new Phaser.Math.Vector2(
-              r * Math.cos((Math.PI / 3) * k),
-              r * Math.sin((Math.PI / 3) * k),
-            ),
+        const pts = Array.from({ length: 6 }, (_, k) =>
+          vec(r * Math.cos((Math.PI / 3) * k), r * Math.sin((Math.PI / 3) * k)),
         );
         g.fillPoints(pts, true);
         g.strokePoints(pts, true);
@@ -523,7 +857,7 @@ export class WorldScene extends Phaser.Scene {
         const pts = Array.from({ length: 10 }, (_, k) => {
           const rad = k % 2 === 0 ? r - 2 : (r - 2) / 2.2;
           const a = (Math.PI / 5) * k - Math.PI / 2;
-          return new Phaser.Math.Vector2(rad * Math.cos(a), rad * Math.sin(a));
+          return vec(rad * Math.cos(a), rad * Math.sin(a));
         });
         g.fillPoints(pts, true);
         break;
@@ -540,16 +874,19 @@ export class WorldScene extends Phaser.Scene {
 
   // ------------------------------------------------------------ walkers
 
-  private homeBounds(uid: string | null): Phaser.Geom.Rectangle {
+  /** Where a walker may go: the cells of its home, or the whole map. */
+  private homeArea(uid: string | null): Phaser.Geom.Rectangle[] {
     const s = uid === null ? undefined : this.state?.structures.find((x) => x.uid === uid);
-    if (!s) return new Phaser.Geom.Rectangle(0, 0, this.mapW * TILE, this.mapH * TILE);
-    const { w, h } = sizeOf(this.theme, s);
-    const pad = 8;
-    return new Phaser.Geom.Rectangle(
-      s.x * TILE + pad,
-      s.y * TILE + pad,
-      w * TILE - 2 * pad,
-      h * TILE - 2 * pad,
+    if (!s) return [new Phaser.Geom.Rectangle(0, 0, this.mapW * TILE, this.mapH * TILE)];
+    const pad = 6;
+    return cellsOf(this.theme, s).map(
+      (c) =>
+        new Phaser.Geom.Rectangle(
+          c.x * TILE + pad,
+          c.y * TILE + pad,
+          TILE - 2 * pad,
+          TILE - 2 * pad,
+        ),
     );
   }
 
@@ -564,23 +901,23 @@ export class WorldScene extends Phaser.Scene {
     for (const a of state.agents) {
       const def = this.theme.agent(a.defId);
       if (!def || def.role === 'visitor') continue;
-      const bounds = this.homeBounds(def.housedIn.length > 0 ? a.homeUid : null);
+      const area = this.homeArea(def.housedIn.length > 0 ? a.homeUid : null);
       const existing = this.walkers.get(a.uid);
       if (existing) {
-        existing.bounds = bounds;
+        existing.area = area;
         // Unhappy animals look a bit faded; young ones are smaller.
         existing.shape.setAlpha(0.5 + 0.5 * ((a.stats.happiness ?? 50) / 100));
         existing.shape.setScale(lifeStage(this.theme, a) === 'young' ? 0.6 : 1);
         continue;
       }
-      const start = randomPoint(bounds);
+      const start = randomPoint(area);
       const shape = this.drawToken(this.theme.pack.assets[def.sprite], def.sprite, 11);
       shape.setPosition(start.x, start.y).setDepth(def.role === 'staff' ? 4 : 3);
       if (lifeStage(this.theme, a) === 'young') shape.setScale(0.6);
       this.walkers.set(a.uid, {
         shape,
-        bounds,
-        target: randomPoint(bounds),
+        area,
+        target: randomPoint(area),
         speed: def.role === 'staff' ? 60 : 25,
       });
     }
@@ -596,22 +933,22 @@ export class WorldScene extends Phaser.Scene {
     const paths = state.structures.filter(
       (s) => this.theme.structure(s.defId)?.category === 'path' && reached.has(s.uid),
     );
-    const area = (): Phaser.Geom.Rectangle => {
+    const area = (): Phaser.Geom.Rectangle[] => {
       const p = paths.length > 0 ? paths[Math.floor(Math.random() * paths.length)] : undefined;
       return p
-        ? new Phaser.Geom.Rectangle(p.x * TILE + 6, p.y * TILE + 6, TILE - 12, TILE - 12)
-        : this.homeBounds(null);
+        ? [new Phaser.Geom.Rectangle(p.x * TILE + 6, p.y * TILE + 6, TILE - 12, TILE - 12)]
+        : this.homeArea(null);
     };
     while (this.visitors.length > wanted) this.visitors.pop()?.shape.destroy();
     while (this.visitors.length < wanted && visitorDef) {
-      const bounds = area();
+      const a = area();
       const shape = this.drawToken(this.theme.pack.assets[visitorDef.sprite], visitorDef.sprite, 6);
-      const start = randomPoint(bounds);
+      const start = randomPoint(a);
       shape.setPosition(start.x, start.y).setDepth(2);
-      this.visitors.push({ shape, bounds, target: randomPoint(bounds), speed: 40 });
+      this.visitors.push({ shape, area: a, target: randomPoint(a), speed: 40 });
     }
     // Every now and then visitors pick another stretch of path.
-    for (const v of this.visitors) if (Math.random() < 0.3) v.bounds = area();
+    for (const v of this.visitors) if (Math.random() < 0.3) v.area = area();
   }
 
   private drawToken(
@@ -635,7 +972,11 @@ export class WorldScene extends Phaser.Scene {
       const light = (toColor(asset.color) & 0xff) + ((toColor(asset.color) >> 8) & 0xff) > 300;
       c.add(
         this.add
-          .text(0, 0, asset.label, { fontSize: '10px', color: light ? '#222222' : '#ffffff' })
+          .text(0, 0, asset.label, {
+            fontFamily: FONT,
+            fontSize: '10px',
+            color: light ? '#222222' : '#ffffff',
+          })
           .setOrigin(0.5),
       );
     }
@@ -648,8 +989,8 @@ export class WorldScene extends Phaser.Scene {
     const dy = target.y - shape.y;
     const dist = Math.hypot(dx, dy);
     const step = (w.speed * delta) / 1000;
-    if (dist <= step || !w.bounds.contains(target.x, target.y)) {
-      w.target = randomPoint(w.bounds);
+    if (dist <= step || !w.area.some((r) => r.contains(target.x, target.y))) {
+      w.target = nextPoint(w.area, shape.x, shape.y);
       return;
     }
     shape.setPosition(shape.x + (dx / dist) * step, shape.y + (dy / dist) * step);
@@ -662,6 +1003,105 @@ export class WorldScene extends Phaser.Scene {
       x: Math.max(0, Math.min(this.mapW - 1, Math.floor(p.worldX / TILE))),
       y: Math.max(0, Math.min(this.mapH - 1, Math.floor(p.worldY / TILE))),
     };
+  }
+
+  /** The grid corner nearest the pointer (where a fence post goes). */
+  private cornerAt(p: Phaser.Input.Pointer): Cell {
+    return {
+      x: Math.max(0, Math.min(this.mapW, Math.round(p.worldX / TILE))),
+      y: Math.max(0, Math.min(this.mapH, Math.round(p.worldY / TILE))),
+    };
+  }
+
+  private pointerDown(p: Phaser.Input.Pointer): void {
+    const button = p.rightButtonDown() ? 'right' : p.middleButtonDown() ? 'middle' : 'left';
+    // Right and middle drags pan the map; so does a left drag with no tool or while drawing a fence.
+    if (button !== 'left' || !this.tool || this.tool.kind === 'outline') {
+      const cam = this.cameras.main;
+      this.pan = {
+        x: p.x,
+        y: p.y,
+        scrollX: cam.scrollX,
+        scrollY: cam.scrollY,
+        button,
+        moved: false,
+      };
+      return;
+    }
+    this.down(p);
+  }
+
+  private pointerMove(p: Phaser.Input.Pointer): void {
+    const pan = this.pan;
+    if (pan) {
+      const dx = p.x - pan.x;
+      const dy = p.y - pan.y;
+      if (!pan.moved && Math.hypot(dx, dy) > 5) pan.moved = true;
+      if (pan.moved) {
+        const cam = this.cameras.main;
+        cam.setScroll(pan.scrollX - dx / cam.zoom, pan.scrollY - dy / cam.zoom);
+        return;
+      }
+    }
+    this.move(p);
+  }
+
+  private pointerUp(p: Phaser.Input.Pointer): void {
+    const pan = this.pan;
+    if (pan) {
+      this.pan = undefined;
+      if (pan.moved) return;
+      if (pan.button === 'right') this.cancel();
+      else if (pan.button === 'left') {
+        if (this.tool?.kind === 'outline') this.addPost(this.cornerAt(p));
+        else this.click(p);
+      }
+      return;
+    }
+    this.up(p);
+  }
+
+  /** A click with no tool: select what is there. */
+  private click(p: Phaser.Input.Pointer): void {
+    const state = this.state;
+    if (!state) return;
+    const cell = this.tileAt(p);
+    const hit = structureAt(state, this.theme, cell);
+    if (hit) {
+      this.callbacks.select({ kind: 'structure', uid: hit.uid });
+      return;
+    }
+    const at = { x: p.worldX / TILE, y: p.worldY / TILE };
+    const draft = state.drafts.find((d) =>
+      d.points.some((a, i) => segmentDistance(at, a, d.points[i + 1] ?? a) < 0.4),
+    );
+    if (draft) {
+      this.callbacks.select({ kind: 'draft', uid: draft.uid });
+      return;
+    }
+    const grid = parcelGrid(this.theme);
+    if (grid && !ownsCell(state, this.theme, cell)) {
+      this.callbacks.select({
+        kind: 'parcel',
+        x: Math.floor(cell.x / grid.size),
+        y: Math.floor(cell.y / grid.size),
+      });
+      return;
+    }
+    this.callbacks.select(null);
+  }
+
+  private cancel(): void {
+    if (this.dragStart) this.cancelDrag();
+    else if (this.tool?.kind === 'outline' && this.posts.length > 0) this.removePost();
+    else if (this.tool) this.callbacks.cancel();
+  }
+
+  /** Drops the drag in progress without doing anything. */
+  cancelDrag(): void {
+    this.dragStart = undefined;
+    this.dragCells = [];
+    this.drawGhost();
   }
 
   /** The rectangle dragged from `a` to `b`, kept within the structure's size limits. */
@@ -683,21 +1123,19 @@ export class WorldScene extends Phaser.Scene {
   private down(p: Phaser.Input.Pointer): void {
     const cell = this.tileAt(p);
     const tool = this.tool;
-    if (!tool) {
-      const hit = this.state?.structures.find((s) => contains(this.theme, s, cell));
-      this.callbacks.select(hit?.uid ?? null);
-      return;
-    }
+    if (!tool) return;
     this.dragStart = cell;
     this.dragLast = cell;
     this.dragCells = [];
     if (tool.kind === 'line' || tool.kind === 'paint') this.addDragCell(cell);
-    this.drawGhost(cell);
+    this.hoverCell = cell;
+    this.drawGhost();
   }
 
   private move(p: Phaser.Input.Pointer): void {
     if (!this.tool) return;
     const cell = this.tileAt(p);
+    this.hoverCorner = this.cornerAt(p);
     if (this.dragStart && (this.tool.kind === 'line' || this.tool.kind === 'paint')) {
       // Fill in the cells between two pointer events edge to edge (never only
       // diagonally touching), so a fast drag still makes a connected path.
@@ -711,7 +1149,8 @@ export class WorldScene extends Phaser.Scene {
       }
       this.dragLast = cell;
     }
-    this.drawGhost(cell);
+    this.hoverCell = cell;
+    this.drawGhost();
   }
 
   private up(p: Phaser.Input.Pointer): void {
@@ -746,37 +1185,109 @@ export class WorldScene extends Phaser.Scene {
         break;
       }
       case 'arrange':
-        if (start.x !== cell.x || start.y !== cell.y) this.callbacks.moveItem(start, cell);
+        if (!same(start, cell)) this.callbacks.moveItem(start, cell);
+        break;
+      case 'outline':
         break;
     }
     this.dragCells = [];
-    this.drawGhost(cell);
+    this.drawGhost();
   }
+
+  // ------------------------------------------------------------ fence posts
+
+  private addPost(c: Cell): void {
+    const posts = this.posts;
+    const first = posts[0];
+    const last = posts[posts.length - 1];
+    if (first && posts.length >= 3 && same(c, first)) {
+      if (selfIntersects(posts, true)) {
+        this.refuse();
+        return;
+      }
+      this.callbacks.closeOutline([...posts]);
+      return;
+    }
+    if (last && same(c, last)) return;
+    if (posts.some((q) => same(q, c)) || selfIntersects([...posts, c], false)) {
+      this.refuse();
+      return;
+    }
+    this.posts = [...posts, c];
+    this.callbacks.posts(this.posts);
+    this.drawGhost();
+  }
+
+  private removePost(): void {
+    this.posts = this.posts.slice(0, -1);
+    this.callbacks.posts(this.posts);
+    this.drawGhost();
+  }
+
+  /** A post that can't go there: the fence flashes red for a moment. */
+  private refuse(): void {
+    this.refused = 400;
+    this.drawGhost();
+  }
+
+  // ------------------------------------------------------------ ghost (what the tool would do)
 
   private addDragCell(c: Cell): void {
     const tool = this.tool;
-    if (tool?.kind === 'paint') {
-      const home = this.state?.structures.find((s) => s.uid === tool.uid);
-      if (!home || !contains(this.theme, home, c)) return;
+    const state = this.state;
+    if (tool?.kind === 'paint' && state) {
+      if (tool.uid !== undefined) {
+        const home = state.structures.find((s) => s.uid === tool.uid);
+        if (!home || !contains(this.theme, home, c)) return;
+      } else if (!this.paintable(c)) return;
     }
-    const at = this.dragCells.findIndex((d) => d.x === c.x && d.y === c.y);
+    const at = this.dragCells.findIndex((d) => same(d, c));
     if (at < 0) this.dragCells.push(c);
     // Paths: dragging back over the line takes the tiles after that point away.
     else if (tool?.kind === 'line') this.dragCells = this.dragCells.slice(0, at + 1);
   }
 
-  private drawGhost(cell: Cell): void {
+  /** Whether ground can be laid on a cell with the free paint tool. */
+  private paintable(c: Cell): boolean {
+    const state = this.state;
+    if (!state || !ownsCell(state, this.theme, c)) return false;
+    const s = structureAt(state, this.theme, c);
+    if (!s) return true;
+    return this.theme.structure(s.defId)?.ground !== undefined && contains(this.theme, s, c);
+  }
+
+  /** Whether the free furnish tool can put its thing on a cell. */
+  private furnishable(c: Cell, natural: boolean): boolean {
+    const state = this.state;
+    if (!state || !ownsCell(state, this.theme, c)) return false;
+    const s = structureAt(state, this.theme, c);
+    if (s) {
+      const home = (this.theme.structure(s.defId)?.capacity ?? 0) > 0 && contains(this.theme, s, c);
+      return home && !s.items?.some((i) => s.x + i.x === c.x && s.y + i.y === c.y);
+    }
+    return natural && !decorAt(state, c);
+  }
+
+  private drawGhost(): void {
     const g = this.ghost;
     const state = this.state;
     const tool = this.tool;
     if (!g || !state) return;
     g.clear();
     if (!tool) return;
+    const cell = this.hoverCell;
     const box = (x: number, y: number, w: number, h: number, ok: boolean): void => {
       g.fillStyle(ok ? 0xffffff : 0xd04040, 0.45);
       g.fillRect(x * TILE, y * TILE, w * TILE, h * TILE);
       g.lineStyle(2, ok ? 0xffffff : 0xd04040, 0.9);
       g.strokeRect(x * TILE, y * TILE, w * TILE, h * TILE);
+    };
+    const polygon = (pts: readonly Cell[], ok: boolean): void => {
+      const v = pts.map((p) => vec(p.x * TILE, p.y * TILE));
+      g.fillStyle(ok ? 0xffffff : 0xd04040, 0.35);
+      g.fillPoints(v, true);
+      g.lineStyle(2, ok ? 0xffffff : 0xd04040, 0.9);
+      g.strokePoints(v, true, true);
     };
     switch (tool.kind) {
       case 'place':
@@ -801,12 +1312,23 @@ export class WorldScene extends Phaser.Scene {
       case 'move': {
         const s = state.structures.find((x) => x.uid === tool.uid);
         const def = s ? this.theme.structure(s.defId) : undefined;
+        if (tool.outline) {
+          const pts = tool.outline.map((p) => ({ x: cell.x + p.x, y: cell.y + p.y }));
+          polygon(
+            pts,
+            def !== undefined && fits(state, this.theme, def, 0, 0, def.size, tool.uid, pts),
+          );
+          break;
+        }
         const size = { w: tool.w, h: tool.h };
         const ok =
           def !== undefined && fits(state, this.theme, def, cell.x, cell.y, size, tool.uid);
         box(cell.x, cell.y, tool.w, tool.h, ok);
         break;
       }
+      case 'outline':
+        this.drawOutlineGhost(g, state, tool.def);
+        break;
       case 'arrange': {
         const home = state.structures.find((s) => s.uid === tool.uid);
         const itemAt = (c: Cell): boolean =>
@@ -815,8 +1337,7 @@ export class WorldScene extends Phaser.Scene {
         const from = this.dragStart;
         if (from) {
           box(from.x, from.y, 1, 1, itemAt(from));
-          const same = from.x === cell.x && from.y === cell.y;
-          box(cell.x, cell.y, 1, 1, inside && (same || !itemAt(cell)) && itemAt(from));
+          box(cell.x, cell.y, 1, 1, inside && (same(from, cell) || !itemAt(cell)) && itemAt(from));
         } else {
           box(cell.x, cell.y, 1, 1, inside && itemAt(cell));
         }
@@ -828,16 +1349,33 @@ export class WorldScene extends Phaser.Scene {
         break;
       }
       case 'paint': {
-        g.fillStyle(toColor(tool.color), 0.85);
         const cells = this.dragStart ? this.dragCells : [cell];
-        const home = state.structures.find((s) => s.uid === tool.uid);
+        const home =
+          tool.uid === undefined ? undefined : state.structures.find((s) => s.uid === tool.uid);
         for (const c of cells) {
-          if (home && contains(this.theme, home, c)) g.fillRect(c.x * TILE, c.y * TILE, TILE, TILE);
+          const ok = home ? contains(this.theme, home, c) : this.paintable(c);
+          if (ok) {
+            g.fillStyle(toColor(tool.color), 0.85);
+            g.fillRect(c.x * TILE, c.y * TILE, TILE, TILE);
+          } else if (!home) box(c.x, c.y, 1, 1, false);
         }
         break;
       }
       case 'furnish':
       case 'remove': {
+        if (tool.uid === undefined) {
+          const ok =
+            tool.kind === 'furnish'
+              ? this.furnishable(cell, tool.natural === true)
+              : decorAt(state, cell) !== undefined ||
+                state.structures.some(
+                  (s) =>
+                    contains(this.theme, s, cell) &&
+                    s.items?.some((i) => s.x + i.x === cell.x && s.y + i.y === cell.y),
+                );
+          box(cell.x, cell.y, 1, 1, ok);
+          break;
+        }
         const home = state.structures.find((s) => s.uid === tool.uid);
         const inside = home !== undefined && contains(this.theme, home, cell);
         const taken = home?.items?.some((i) => home.x + i.x === cell.x && home.y + i.y === cell.y);
@@ -847,23 +1385,104 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
-  private syncSelection(): void {
-    if (!this.selection) return;
-    const s = this.state?.structures.find((x) => x.uid === this.selected);
-    if (!s) {
-      this.selection.setVisible(false);
-      return;
+  /** The fence so far, the next stretch to the pointer, and the closing line back to the first post. */
+  private drawOutlineGhost(
+    g: Phaser.GameObjects.Graphics,
+    state: GameState,
+    def: StructureDef,
+  ): void {
+    const posts = this.posts;
+    const hover = this.hoverCorner;
+    const first = posts[0];
+    const closing = first !== undefined && posts.length >= 3 && same(hover, first);
+    const onLast = posts.length > 0 && same(hover, posts[posts.length - 1] ?? hover);
+    const chain = closing || onLast ? posts : [...posts, hover];
+    const bad = this.refused > 0 || (chain.length > 1 && selfIntersects(chain, closing));
+    if (chain.length >= 3) {
+      const ok = !bad && fits(state, this.theme, def, 0, 0, def.size, undefined, chain);
+      g.fillStyle(ok ? 0xffffff : 0xd04040, 0.28);
+      g.fillPoints(
+        chain.map((c) => vec(c.x * TILE, c.y * TILE)),
+        true,
+      );
     }
-    const { w, h } = sizeOf(this.theme, s);
-    this.selection
-      .setPosition(s.x * TILE, s.y * TILE)
-      .setSize(w * TILE, h * TILE)
-      .setVisible(true);
-    // keep the outline above the structure it marks
-    this.selection.setDepth(5);
+    const color = bad ? 0xd04040 : 0xffffff;
+    g.lineStyle(4, color, 0.95);
+    for (let i = 0; i + 1 < chain.length; i++) {
+      const a = chain[i];
+      const b = chain[i + 1];
+      if (a && b) g.lineBetween(a.x * TILE, a.y * TILE, b.x * TILE, b.y * TILE);
+    }
+    const last = chain[chain.length - 1];
+    if (first && last && chain.length >= 3) {
+      g.lineStyle(2, color, 0.7);
+      dashed(g, { x: last.x * TILE, y: last.y * TILE }, { x: first.x * TILE, y: first.y * TILE });
+    }
+    g.fillStyle(FENCE);
+    for (const c of posts) g.fillRect(c.x * TILE - 4, c.y * TILE - 4, 9, 9);
+    if (first) {
+      // The first post: click it again to close the fence.
+      g.lineStyle(3, posts.length >= 3 ? 0xffd84a : 0xffffff, 1);
+      g.strokeCircle(first.x * TILE, first.y * TILE, closing ? 11 : 8);
+    }
+    if (!closing) {
+      g.fillStyle(color, 0.9);
+      g.fillCircle(hover.x * TILE, hover.y * TILE, 5);
+    }
+  }
+
+  private syncSelection(): void {
+    const g = this.selection;
+    const state = this.state;
+    if (!g) return;
+    g.clear();
+    const sel = this.selected;
+    if (!sel || !state) return;
+    g.lineStyle(3, 0xffffff, 1);
+    if (sel.kind === 'structure') {
+      const s = state.structures.find((x) => x.uid === sel.uid);
+      if (!s) return;
+      const outline = outlineOf(s);
+      if (outline) {
+        g.strokePoints(
+          outline.map((p) => vec(p.x * TILE, p.y * TILE)),
+          true,
+          true,
+        );
+        return;
+      }
+      const { w, h } = sizeOf(this.theme, s);
+      g.strokeRect(s.x * TILE, s.y * TILE, w * TILE, h * TILE);
+    } else if (sel.kind === 'draft') {
+      const d = state.drafts.find((x) => x.uid === sel.uid);
+      if (!d) return;
+      g.lineStyle(6, 0xffffff, 0.8);
+      g.strokePoints(
+        d.points.map((p) => vec(p.x * TILE, p.y * TILE)),
+        false,
+        true,
+      );
+    } else {
+      const grid = parcelGrid(this.theme);
+      if (!grid) return;
+      const p = grid.size * TILE;
+      g.lineStyle(4, 0xffd84a, 1);
+      g.strokeRect(sel.x * p, sel.y * p, p, p);
+    }
   }
 }
 
-function randomPoint(r: Phaser.Geom.Rectangle): Phaser.Math.Vector2 {
+function randomPoint(area: readonly Phaser.Geom.Rectangle[]): Phaser.Math.Vector2 {
+  const r = area[Math.floor(Math.random() * area.length)] ?? new Phaser.Geom.Rectangle(0, 0, 1, 1);
   return new Phaser.Math.Vector2(r.x + Math.random() * r.width, r.y + Math.random() * r.height);
+}
+
+/** A next target not too far away (so walkers in odd-shaped homes stay inside). */
+function nextPoint(
+  area: readonly Phaser.Geom.Rectangle[],
+  x: number,
+  y: number,
+): Phaser.Math.Vector2 {
+  const near = area.filter((r) => Math.hypot(r.centerX - x, r.centerY - y) < 2.2 * TILE);
+  return randomPoint(near.length > 0 ? near : area);
 }

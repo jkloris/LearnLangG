@@ -15,17 +15,27 @@ import type { AgentDef, Effect, EntityKind, EventTemplate } from '../theme/theme
 import { unlockedEntities } from '../theme/unlocks.js';
 import { balanceOf, type Balance } from './balance.js';
 import { appealOfScore, habitatScore, zooRating, type HabitatScore } from './habitat.js';
+import { selfIntersects } from './geometry.js';
+import { landPrice, ownsCell, parcelGrid, parcelKey, parcelStatus } from './land.js';
 import {
+  areaOf,
   capacityOf,
+  cellsOf,
   contains,
   costAt,
+  costForCells,
+  covers,
+  decorAt,
   findFreeSpot,
   fits,
   groundOf,
   needsPath,
+  outlineProblem,
+  placeOutline,
   reachable,
   sizeAllowed,
   sizeOf,
+  structureAt,
 } from './layout.js';
 import { agentsWithRole, raiseEvent, residents, type ItemChooser } from './events.js';
 import {
@@ -63,11 +73,20 @@ export type DomainEvent =
   | { readonly type: 'demolished'; readonly uid: string; readonly defId: string }
   | {
       readonly type: 'painted';
-      readonly uid: string;
+      /** Null: ground on the open land (or in several places at once). */
+      readonly uid: string | null;
       readonly terrain: string;
       readonly cells: number;
     }
-  | { readonly type: 'furnished'; readonly uid: string; readonly item: string }
+  /** `uid` null: a natural thing put on the open land. */
+  | { readonly type: 'furnished'; readonly uid: string | null; readonly item: string }
+  | {
+      readonly type: 'landBought';
+      readonly x: number;
+      readonly y: number;
+      readonly price: Readonly<Record<string, number>>;
+    }
+  | { readonly type: 'drafted'; readonly uid: string; readonly defId: string }
   | {
       readonly type: 'upgraded';
       readonly uid: string;
@@ -196,17 +215,37 @@ function run(sim: Sim, action: GameAction): ActionError | null {
   switch (action.type) {
     case 'build':
       return build(sim, action);
+    case 'buyLand':
+      return buyLand(sim, action.x, action.y);
+    case 'draft':
+      return draft(sim, action.structure, action.points, action.uid);
+    case 'dropDraft': {
+      const before = sim.state.drafts.length;
+      sim.state.drafts = sim.state.drafts.filter((d) => d.uid !== action.uid);
+      return sim.state.drafts.length === before ? 'unknown' : null;
+    }
     case 'paint':
       if (action.language?.severity === 'major') return 'misunderstood';
-      return paint(sim, action.uid, action.terrain, action.cells);
-    case 'furnish':
-      return furnish(sim, action.uid, action.item, action.x, action.y, action.language);
+      return action.uid === undefined
+        ? paintAnywhere(sim, action.terrain, action.cells)
+        : paint(sim, action.uid, action.terrain, action.cells);
+    case 'furnish': {
+      const uid = action.uid ?? habitatAt(sim, action);
+      if (uid === undefined) return decorate(sim, action.item, action.x, action.y, action.language);
+      return furnish(sim, uid, action.item, action.x, action.y, action.language);
+    }
     case 'move':
       return move(sim, action);
     case 'moveItem':
       return moveItem(sim, action.uid, action.from, action.to);
     case 'unfurnish': {
-      const s = sim.state.structures.find((x) => x.uid === action.uid);
+      const uid = action.uid ?? habitatAt(sim, action);
+      if (uid === undefined) {
+        const before = sim.state.decor.length;
+        sim.state.decor = sim.state.decor.filter((d) => d.x !== action.x || d.y !== action.y);
+        return sim.state.decor.length === before ? 'unknown' : null;
+      }
+      const s = sim.state.structures.find((x) => x.uid === uid);
       const at = s?.items?.findIndex((i) => s.x + i.x === action.x && s.y + i.y === action.y);
       if (!s?.items || at === undefined || at < 0) return 'unknown';
       s.items.splice(at, 1);
@@ -271,25 +310,183 @@ function build(sim: Sim, action: Extract<GameAction, { type: 'build' }>): Action
   const def = sim.theme.structure(defId);
   if (!def) return 'unknown';
   if (!sim.unlocked('structure', def.id)) return 'locked';
-  const size = { w: action.w ?? def.size.w, h: action.h ?? def.size.h };
-  if (!sizeAllowed(def, size)) return 'badSize';
-  if (!fits(sim.state, sim.theme, def, x, y, size)) return 'blocked';
+  const outline = action.outline;
+  let placed: Pick<StructureInstance, 'x' | 'y' | 'w' | 'h' | 'outline'>;
+  let cost: Record<string, number>;
+  if (outline) {
+    const problem = outlineProblem(sim.theme, def, outline);
+    if (problem) return problem;
+    if (!fits(sim.state, sim.theme, def, 0, 0, def.size, undefined, outline)) return 'blocked';
+    placed = placeOutline(outline);
+    cost = costForCells(
+      def,
+      areaOf(sim.theme, { uid: '', defId, quality: 1, condition: 100, ...placed }),
+    );
+  } else {
+    const size = { w: action.w ?? def.size.w, h: action.h ?? def.size.h };
+    if (!sizeAllowed(def, size)) return 'badSize';
+    if (!fits(sim.state, sim.theme, def, x, y, size)) return 'blocked';
+    placed = { x, y, ...(def.resizable ? { w: size.w, h: size.h } : {}) };
+    cost = costAt(def, size);
+  }
   if (language?.severity === 'major') return 'misunderstood';
-  const cost = costAt(def, size);
   if (!sim.canAfford(cost)) return 'cannotAfford';
   sim.pay(cost);
   const quality = round2(1 + sim.bal.qualityBonus * (language?.score ?? 0));
   const uid = sim.uid('s');
-  sim.state.structures.push({
-    uid,
-    defId,
-    x,
-    y,
-    quality,
-    condition: 100,
-    ...(def.resizable ? { w: size.w, h: size.h } : {}),
-  });
+  const s: StructureInstance = { uid, defId, quality, condition: 100, ...placed };
+  if (def.ground !== undefined) takeInLand(sim, s);
+  sim.state.structures.push(s);
+  if (action.draft !== undefined) {
+    sim.state.drafts = sim.state.drafts.filter((d) => d.uid !== action.draft);
+  }
   sim.events.push({ type: 'built', uid, defId, quality });
+  return null;
+}
+
+/** A new habitat takes in the ground laid and the natural things standing where it is built. */
+function takeInLand(sim: Sim, s: StructureInstance): void {
+  const { w } = sizeOf(sim.theme, s);
+  const ground = groundOf(sim.theme, s);
+  let changed = false;
+  const items: NonNullable<StructureInstance['items']> = [];
+  for (const c of cellsOf(sim.theme, s)) {
+    const k = `${c.x},${c.y}`;
+    const t = sim.state.groundAt[k];
+    if (t !== undefined) {
+      ground[(c.y - s.y) * w + (c.x - s.x)] = t;
+      changed = true;
+    }
+    const d = decorAt(sim.state, c);
+    if (d) items.push({ defId: d.defId, x: c.x - s.x, y: c.y - s.y });
+  }
+  if (changed) s.ground = ground;
+  if (items.length > 0) s.items = items;
+  // Whatever stands on the fence line (not inside) is cleared away.
+  sim.state.decor = sim.state.decor.filter((d) => !covers(sim.theme, s, d));
+}
+
+/** Buys a parcel of land next to the zoo's land. */
+function buyLand(sim: Sim, x: number, y: number): ActionError | null {
+  const grid = parcelGrid(sim.theme);
+  if (!grid || x >= grid.cols || y >= grid.rows) return 'unknown';
+  const status = parcelStatus(sim.state, sim.theme, x, y);
+  if (status === 'owned') return 'unknown';
+  if (status === 'far') return 'blocked';
+  if (status === 'needStars') return 'locked';
+  const money = sim.resourceByRole('money');
+  const price = money ? { [money.id]: landPrice(sim.state, sim.theme) } : {};
+  if (!sim.canAfford(price)) return 'cannotAfford';
+  sim.pay(price);
+  sim.state.land = [...(sim.state.land ?? []), parcelKey(x, y)];
+  sim.count('land');
+  sim.events.push({ type: 'landBought', x, y, price });
+  return null;
+}
+
+/** Saves the posts of a fence still being drawn (free; nothing is built until it is closed). */
+function draft(
+  sim: Sim,
+  defId: string,
+  points: readonly { x: number; y: number }[],
+  uid: string | undefined,
+): ActionError | null {
+  const def = sim.theme.structure(defId);
+  if (!def?.outline) return 'unknown';
+  if (!sim.unlocked('structure', def.id)) return 'locked';
+  if (points.length > 1 && selfIntersects(points, false)) return 'blocked';
+  const bal = sim.bal;
+  if (points.some((p) => p.x > bal.mapWidth || p.y > bal.mapHeight)) return 'blocked';
+  const existing = uid === undefined ? undefined : sim.state.drafts.find((d) => d.uid === uid);
+  if (uid !== undefined && !existing) return 'unknown';
+  if (existing) {
+    existing.points = points.map((p) => ({ x: p.x, y: p.y }));
+    sim.events.push({ type: 'drafted', uid: existing.uid, defId });
+    return null;
+  }
+  const id = sim.uid('d');
+  sim.state.drafts.push({ uid: id, defId, points: points.map((p) => ({ x: p.x, y: p.y })) });
+  sim.events.push({ type: 'drafted', uid: id, defId });
+  return null;
+}
+
+/** The habitat whose own cell this is, if any. */
+function habitatAt(sim: Sim, c: { x: number; y: number }): string | undefined {
+  const s = sim.state.structures.find((v) => contains(sim.theme, v, c));
+  return s && capacityOf(sim.theme, s) > 0 ? s.uid : undefined;
+}
+
+/**
+ * Ground anywhere on the zoo's land: habitat cells get it as their ground,
+ * open cells as the land's ground; cells under other structures are skipped.
+ */
+function paintAnywhere(
+  sim: Sim,
+  terrainId: string,
+  cells: readonly { x: number; y: number }[],
+): ActionError | null {
+  const terrain = sim.theme.terrain(terrainId);
+  if (!terrain) return 'unknown';
+  const byHome = new Map<string, { x: number; y: number }[]>();
+  const open: string[] = [];
+  for (const c of cells) {
+    if (!ownsCell(sim.state, sim.theme, c)) continue;
+    const s = structureAt(sim.state, sim.theme, c);
+    if (!s) {
+      const k = `${c.x},${c.y}`;
+      if (sim.state.groundAt[k] !== terrainId && !open.includes(k)) open.push(k);
+    } else if (sim.structureDef(s)?.ground !== undefined && contains(sim.theme, s, c)) {
+      byHome.set(s.uid, [...(byHome.get(s.uid) ?? []), c]);
+    }
+  }
+  const changedIn = [...byHome].map(([uid, list]) => {
+    const s = sim.state.structures.find((v) => v.uid === uid);
+    if (!s) return { uid, idx: [] as number[] };
+    const ground = groundOf(sim.theme, s);
+    const { w } = sizeOf(sim.theme, s);
+    const idx = [...new Set(list.map((c) => (c.y - s.y) * w + (c.x - s.x)))].filter(
+      (i) => ground[i] !== terrainId,
+    );
+    return { uid, idx };
+  });
+  const total = open.length + changedIn.reduce((n, h) => n + h.idx.length, 0);
+  if (total === 0) return cells.some((c) => ownsCell(sim.state, sim.theme, c)) ? null : 'blocked';
+  const cost = Object.fromEntries(Object.entries(terrain.cost).map(([id, n]) => [id, n * total]));
+  if (!sim.canAfford(cost)) return 'cannotAfford';
+  sim.pay(cost);
+  for (const k of open) sim.state.groundAt[k] = terrainId;
+  for (const { uid, idx } of changedIn) {
+    const s = sim.state.structures.find((v) => v.uid === uid);
+    if (!s || idx.length === 0) continue;
+    const ground = groundOf(sim.theme, s);
+    for (const i of idx) ground[i] = terrainId;
+    s.ground = ground;
+  }
+  const only = changedIn.filter((h) => h.idx.length > 0);
+  const uid = open.length === 0 && only.length === 1 ? (only[0]?.uid ?? null) : null;
+  sim.events.push({ type: 'painted', uid, terrain: terrainId, cells: total });
+  return null;
+}
+
+/** A natural thing on a free cell of the zoo's open land. */
+function decorate(
+  sim: Sim,
+  itemId: string,
+  x: number,
+  y: number,
+  language: LanguageOutcome | undefined,
+): ActionError | null {
+  const def = sim.theme.furnishing(itemId);
+  if (!def) return 'unknown';
+  if (!sim.unlocked('furnishing', def.id)) return 'locked';
+  if (!def.natural) return 'blocked';
+  if (!ownsCell(sim.state, sim.theme, { x, y })) return 'blocked';
+  if (structureAt(sim.state, sim.theme, { x, y }) || decorAt(sim.state, { x, y })) return 'blocked';
+  if (language?.severity === 'major') return 'misunderstood';
+  if (!sim.canAfford(def.cost)) return 'cannotAfford';
+  sim.pay(def.cost);
+  sim.state.decor.push({ defId: def.id, x, y });
+  sim.events.push({ type: 'furnished', uid: null, item: def.id });
   return null;
 }
 
@@ -362,14 +559,21 @@ function move(sim: Sim, action: Extract<GameAction, { type: 'move' }>): ActionEr
   const resized = size.w !== old.w || size.h !== old.h;
   const moved = action.x !== s.x || action.y !== s.y;
   if (!resized && !moved) return null;
-  if (!sizeAllowed(def, size)) return 'badSize';
-  if (!fits(sim.state, sim.theme, def, action.x, action.y, size, s.uid)) return 'blocked';
+  if (s.outline) {
+    // Drawn structures move as they are; a new shape means drawing a new fence.
+    if (resized) return 'badSize';
+    const posts = s.outline.map((p) => ({ x: action.x + p.x, y: action.y + p.y }));
+    if (!fits(sim.state, sim.theme, def, 0, 0, def.size, s.uid, posts)) return 'blocked';
+  } else {
+    if (!sizeAllowed(def, size)) return 'badSize';
+    if (!fits(sim.state, sim.theme, def, action.x, action.y, size, s.uid)) return 'blocked';
+  }
   if (resized) {
     const capacity = capacityOf(sim.theme, { ...s, w: size.w, h: size.h });
     if (sim.occupants(s.uid).length > capacity) return 'homeFull';
   }
-  const before = costAt(def, old);
-  const after = costAt(def, size);
+  const before = costForCells(def, areaOf(sim.theme, s));
+  const after = resized ? costAt(def, size) : before;
   const cost = Object.fromEntries(
     Object.keys({ ...before, ...after }).map((id) => {
       const grow = Math.max(0, (after[id] ?? 0) - (before[id] ?? 0));
@@ -1103,7 +1307,12 @@ function endOfDay(sim: Sim): void {
     (sum, b) => sum + (b.def.stats.appeal ?? 0) * b.s.quality * b.reach * levelFactor(b.s, bal),
     0,
   );
-  const appeal = animalAppeal + attractionAppeal;
+  // Trees, ponds and rocks along the way make the zoo nicer to walk through.
+  const decorAppeal = Math.min(
+    bal.decorAppealCap,
+    state.decor.reduce((sum, d) => sum + (theme.furnishing(d.defId)?.appeal ?? 0), 0),
+  );
+  const appeal = animalAppeal + attractionAppeal + decorAppeal;
   const visitors =
     residentList.length === 0
       ? 0

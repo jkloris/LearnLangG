@@ -1,339 +1,401 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import {
   ageOf,
+  areaOf,
   capacityOf,
-  costAt,
-  levelFactor,
-  lifeStage,
-  PRICE_LEVELS,
-  saleValue,
-  upgradeCost,
+  costForCells,
   groundShares,
   habitatScore,
+  landAllowance,
+  landPrice,
+  levelFactor,
+  lifeStage,
   needsPath,
+  outlineCells,
+  parcelStatus,
+  PRICE_LEVELS,
   reachable,
   ROUTINE_KINDS,
+  saleValue,
   sizeOf,
+  upgradeCost,
   type Cell,
   type ItemId,
   type LifeStage,
   type PriceLevel,
   type RoutineKind,
   type StructureDef,
+  type StructureInstance,
 } from '@sprachzoo/core';
 import { CommandsComponent } from './commands.component';
 import { GameService } from './game.service';
+import { MapUi, type Selection } from './map-ui.service';
 import { baseName, formatCost, ROUTINE_DONE, targetName } from './presentation';
 import type { Tool } from './world/world-scene';
 import { WorldComponent } from './world/world.component';
 import { ZooActions } from './zoo-actions.service';
-import { ZooPanelComponent } from './zoo-panel.component';
 
 const STATS = ['hunger', 'thirst', 'happiness', 'health', 'stress', 'energy'] as const;
 
 /** How a building is placed on the map. */
 export function toolFor(def: StructureDef): Tool {
   if (def.category === 'path') return { kind: 'line', def };
+  if (def.outline) return { kind: 'outline', def };
   return def.resizable ? { kind: 'area', def } : { kind: 'place', def };
 }
 
-/** The Zoo tab: Phaser map with an inspector overlay, and the build/animal panel. */
+/**
+ * The map filling the window, with an inspector for what is selected (a
+ * structure, an unfinished fence or a parcel of land) and a hint bar for the
+ * tool in use.
+ */
 @Component({
   selector: 'app-zoo-view',
-  imports: [CommandsComponent, WorldComponent, ZooPanelComponent],
+  imports: [CommandsComponent, WorldComponent],
   template: `
-    <div class="map-wrap">
-      @defer {
-        <app-world
-          [tool]="tool()"
-          [selected]="selected()"
-          (select)="onSelect($event)"
-          (place)="onPlace($event.x, $event.y, $event.w, $event.h)"
-          (cells)="onCells($event)"
-          (cell)="onCell($event)"
-          (moveItem)="onMoveItem($event.from, $event.to)"
-          (cancel)="stopTool()"
-        />
-      } @placeholder {
-        <p class="muted">Loading map…</p>
-      }
-      @if (inspected(); as i) {
-        <div class="inspector">
-          <button type="button" class="link close" (click)="close()">×</button>
-          <h3>
-            <span class="de">{{ i.name }}</span> <small class="muted">{{ i.en }}</small>
-          </h3>
-          <p class="muted">
-            {{ i.size.w }}×{{ i.size.h }} · level {{ i.level }} · quality ×{{ i.s.quality }} ·
-            condition {{ round(i.s.condition) }}%
-            @if (i.capacity > 0) {
-              · {{ i.occupants.length }}/{{ i.capacity }} animals
+    @defer {
+      <app-world
+        [tool]="ui.tool()"
+        [selected]="ui.selected()"
+        [focus]="ui.focus()"
+        (select)="onSelect($event)"
+        (place)="onPlace($event.x, $event.y, $event.w, $event.h)"
+        (cells)="onCells($event)"
+        (cell)="onCell($event)"
+        (moveItem)="onMoveItem($event.from, $event.to)"
+        (cancel)="stopTool()"
+        (posts)="ui.posts.set($event)"
+        (closeOutline)="closeOutline($event)"
+      />
+    } @placeholder {
+      <p class="muted loading">Loading map…</p>
+    }
+
+    @if (hint(); as h) {
+      <div class="tool-hint" role="status">
+        <span>
+          {{ h.before }}
+          @if (h.name) {
+            <span class="de">{{ h.name }}</span>
+          }
+          {{ h.after }}
+        </span>
+        @if (h.stats) {
+          <small class="muted">{{ h.stats }}</small>
+        }
+        @if (h.undo) {
+          <button type="button" (click)="undoPost()">↶ last post</button>
+        }
+        @if (h.save) {
+          <button type="button" (click)="saveDraft()" title="Keep the fence posts and finish later">
+            save unfinished
+          </button>
+        }
+        <button type="button" class="link" (click)="stopTool()">
+          {{ h.sticky ? 'done' : 'cancel' }}
+        </button>
+      </div>
+    }
+
+    @if (parcel(); as p) {
+      <div class="inspector">
+        <button type="button" class="link close" (click)="close()">×</button>
+        <h3>
+          Land <small class="muted">parcel {{ p.x + 1 }}–{{ p.y + 1 }}</small>
+        </h3>
+        @switch (p.status) {
+          @case ('forSale') {
+            <p><span class="de">Zu verkaufen</span> — for sale for {{ p.price }}.</p>
+            <p class="small muted">
+              Your rating allows {{ p.left }} more {{ p.left === 1 ? 'parcel' : 'parcels' }}.
+            </p>
+            <button type="button" class="primary" (click)="buyLand(p.x, p.y)">
+              Buy for {{ p.price }}
+            </button>
+          }
+          @case ('needStars') {
+            <p>Next to your zoo, but your rating allows no more land yet.</p>
+            <p class="small muted">Each star of your best rating lets you buy more parcels.</p>
+          }
+          @case ('far') {
+            <p>Too far away: buy the land in between first.</p>
+          }
+        }
+      </div>
+    }
+
+    @if (draft(); as d) {
+      <div class="inspector">
+        <button type="button" class="link close" (click)="close()">×</button>
+        <h3>
+          <span class="de">{{ d.name }}</span> <small class="muted">unfinished fence</small>
+        </h3>
+        <p class="small">
+          {{ d.posts }} posts. Close the fence (click the first post again) to build it — only a
+          closed enclosure can take animals.
+        </p>
+        <div class="toolbar">
+          <button type="button" class="primary" (click)="continueDraft(d.uid)">
+            ✎ continue the fence
+          </button>
+          <button type="button" class="link" (click)="dropDraft(d.uid)">remove</button>
+        </div>
+      </div>
+    }
+
+    @if (inspected(); as i) {
+      <div class="inspector">
+        <button type="button" class="link close" (click)="close()">×</button>
+        <h3>
+          <span class="de">{{ i.name }}</span> <small class="muted">{{ i.en }}</small>
+        </h3>
+        <p class="muted">
+          {{ i.cells }} cells · level {{ i.level }} · quality ×{{ i.s.quality }} · condition
+          {{ round(i.s.condition) }}%
+          @if (i.capacity > 0) {
+            · {{ i.occupants.length }}/{{ i.capacity }} animals
+          }
+        </p>
+        @if (i.cut) {
+          <p class="bad small">
+            No path connects this to the entrance (bottom middle): visitors barely use it. Lay a
+            path from the entrance to it.
+          </p>
+        }
+        @if (i.ground.length > 0) {
+          <p class="small">
+            Ground:
+            @for (g of i.ground; track g.name) {
+              <span class="chip"
+                ><span class="swatch" [style.background]="g.color"></span>
+                <span class="de">{{ g.name }}</span> {{ g.pct }}%</span
+              >
             }
           </p>
-          @if (i.cut) {
-            <p class="bad small">
-              No path connects this to the entrance (bottom middle): visitors barely use it. Lay a
-              path from the entrance to it.
+        }
+        @if (i.needs; as n) {
+          <div class="needs">
+            <h4>What they need</h4>
+            <p class="de">{{ n.text }}</p>
+            @if (showEn()) {
+              <p class="muted small">{{ n.en }}</p>
+            }
+            <button type="button" class="link small" (click)="showEn.set(!showEn())">
+              {{ showEn() ? 'hide' : 'show' }} translation
+            </button>
+            <div class="stat-row">
+              <span>habitat</span>
+              <meter min="0" max="100" low="50" high="79" optimum="100" [value]="n.score"></meter>
+              <strong>{{ n.score }}%</strong>
+            </div>
+            <p class="small muted">
+              space {{ n.space }}% · ground {{ n.ground }}% · things {{ n.items }}%
             </p>
-          }
-          @if (i.ground.length > 0) {
-            <p class="small">
-              Ground:
-              @for (g of i.ground; track g.name) {
-                <span class="chip"
-                  ><span class="swatch" [style.background]="g.color"></span>
-                  <span class="de">{{ g.name }}</span> {{ g.pct }}%</span
-                >
-              }
-            </p>
-          }
-          @if (i.needs; as n) {
-            <div class="needs">
-              <h4>What they need</h4>
-              <p class="de">{{ n.text }}</p>
-              @if (showEn()) {
-                <p class="muted small">{{ n.en }}</p>
-              }
-              <button type="button" class="link small" (click)="showEn.set(!showEn())">
-                {{ showEn() ? 'hide' : 'show' }} translation
+            @if (n.missing.length > 0) {
+              <p class="small">
+                Still missing:
+                @for (m of n.missing; track m.label) {
+                  <span class="chip"
+                    ><span class="de">{{ m.label }}</span> {{ m.detail }}</span
+                  >
+                }
+              </p>
+            }
+          </div>
+        }
+        @for (a of i.occupants; track a.uid) {
+          <div class="occupant">
+            <div class="occupant-head">
+              <span class="de">{{ a.name }}</span>
+              <small class="muted" [title]="a.age + ' days old'"
+                >{{ stageLabel[a.stage] }} · {{ a.age }} d</small
+              >
+              <span class="spacer"></span>
+              <button
+                type="button"
+                class="link small"
+                [title]="'Another zoo pays ' + a.price + '. Young and healthy animals fetch more.'"
+                (click)="sell(a.uid, a.name, a.price)"
+              >
+                sell ({{ a.price }})
               </button>
+            </div>
+            @for (stat of stats; track stat) {
               <div class="stat-row">
-                <span>habitat</span>
-                <meter min="0" max="100" low="50" high="79" optimum="100" [value]="n.score"></meter>
-                <strong>{{ n.score }}%</strong>
+                <span>{{ stat }}</span>
+                <meter min="0" max="100" [value]="a.stats[stat] ?? 0"></meter>
               </div>
-              <p class="small muted">
-                space {{ n.space }}% · ground {{ n.ground }}% · things {{ n.items }}%
-              </p>
-              @if (n.missing.length > 0) {
-                <p class="small">
-                  Still missing:
-                  @for (m of n.missing; track m.label) {
-                    <span class="chip"
-                      ><span class="de">{{ m.label }}</span> {{ m.detail }}</span
-                    >
-                  }
-                </p>
-              }
-            </div>
-          }
-          @for (a of i.occupants; track a.uid) {
-            <div class="occupant">
-              <div class="occupant-head">
-                <span class="de">{{ a.name }}</span>
-                <small class="muted" [title]="a.age + ' days old'"
-                  >{{ stageLabel[a.stage] }} · {{ a.age }} d</small
-                >
-                <span class="spacer"></span>
+            }
+          </div>
+        }
+        @if (i.capacity > 0) {
+          <details class="editor" [open]="editing()" (toggle)="onToggleEditor($event)">
+            <summary>Design the enclosure</summary>
+            <p class="muted small">
+              Pick ground and drag over the enclosure, or pick a thing and click a cell.
+            </p>
+            <div class="palette">
+              @for (t of terrains; track t.id) {
                 <button
                   type="button"
-                  class="link small"
-                  [title]="
-                    'Another zoo pays ' + a.price + '. Young and healthy animals fetch more.'
-                  "
-                  (click)="sell(a.uid, a.name, a.price)"
+                  [class.on]="isTool('paint', t.id)"
+                  [title]="t.en + ' · ' + t.cost + ' per cell'"
+                  (click)="usePaint(i.s.uid, t.id, t.color)"
                 >
-                  sell ({{ a.price }})
-                </button>
-              </div>
-              @for (stat of stats; track stat) {
-                <div class="stat-row">
-                  <span>{{ stat }}</span>
-                  <meter min="0" max="100" [value]="a.stats[stat] ?? 0"></meter>
-                </div>
-              }
-            </div>
-          }
-          @if (i.capacity > 0) {
-            <details class="editor" [open]="editing()" (toggle)="onToggleEditor($event)">
-              <summary>Design the enclosure</summary>
-              <p class="muted small">
-                Pick ground and drag over the enclosure, or pick a thing and click a cell.
-              </p>
-              <div class="palette">
-                @for (t of terrains; track t.id) {
-                  <button
-                    type="button"
-                    [class.on]="isTool('paint', t.id)"
-                    [title]="t.en + ' · ' + t.cost + ' per cell'"
-                    (click)="usePaint(i.s.uid, t.id, t.color)"
-                  >
-                    <span class="swatch" [style.background]="t.color"></span>
-                    <span class="de">{{ t.name }}</span>
-                  </button>
-                }
-              </div>
-              <div class="palette">
-                @for (f of furnishings; track f.id) {
-                  @let open = game.state()?.unlocked?.furnishings?.includes(f.id) ?? true;
-                  <button
-                    type="button"
-                    [class.on]="isTool('furnish', f.id)"
-                    [disabled]="!open"
-                    [title]="open ? f.en + ' · ' + f.cost : f.en + ' · research it in the Academy'"
-                    (click)="useFurnish(i.s.uid, f.id)"
-                  >
-                    <span class="de">{{ f.name }}</span>
-                    @if (!open) {
-                      🔒
-                    }
-                  </button>
-                }
-                <button
-                  type="button"
-                  [class.on]="tool()?.kind === 'arrange'"
-                  title="Drag a thing to another cell (free)"
-                  (click)="useArrange(i.s.uid)"
-                >
-                  ↔ rearrange
-                </button>
-                <button
-                  type="button"
-                  [class.on]="tool()?.kind === 'remove'"
-                  (click)="useRemove(i.s.uid)"
-                >
-                  take out
-                </button>
-              </div>
-              @if (editTool()) {
-                <button type="button" class="link" (click)="stopTool()">done</button>
-              }
-            </details>
-          }
-          @if (i.occupants.length > 0) {
-            <h4>Orders</h4>
-            <app-commands [homeUid]="i.s.uid" [compact]="true" />
-            <h4>Daily routines</h4>
-            <ul class="routines small">
-              @for (r of i.routines; track r.kind) {
-                <li>
-                  {{ r.label }}:
-                  @if (r.on) {
-                    <strong class="good">every morning ✓</strong>
-                    <button type="button" class="link" (click)="dropRoutine(i.s.uid, r.kind)">
-                      stop
-                    </button>
-                  } @else if (r.practice >= routineAfter) {
-                    <span>ready — give the work plan above</span>
-                  } @else {
-                    <span class="muted"
-                      >practice {{ r.practice }}/{{ routineAfter }} error-free orders</span
-                    >
-                  }
-                </li>
-              }
-            </ul>
-          }
-          @if (i.shop) {
-            <div class="price-row small">
-              <span>Prices:</span>
-              @for (p of priceLevels; track p) {
-                <button
-                  type="button"
-                  [class.on]="i.price === p"
-                  [title]="priceHelp[p]"
-                  (click)="actions.setPrice(i.s.uid, p)"
-                >
-                  {{ priceLabel[p] }}
+                  <span class="swatch" [style.background]="t.color"></span>
+                  <span class="de">{{ t.name }}</span>
                 </button>
               }
             </div>
-          }
-          @if (i.skins.length > 0) {
-            <div class="palette small">
-              <span>Look:</span>
-              <button type="button" [class.on]="!i.s.skin" (click)="actions.setSkin(i.s.uid, null)">
-                standard
-              </button>
-              @for (k of i.skins; track k.id) {
+            <div class="palette">
+              @for (f of furnishings; track f.id) {
+                @let open = game.state()?.unlocked?.furnishings?.includes(f.id) ?? true;
                 <button
                   type="button"
-                  [class.on]="i.s.skin === k.id"
-                  [disabled]="!k.unlocked"
-                  [title]="k.unlocked ? k.en + ' · ' + k.cost : 'Research it in the Academy'"
-                  (click)="actions.setSkin(i.s.uid, k.id)"
+                  [class.on]="isTool('furnish', f.id)"
+                  [disabled]="!open"
+                  [title]="open ? f.en + ' · ' + f.cost : f.en + ' · research it in the Academy'"
+                  (click)="useFurnish(i.s.uid, f.id)"
                 >
-                  <span class="swatch" [style.background]="k.color"></span>
-                  <span class="de">{{ k.name }}</span>
-                  @if (!k.unlocked) {
+                  <span class="de">{{ f.name }}</span>
+                  @if (!open) {
                     🔒
                   }
                 </button>
               }
+              <button
+                type="button"
+                [class.on]="ui.tool()?.kind === 'arrange'"
+                title="Drag a thing to another cell (free)"
+                (click)="useArrange(i.s.uid)"
+              >
+                ↔ rearrange
+              </button>
+              <button
+                type="button"
+                [class.on]="ui.tool()?.kind === 'remove'"
+                (click)="useRemove(i.s.uid)"
+              >
+                take out
+              </button>
             </div>
-          }
-          <div class="toolbar">
-            @if (i.upgrade; as up) {
+          </details>
+        }
+        @if (i.occupants.length > 0) {
+          <h4>Orders</h4>
+          <app-commands [homeUid]="i.s.uid" [compact]="true" />
+          <h4>Daily routines</h4>
+          <ul class="routines small">
+            @for (r of i.routines; track r.kind) {
+              <li>
+                {{ r.label }}:
+                @if (r.on) {
+                  <strong class="good">every morning ✓</strong>
+                  <button type="button" class="link" (click)="dropRoutine(i.s.uid, r.kind)">
+                    stop
+                  </button>
+                } @else if (r.practice >= routineAfter) {
+                  <span>ready — give the work plan above</span>
+                } @else {
+                  <span class="muted"
+                    >practice {{ r.practice }}/{{ routineAfter }} error-free orders</span
+                  >
+                }
+              </li>
+            }
+          </ul>
+        }
+        @if (i.shop) {
+          <div class="price-row small">
+            <span>Prices:</span>
+            @for (p of priceLevels; track p) {
               <button
                 type="button"
-                [title]="'Level ' + (i.level + 1) + ': ' + up.effect + ' · ' + up.cost"
-                (click)="actions.upgrade(i.s.uid)"
+                [class.on]="i.price === p"
+                [title]="priceHelp[p]"
+                (click)="actions.setPrice(i.s.uid, p)"
               >
-                ⬆ upgrade ({{ up.cost }})
-              </button>
-            }
-            <button
-              type="button"
-              [class.on]="tool()?.kind === 'move'"
-              [title]="
-                'Pick a new place: click where the top-left corner goes (' + i.moveCost + ')'
-              "
-              (click)="useMove(i.s.uid, i.size.w, i.size.h)"
-            >
-              ✥ move
-            </button>
-            @if (i.resizable; as def) {
-              <button
-                type="button"
-                [class.on]="tool()?.kind === 'resize'"
-                title="Drag out the new size. Growing costs the extra area; animals' things stay where they are."
-                (click)="useResize(i.s.uid, def)"
-              >
-                ⤢ resize
-              </button>
-            }
-            @if (i.occupants.length === 0) {
-              @for (a of i.canHouse; track a.id) {
-                <button type="button" (click)="actions.addAgent(a, i.s.uid)">
-                  + <span class="de">{{ a.name }}</span>
-                </button>
-              }
-              <button type="button" class="link" (click)="demolish(i.s.uid)">demolish</button>
-            }
-            @if (i.occupants.length > 0 && i.occupants.length < i.capacity && i.more; as more) {
-              <button type="button" (click)="actions.addAgent(more, i.s.uid)">
-                + <span class="de">{{ more.name }}</span>
+                {{ priceLabel[p] }}
               </button>
             }
           </div>
-          @if (moveHint(); as h) {
-            <p class="small note">
-              {{ h }} <button type="button" class="link" (click)="stopTool()">cancel</button>
-            </p>
+        }
+        @if (i.skins.length > 0) {
+          <div class="palette small">
+            <span>Look:</span>
+            <button type="button" [class.on]="!i.s.skin" (click)="actions.setSkin(i.s.uid, null)">
+              standard
+            </button>
+            @for (k of i.skins; track k.id) {
+              <button
+                type="button"
+                [class.on]="i.s.skin === k.id"
+                [disabled]="!k.unlocked"
+                [title]="k.unlocked ? k.en + ' · ' + k.cost : 'Research it in the Academy'"
+                (click)="actions.setSkin(i.s.uid, k.id)"
+              >
+                <span class="swatch" [style.background]="k.color"></span>
+                <span class="de">{{ k.name }}</span>
+                @if (!k.unlocked) {
+                  🔒
+                }
+              </button>
+            }
+          </div>
+        }
+        <div class="toolbar">
+          @if (i.upgrade; as up) {
+            <button
+              type="button"
+              [title]="'Level ' + (i.level + 1) + ': ' + up.effect + ' · ' + up.cost"
+              (click)="actions.upgrade(i.s.uid)"
+            >
+              ⬆ upgrade ({{ up.cost }})
+            </button>
+          }
+          <button
+            type="button"
+            [class.on]="ui.tool()?.kind === 'move'"
+            [title]="'Pick a new place: click where the top-left corner goes (' + i.moveCost + ')'"
+            (click)="useMove(i.s)"
+          >
+            ✥ move
+          </button>
+          @if (i.resizable; as def) {
+            <button
+              type="button"
+              [class.on]="ui.tool()?.kind === 'resize'"
+              title="Drag out the new size. Growing costs the extra area; animals' things stay where they are."
+              (click)="useResize(i.s.uid, def)"
+            >
+              ⤢ resize
+            </button>
+          }
+          @if (i.occupants.length === 0) {
+            @for (a of i.canHouse; track a.id) {
+              <button type="button" (click)="actions.addAgent(a, i.s.uid)">
+                + <span class="de">{{ a.name }}</span>
+              </button>
+            }
+            <button type="button" class="link" (click)="demolish(i.s.uid)">demolish</button>
+          }
+          @if (i.occupants.length > 0 && i.occupants.length < i.capacity && i.more; as more) {
+            <button type="button" (click)="actions.addAgent(more, i.s.uid)">
+              + <span class="de">{{ more.name }}</span>
+            </button>
           }
         </div>
-      }
-    </div>
-    <app-zoo-panel
-      [mapPlacement]="true"
-      [tool]="tool()"
-      [selected]="selected()"
-      (placeRequest)="startBuilding($event)"
-      (cancelPlacing)="tool.set(undefined)"
-      (selectHome)="selected.set($event)"
-    />
+      </div>
+    }
   `,
 })
 export class ZooViewComponent {
   readonly game = inject(GameService);
   readonly actions = inject(ZooActions);
-  readonly tool = signal<Tool | undefined>(undefined);
-  readonly selected = signal<string | undefined>(undefined);
+  readonly ui = inject(MapUi);
   readonly editing = signal(false);
   readonly showEn = signal(false);
   readonly stats = STATS;
-  /** Which ground / furnishing the edit tool uses. */
-  private readonly toolItem = signal<string | undefined>(undefined);
 
   readonly terrains = this.game.theme.pack.terrains.map((t) => ({
     id: t.id,
@@ -351,13 +413,42 @@ export class ZooViewComponent {
   }));
 
   readonly editTool = computed(() => {
-    const k = this.tool()?.kind;
-    return k === 'paint' || k === 'furnish' || k === 'remove' || k === 'arrange';
+    const t = this.ui.tool();
+    const k = t?.kind;
+    return (
+      (k === 'paint' || k === 'furnish' || k === 'remove' || k === 'arrange') &&
+      t !== undefined &&
+      'uid' in t &&
+      t.uid !== undefined
+    );
+  });
+
+  /** The parcel of land selected, with what can be done about it. */
+  readonly parcel = computed(() => {
+    const sel = this.ui.selected();
+    const state = this.game.state();
+    if (sel?.kind !== 'parcel' || !state) return undefined;
+    return {
+      x: sel.x,
+      y: sel.y,
+      status: parcelStatus(state, this.game.theme, sel.x, sel.y),
+      price: formatCost(this.game.theme, this.money(landPrice(state, this.game.theme))),
+      left: landAllowance(state, this.game.theme),
+    };
+  });
+
+  readonly draft = computed(() => {
+    const sel = this.ui.selected();
+    const d =
+      sel?.kind === 'draft' ? this.game.state()?.drafts.find((x) => x.uid === sel.uid) : undefined;
+    const def = d ? this.game.theme.structure(d.defId) : undefined;
+    if (!d || !def) return undefined;
+    return { uid: d.uid, name: this.name(def.itemId), posts: d.points.length };
   });
 
   readonly inspected = computed(() => {
     const state = this.game.state();
-    const uid = this.selected();
+    const uid = this.ui.selectedUid();
     const s = state?.structures.find((x) => x.uid === uid);
     const def = s ? this.game.theme.structure(s.defId) : undefined;
     if (!state || !s || !def) return undefined;
@@ -400,13 +491,14 @@ export class ZooViewComponent {
     const fit = habitatScore(state, theme, s);
     const pct = (x: number): number => Math.round(x * 100);
     const terrainName = (id: string): string => {
-      const def = theme.terrain(id);
-      return def ? this.name(def.itemId) : id;
+      const t = theme.terrain(id);
+      return t ? this.name(t.itemId) : id;
     };
     const itemName = (id: string): string => {
-      const def = theme.furnishing(id);
-      return def ? this.name(def.itemId) : id;
+      const f = theme.furnishing(id);
+      return f ? this.name(f.itemId) : id;
     };
+    const cells = areaOf(theme, s);
     return {
       needs:
         needs && fit
@@ -438,6 +530,7 @@ export class ZooViewComponent {
             }
           : undefined,
       s,
+      cells,
       level: s.level ?? 1,
       upgrade: this.upgradeInfo(s, def),
       shop: (def.stats.incomePerVisitor ?? 0) > 0,
@@ -452,12 +545,11 @@ export class ZooViewComponent {
           cost: formatCost(theme, k.cost),
           unlocked: state.unlocked.skins.includes(k.id),
         })),
-      size: sizeOf(theme, s),
-      resizable: def.resizable ? def : undefined,
+      resizable: def.resizable && !s.outline ? def : undefined,
       moveCost: formatCost(
         theme,
         Object.fromEntries(
-          Object.entries(costAt(def, sizeOf(theme, s))).map(([id, n]) => [
+          Object.entries(costForCells(def, cells)).map(([id, n]) => [
             id,
             Math.round(n * this.game.core.balance.moveShare),
           ]),
@@ -475,8 +567,108 @@ export class ZooViewComponent {
     };
   });
 
+  /** What the tool in use does, for the bar at the bottom of the map. */
+  readonly hint = computed(() => {
+    const t = this.ui.tool();
+    if (!t) return undefined;
+    const theme = this.game.theme;
+    const item = this.ui.toolItem();
+    const base = { name: '', after: '', sticky: false, undo: false, save: false, stats: '' };
+    switch (t.kind) {
+      case 'place':
+        return {
+          ...base,
+          before: 'Click a free spot on the map for',
+          name: this.name(t.def.itemId),
+        };
+      case 'area': {
+        const r = t.def.resizable;
+        return {
+          ...base,
+          before: 'Drag a rectangle on the map for',
+          name: this.name(t.def.itemId),
+          after: r ? `(${r.min.w}×${r.min.h} to ${r.max.w}×${r.max.h}; cost grows with size)` : '',
+        };
+      }
+      case 'line':
+        return {
+          ...base,
+          before: 'Drag across the map to lay',
+          name: this.name(t.def.itemId),
+          after: 'tiles.',
+          sticky: true,
+        };
+      case 'outline': {
+        const posts = this.ui.posts();
+        const limits = t.def.outline;
+        const cells = posts.length >= 3 ? outlineCells(posts).inside.length : 0;
+        const stats =
+          posts.length === 0
+            ? ''
+            : `${posts.length} posts` +
+              (cells > 0
+                ? ` · ${cells} cells · ${formatCost(theme, costForCells(t.def, cells))}`
+                : '') +
+              (limits && cells > 0 && (cells < limits.minCells || cells > limits.maxCells)
+                ? ` (needs ${limits.minCells}–${limits.maxCells} cells)`
+                : '');
+        return {
+          ...base,
+          before:
+            posts.length === 0
+              ? 'Click the corners of the fence for'
+              : posts.length < 3
+                ? 'Keep clicking corners for'
+                : 'Click the first post (gold ring) to close the fence of',
+          name: this.name(t.def.itemId),
+          after: posts.length < 3 ? '— right click takes a post back.' : '',
+          undo: posts.length > 0,
+          save: posts.length >= 2,
+          stats,
+        };
+      }
+      case 'paint': {
+        const terrain = item ? theme.terrain(item) : undefined;
+        return {
+          ...base,
+          before: t.uid ? 'Drag over the enclosure to lay' : 'Drag over your land to lay',
+          name: terrain ? this.name(terrain.itemId) : '',
+          after: terrain ? `(${formatCost(theme, terrain.cost)} per cell)` : '',
+          sticky: true,
+        };
+      }
+      case 'furnish': {
+        const f = item ? theme.furnishing(item) : undefined;
+        return {
+          ...base,
+          before: t.uid ? 'Click a free cell of the enclosure for' : 'Click a free cell for',
+          name: f ? this.name(f.itemId) : '',
+          after: f ? `(${formatCost(theme, f.cost)})` : '',
+          sticky: true,
+        };
+      }
+      case 'remove':
+        return { ...base, before: 'Click a thing to take it away.', sticky: true };
+      case 'arrange':
+        return {
+          ...base,
+          before: 'Drag a thing to a free cell of the enclosure.',
+          sticky: true,
+        };
+      case 'move':
+        return { ...base, before: 'Click where the top-left corner should go.' };
+      case 'resize':
+        return { ...base, before: 'Drag out the new size on the map.' };
+    }
+  });
+
   name(itemId: ItemId): string {
     return targetName(this.game.theme, itemId);
+  }
+
+  private money(n: number): Record<string, number> {
+    const id = this.game.theme.pack.resources.find((r) => r.role === 'money')?.id;
+    return id ? { [id]: n } : {};
   }
 
   readonly priceLevels = PRICE_LEVELS;
@@ -497,7 +689,7 @@ export class ZooViewComponent {
   };
 
   private upgradeInfo(
-    s: NonNullable<ReturnType<typeof this.game.state>>['structures'][number],
+    s: StructureInstance,
     def: StructureDef,
   ): { cost: string; effect: string } | undefined {
     const cost = upgradeCost(this.game.theme, s);
@@ -529,15 +721,16 @@ export class ZooViewComponent {
   }
 
   isTool(kind: 'paint' | 'furnish', id: string): boolean {
-    return this.tool()?.kind === kind && this.toolItem() === id;
+    const t = this.ui.tool();
+    return t?.kind === kind && t.uid !== undefined && this.ui.toolItem() === id;
   }
 
-  onSelect(uid: string | null): void {
-    this.selected.set(uid ?? undefined);
+  onSelect(sel: Selection | null): void {
+    this.ui.selected.set(sel ?? undefined);
   }
 
   close(): void {
-    this.selected.set(undefined);
+    this.ui.selected.set(undefined);
     if (this.editTool()) this.stopTool();
   }
 
@@ -547,71 +740,97 @@ export class ZooViewComponent {
     if (!open && this.editTool()) this.stopTool();
   }
 
-  startBuilding(def: StructureDef): void {
-    this.toolItem.set(undefined);
-    this.tool.set(toolFor(def));
-  }
-
   usePaint(uid: string, terrain: string, color: string): void {
-    this.toolItem.set(terrain);
-    this.tool.set({ kind: 'paint', uid, color });
+    this.ui.setTool({ kind: 'paint', uid, color }, terrain);
   }
 
   useFurnish(uid: string, furnishing: string): void {
-    this.toolItem.set(furnishing);
-    this.tool.set({ kind: 'furnish', uid });
+    this.ui.setTool({ kind: 'furnish', uid }, furnishing);
   }
 
   useArrange(uid: string): void {
-    this.toolItem.set(undefined);
-    this.tool.set({ kind: 'arrange', uid });
+    this.ui.setTool({ kind: 'arrange', uid });
   }
 
-  useMove(uid: string, w: number, h: number): void {
-    this.toolItem.set(undefined);
-    this.tool.set({ kind: 'move', uid, w, h });
+  useMove(s: StructureInstance): void {
+    const { w, h } = sizeOf(this.game.theme, s);
+    this.ui.setTool({
+      kind: 'move',
+      uid: s.uid,
+      w,
+      h,
+      ...(s.outline ? { outline: s.outline } : {}),
+    });
   }
 
   useResize(uid: string, def: StructureDef): void {
-    this.toolItem.set(undefined);
-    this.tool.set({ kind: 'resize', uid, def });
+    this.ui.setTool({ kind: 'resize', uid, def });
   }
 
-  readonly moveHint = computed(() => {
-    const k = this.tool()?.kind;
-    if (k === 'move')
-      return 'Click where the top-left corner should go. Esc or right-click cancels.';
-    if (k === 'resize') return 'Drag out the new size on the map. Esc or right-click cancels.';
-    if (k === 'arrange') return 'Drag a thing to a free cell of the enclosure.';
-    return undefined;
-  });
-
   useRemove(uid: string): void {
-    this.toolItem.set(undefined);
-    this.tool.set({ kind: 'remove', uid });
+    this.ui.setTool({ kind: 'remove', uid });
   }
 
   stopTool(): void {
-    this.tool.set(undefined);
-    this.toolItem.set(undefined);
+    this.ui.stopTool();
+  }
+
+  undoPost(): void {
+    const t = this.ui.tool();
+    if (t?.kind !== 'outline') return;
+    // A fresh tool object with one post fewer: the map takes its posts from the tool.
+    this.ui.setTool({ ...t, points: this.ui.posts().slice(0, -1) });
+  }
+
+  saveDraft(): void {
+    const t = this.ui.tool();
+    if (t?.kind !== 'outline') return;
+    if (this.actions.saveDraft(t.def, this.ui.posts(), t.draftUid)) this.stopTool();
+  }
+
+  continueDraft(uid: string): void {
+    const d = this.game.state()?.drafts.find((x) => x.uid === uid);
+    const def = d ? this.game.theme.structure(d.defId) : undefined;
+    if (!d || !def) return;
+    this.ui.selected.set(undefined);
+    this.ui.setTool({ kind: 'outline', def, draftUid: d.uid, points: d.points });
+  }
+
+  dropDraft(uid: string): void {
+    this.game.dispatch({ type: 'dropDraft', uid });
+    this.ui.selected.set(undefined);
+  }
+
+  buyLand(x: number, y: number): void {
+    if (this.game.dispatch({ type: 'buyLand', x, y }).ok) this.ui.selected.set(undefined);
+  }
+
+  async closeOutline(points: readonly Cell[]): Promise<void> {
+    const t = this.ui.tool();
+    if (t?.kind !== 'outline') return;
+    const uid = await this.actions.buildOutline(t.def, points, t.draftUid);
+    if (uid !== undefined) {
+      this.ui.stopTool();
+      this.ui.selectStructure(uid);
+    }
   }
 
   async onPlace(x: number, y: number, w?: number, h?: number): Promise<void> {
-    const tool = this.tool();
+    const tool = this.ui.tool();
     if (tool?.kind === 'move' || tool?.kind === 'resize') {
-      this.tool.set(undefined);
+      this.ui.stopTool();
       if (tool.kind === 'move') this.actions.move(tool.uid, x, y);
       else this.actions.move(tool.uid, x, y, w, h);
       return;
     }
     if (tool?.kind !== 'place' && tool?.kind !== 'area') return;
-    this.tool.set(undefined);
+    this.ui.stopTool();
     await this.actions.buildAt(tool.def, x, y, w, h);
   }
 
   async onCells(cells: readonly Cell[]): Promise<void> {
-    const tool = this.tool();
-    const item = this.toolItem();
+    const tool = this.ui.tool();
+    const item = this.ui.toolItem();
     // Paths and ground stay selected, so the player can keep drawing.
     if (tool?.kind === 'line') await this.actions.buildPath(tool.def, cells);
     if (tool?.kind === 'paint' && item !== undefined)
@@ -619,8 +838,8 @@ export class ZooViewComponent {
   }
 
   async onCell(c: Cell): Promise<void> {
-    const tool = this.tool();
-    const item = this.toolItem();
+    const tool = this.ui.tool();
+    const item = this.ui.toolItem();
     if (tool?.kind === 'furnish' && item !== undefined) {
       await this.actions.furnish(tool.uid, item, c.x, c.y);
     }
@@ -628,7 +847,7 @@ export class ZooViewComponent {
   }
 
   onMoveItem(from: Cell, to: Cell): void {
-    const tool = this.tool();
+    const tool = this.ui.tool();
     if (tool?.kind === 'arrange') this.actions.moveItem(tool.uid, from, to);
   }
 
@@ -638,6 +857,6 @@ export class ZooViewComponent {
 
   demolish(uid: string): void {
     this.actions.demolish(uid);
-    this.selected.set(undefined);
+    this.ui.selected.set(undefined);
   }
 }

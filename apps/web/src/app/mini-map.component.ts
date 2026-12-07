@@ -2,7 +2,7 @@ import { Component, computed, inject, input } from '@angular/core';
 import {
   balanceOf,
   entranceCells,
-  landWidth,
+  parcelGrid,
   routeTo,
   sizeOf,
   type QuestionView,
@@ -52,16 +52,6 @@ interface Box {
           </marker>
         </defs>
         <rect x="0" y="0" [attr.width]="width()" [attr.height]="height()" fill="#9cc97a" />
-        @if (locked(); as l) {
-          <rect
-            [attr.x]="l.x"
-            y="0"
-            [attr.width]="l.w"
-            [attr.height]="height()"
-            fill="#4d6b3c"
-            opacity="0.45"
-          />
-        }
         @for (b of boxes(); track b.uid) {
           <rect
             [attr.x]="b.x"
@@ -153,7 +143,19 @@ export class MiniMapComponent {
   private readonly bal = balanceOf(this.game.theme.pack);
   readonly width = computed(() => this.bal.mapWidth * CELL);
   readonly height = computed(() => this.bal.mapHeight * CELL);
-  readonly viewBox = computed(() => `0 0 ${this.width()} ${this.height()}`);
+  /** The zoo's own land (the whole map without parcels), a cell of margin around it. */
+  readonly viewBox = computed(() => {
+    const s = this.game.state();
+    const grid = parcelGrid(this.game.theme);
+    if (!s || !grid || !s.land?.length) return `0 0 ${this.width()} ${this.height()}`;
+    const xs = s.land.map((k) => Number(k.split(',')[0]));
+    const ys = s.land.map((k) => Number(k.split(',')[1]));
+    const x0 = Math.min(...xs) * grid.size * CELL;
+    const y0 = Math.min(...ys) * grid.size * CELL;
+    const x1 = Math.min(this.width(), (Math.max(...xs) + 1) * grid.size * CELL);
+    const y1 = Math.min(this.height(), (Math.max(...ys) + 1) * grid.size * CELL);
+    return `${x0} ${y0} ${x1 - x0} ${y1 - y0}`;
+  });
 
   private box(s: StructureInstance): Box {
     const theme = this.game.theme;
@@ -179,15 +181,6 @@ export class MiniMapComponent {
     this.boxes().find((b) => b.uid === this.question().structureUid),
   );
   readonly ref = computed(() => this.boxes().find((b) => b.uid === this.question().refUid));
-
-  readonly locked = computed(() => {
-    const s = this.game.state();
-    if (!s) return undefined;
-    const open = landWidth(s, this.game.theme);
-    return open >= this.bal.mapWidth
-      ? undefined
-      : { x: open * CELL, w: (this.bal.mapWidth - open) * CELL };
-  });
 
   readonly entrance = computed(() =>
     entranceCells(this.game.theme).map((c) => ({ x: c.x * CELL, y: c.y * CELL })),
