@@ -35,6 +35,7 @@ import {
   findFreeSpot,
   fits,
   groundOf,
+  houseProblem,
   needsPath,
   outlineProblem,
   placeOutline,
@@ -721,11 +722,9 @@ function addAgent(
   if (def.housedIn.length > 0) {
     if (homeUid === undefined) return 'noHome';
     const structure = sim.state.structures.find((s) => s.uid === homeUid);
-    if (!structure || !def.housedIn.includes(structure.defId)) return 'wrongHome';
-    if (structure.site !== undefined) return 'underConstruction';
-    const occupants = sim.occupants(homeUid);
-    if (occupants.length >= capacityOf(sim.theme, structure)) return 'homeFull';
-    if (occupants.some((o) => o.defId !== defId)) return 'homeOccupied';
+    if (!structure) return 'wrongHome';
+    const problem = houseProblem(sim.state, sim.theme, defId, structure);
+    if (problem) return problem;
     home = homeUid;
   }
   if (language?.severity === 'major') return 'misunderstood';

@@ -50,6 +50,24 @@ describe('zoo theme pack', () => {
       'tiger',
       'baer',
       'nashorn',
+      // the new areas: farm, polar world, tropical house, aquarium
+      'kuh',
+      'schwein',
+      'schaf',
+      'ziege',
+      'huhn',
+      'eisbaer',
+      'robbe',
+      'walross',
+      'schneeeule',
+      'schlange',
+      'frosch',
+      'faultier',
+      'schmetterling',
+      'hai',
+      'qualle',
+      'schildkroete',
+      'krake',
     ]);
     expect(theme.pack.structures.map((s) => s.id)).toEqual([
       'gehege',
@@ -69,9 +87,13 @@ describe('zoo theme pack', () => {
       'weg',
       'pflasterweg',
       'holzsteg',
+      'bauernhof',
+      'polarwelt',
+      'tropenhaus',
+      'aquarium',
     ]);
     expect(theme.pack.terrains.length).toBe(6);
-    expect(theme.pack.furnishings.length).toBe(8);
+    expect(theme.pack.furnishings.length).toBe(12);
     expect(theme.pack.resources.map((r) => r.id)).toEqual([
       'geld',
       'wissen',
@@ -297,6 +319,6 @@ describe('zoo theme pack', () => {
       .words()
       .filter((w) => w.tags.concepts.includes('grammar.n-declension' as never))
       .map((w) => w.id);
-    expect(tagged).toEqual(ids('loewe', 'elefant', 'affe', 'baer'));
+    expect(tagged).toEqual(ids('loewe', 'elefant', 'affe', 'baer', 'eisbaer', 'krake'));
   });
 });

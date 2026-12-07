@@ -482,6 +482,36 @@ that costs money starts as a **site** (`StructureInstance.site` = orders still n
   site; the inspector has a "Give the order" button.
 - Old saves have no `site` field, so everything in them stands finished.
 
+### ADR-035 New areas and shared homes
+
+After 5 stars the zoo had nothing left to open. Four areas now carry the later game
+(`theme-zoo/src/content/areas.ts`):
+
+| Area       | Opens with            | Home        | Animals                                   |
+| ---------- | --------------------- | ----------- | ----------------------------------------- |
+| Bauernhof  | 2★, 20 Wissen + 4000  | drawn fence | Kuh, Schwein, Schaf, Ziege, Huhn          |
+| Polarwelt  | 3★, 40 Wissen + 10000 | drawn fence | Eisbär, Robbe, Walross, Schneeeule        |
+| Tropenhaus | 4★, 60 Wissen + 15000 | 6×5 house   | Schlange, Frosch, Faultier, Schmetterling |
+| Aquarium   | 5★, 80 Wissen + 25000 | 6×5 house   | Hai, Qualle, Schildkröte, Krake           |
+
+- **Content, not a new core concept.** An area is a research project: its words, stars,
+  knowledge and money open a home (a habitat structure) and a furnishing (Stall,
+  Eisscholle, Liane, Koralle). Each animal then needs the research and its own words.
+  Every area has its own vocabulary set of ten words or more.
+- **Shared homes.** `StructureDef.mixed` lets several species live in one home. Its
+  habitat score counts all of them: the space they need together, and of each ground
+  and furnishing the most any species asks for (ground shares adding up to more than
+  the whole are scaled down to fit). `houseProblem()` is the one check for moving in,
+  used by the rules, the orders and the web.
+- The two houses cost 15000 and 20000, so they are construction sites of 10 and 13
+  orders (ADR-034): several days of work.
+- Events and placement quizzes name any animal, old or new (`anyAnimal()`); the animals
+  set for drills keeps the first eleven.
+- `land.perStar` went from 2 to 3, so the areas find room.
+- **Result** (bot, 90 days, steady learning): the areas open around days 18, 28, 43
+  and 53. Money is spent until the end (10–30k instead of 180k at day 90), and the
+  zoo still gains species after day 60.
+
 ## Known limitations
 
 - Masculine/neuter genitive singular exists only where stored (animals have it). A

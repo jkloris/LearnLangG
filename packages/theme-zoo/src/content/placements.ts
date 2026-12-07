@@ -1,10 +1,11 @@
+import { anyAnimal } from './areas.js';
 import { drill, type DrillInput } from './drills.js';
 
 const CASE = 'grammar.case';
 const PREP = 'grammar.prepositions';
 const CONJ = 'grammar.conjugation';
 
-const animals = { set: 'animals' };
+const animals = anyAnimal();
 /** Things that are planted, built, or just put somewhere. */
 const planted = { items: ['baum', 'busch'] };
 const built = { items: ['teich', 'hoehle', 'klettergeruest', 'unterstand'] };

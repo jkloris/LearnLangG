@@ -88,10 +88,11 @@ describe('land', () => {
     expect(money(s0) - money(s)).toBe(price);
     expect(landPrice(s, theme)).toBeGreaterThan(price);
     s = ok(applyAction(s, { type: 'build', structure: 'weg', x: 20, y: 44 }, ctx));
-    // one star allows two parcels; the third needs a better rating
+    // one star allows three parcels; the fourth needs a better rating
     s = ok(applyAction(s, { type: 'buyLand', x: 1, y: 5 }, ctx));
-    expect(parcelStatus(s, theme, 0, 5)).toBe('needStars');
-    expect(applyAction(s, { type: 'buyLand', x: 0, y: 5 }, ctx)).toEqual({
+    s = ok(applyAction(s, { type: 'buyLand', x: 0, y: 5 }, ctx));
+    expect(parcelStatus(s, theme, 2, 4)).toBe('needStars');
+    expect(applyAction(s, { type: 'buyLand', x: 2, y: 4 }, ctx)).toEqual({
       ok: false,
       error: 'locked',
     });

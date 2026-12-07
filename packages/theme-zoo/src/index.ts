@@ -4,6 +4,16 @@ import { commands } from './content/commands.js';
 import { directions, goals, reports } from './content/daily.js';
 import { descriptors } from './content/descriptors.js';
 import { drills } from './content/drills.js';
+import {
+  areaAgents,
+  areaAssets,
+  areaFurnishings,
+  areaItems,
+  areaResearch,
+  areaStructures,
+  areaUnlockRules,
+  areaVocabSets,
+} from './content/areas.js';
 import { assets, groundSprites, skinSprites } from './content/assets.js';
 import {
   agents,
@@ -30,27 +40,27 @@ export const zooPack: ThemePackInput = {
   version: '0.7.0',
   name: { de: 'Sprachzoo', en: 'Language Zoo' },
   languages: { target: 'de', base: 'en' },
-  items,
-  vocabSets,
+  items: [...items, ...areaItems],
+  vocabSets: [...vocabSets, ...areaVocabSets],
   resources,
-  structures,
-  agents,
+  structures: [...structures, ...areaStructures],
+  agents: [...agents, ...areaAgents],
   descriptors,
   eventTemplates,
-  unlockRules,
+  unlockRules: [...unlockRules, ...areaUnlockRules],
   commands,
   drills,
   terrains: terrains?.map((t) => withSprite(t, groundSprites[t.id])),
-  furnishings,
+  furnishings: [...(furnishings ?? []), ...areaFurnishings],
   placements,
   reports,
   goals,
   directions,
-  research,
+  research: [...(research ?? []), ...areaResearch],
   skins: skins?.map((s) => (skinSprites[s.id] ? { ...s, sprites: skinSprites[s.id] } : s)),
   achievements,
   announcements,
-  assets,
+  assets: { ...assets, ...areaAssets },
   balancing,
 };
 

@@ -1,3 +1,4 @@
+import { anyAnimal } from './areas.js';
 import { effect, reaction, when, type EventInput, type ReactionInput } from './helpers.js';
 
 /** Food words that work as mass nouns: "mehr Fleisch", "das Heu". */
@@ -24,9 +25,12 @@ const WARMTH_LOVING = [
   'papagei',
   'schlange',
   'nashorn',
+  'frosch',
+  'faultier',
+  'schmetterling',
 ];
 
-const animalSlot = { set: 'animals' };
+const animalSlot = anyAnimal();
 const bulkFoodSlot = { items: BULK_FOOD };
 
 /**

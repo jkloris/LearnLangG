@@ -35,7 +35,6 @@ export const animals: ItemInput[] = [
     cefr: 'A2',
     genSg: 'Papageis',
   }),
-  noun('schlange', 'Schlange', 'f', 'Schlangen', { sg: 'snake', pl: 'snakes' }, 'animals'),
   noun('nashorn', 'Nashorn', 'n', 'Nashörner', { sg: 'rhino', pl: 'rhinos' }, 'animals', {
     cefr: 'A2',
     genSg: 'Nashorns',

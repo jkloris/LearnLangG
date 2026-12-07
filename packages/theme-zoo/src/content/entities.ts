@@ -353,7 +353,8 @@ export const balancing: ThemePackInput['balancing'] = {
   'day.lengthMs': 150000,
   'event.maxOpen': 1,
   // A big map you pan and zoom; land is bought in 8×8 parcels next to your own.
-  // You start with 2×3 parcels at the entrance; each best star allows 2 purchases.
+  // You start with 2×3 parcels at the entrance; each best star allows 3 purchases,
+  // so the new areas find room later on.
   'map.width': 64,
   'map.height': 48,
   'land.parcel': 8,
@@ -361,7 +362,7 @@ export const balancing: ThemePackInput['balancing'] = {
   'land.startRows': 3,
   'land.price': 3000,
   'land.priceGrowth': 0.3,
-  'land.perStar': 2,
+  'land.perStar': 3,
   // Stars need several species, good homes and things for visitors: about 3
   // species for two stars, a full and varied zoo for five. Species need words.
   'rating.star2': 55,

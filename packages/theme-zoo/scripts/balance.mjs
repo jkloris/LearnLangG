@@ -11,6 +11,7 @@ import {
   createInitialState,
   createRng,
   fits,
+  houseProblem,
   initializeUnlocks,
   parcelStatus,
   upgradeCost,
@@ -55,49 +56,85 @@ function act(action) {
   return r.ok;
 }
 
-// Layout: one path column up from the entrance, buildings left and right of it.
+// Layout: a path column up from the entrance with branches every 6 rows, left and
+// right across the land the zoo owns; buildings go next to any path.
 const PATH_X = Math.floor(bal.mapWidth / 2);
+const BRANCH = 6;
 const money = () => s.resources.geld ?? 0;
 const def = (id) => theme.structure(id);
 const homes = () => s.structures.filter((x) => capacityOf(theme, x) > 0);
 const occupants = (uid) => s.agents.filter((a) => a.homeUid === uid);
-let pathTop = bal.mapHeight;
+const paths = new Set();
+const key = (x, y) => `${x},${y}`;
 
-function extendPath() {
-  for (let y = pathTop - 1; y >= 0; y--) {
-    if (!fits(s, theme, def('weg'), PATH_X, y)) break;
-    if (!act({ type: 'build', structure: 'weg', x: PATH_X, y })) break;
-    pathTop = y;
-  }
+function lay(x, y) {
+  if (paths.has(key(x, y))) return true;
+  if (!fits(s, theme, def('weg'), x, y)) return false;
+  if (!act({ type: 'build', structure: 'weg', x, y })) return false;
+  paths.add(key(x, y));
+  return true;
 }
 
-/** A free spot touching the path, left or right of it. */
-function spotFor(id, size = def(id).size) {
-  for (let y = bal.mapHeight - size.h; y >= pathTop; y--) {
-    for (const x of [PATH_X - size.w, PATH_X + 1]) {
-      if (fits(s, theme, def(id), x, y, size)) return { x, y, w: size.w, h: size.h };
+/** The column; with `branches`, also the side paths (laid only once space runs out). */
+function extendPath(branches = false) {
+  for (let y = bal.mapHeight - 1; y >= 0; y--) {
+    if (!lay(PATH_X, y)) break;
+    if (!branches || (bal.mapHeight - 1 - y) % BRANCH !== BRANCH - 1) continue;
+    for (const dx of [-1, 1]) {
+      for (let x = PATH_X + dx; x >= 0 && x < bal.mapWidth; x += dx) if (!lay(x, y)) break;
     }
   }
-  return null;
 }
 
-function build(id, size) {
-  const spot = spotFor(id, size);
-  if (!spot) return false;
-  const sized = size ? spot : { x: spot.x, y: spot.y };
-  return act({ type: 'build', structure: id, ...sized, language: GOOD });
-}
-
-function buyLand() {
-  const px = Math.floor(PATH_X / bal.landParcel);
-  for (let py = Math.floor(pathTop / bal.landParcel) - 1; py >= 0; py--) {
-    for (const x of [px, px - 1]) {
-      if (parcelStatus(s, theme, x, py) === 'forSale') return act({ type: 'buyLand', x, y: py });
-    }
+function touchesPath(x, y, w, h) {
+  for (let i = -1; i <= w; i++) {
+    if (paths.has(key(x + i, y - 1)) || paths.has(key(x + i, y + h))) return true;
+  }
+  for (let j = 0; j < h; j++) {
+    if (paths.has(key(x - 1, y + j)) || paths.has(key(x + w, y + j))) return true;
   }
   return false;
 }
 
+/** A free spot touching a path, nearest the entrance first. */
+function spotFor(id, size = def(id).size) {
+  let best = null;
+  for (let y = bal.mapHeight - size.h; y >= 0; y--) {
+    for (let x = 0; x + size.w <= bal.mapWidth; x++) {
+      const d = Math.abs(x - PATH_X) + (bal.mapHeight - y);
+      if (best && d >= best.d) continue;
+      if (!touchesPath(x, y, size.w, size.h)) continue;
+      if (fits(s, theme, def(id), x, y, size)) best = { x, y, w: size.w, h: size.h, d };
+    }
+  }
+  return best;
+}
+
+function build(id, size) {
+  let spot = spotFor(id, size);
+  if (!spot) {
+    extendPath(true);
+    spot = spotFor(id, size);
+  }
+  if (!spot) return false;
+  const sized = size ? { x: spot.x, y: spot.y, w: spot.w, h: spot.h } : { x: spot.x, y: spot.y };
+  return act({ type: 'build', structure: id, ...sized, language: GOOD });
+}
+
+/** The parcel for sale nearest the entrance. */
+function buyLand() {
+  const n = bal.landParcel;
+  const options = [];
+  for (let py = 0; py < bal.mapHeight / n; py++) {
+    for (let px = 0; px < bal.mapWidth / n; px++) {
+      if (parcelStatus(s, theme, px, py) === 'forSale') {
+        options.push({ px, py, d: Math.abs(px * n + n / 2 - PATH_X) + (bal.mapHeight - py * n) });
+      }
+    }
+  }
+  const o = options.sort((a, b) => a.d - b.d)[0];
+  return o ? act({ type: 'buyLand', x: o.px, y: o.py }) : false;
+}
 /** Ground and furnishings the species asks for, in its new home. */
 function dress(home, species) {
   const needs = theme.agent(species)?.needs;
@@ -128,6 +165,8 @@ function addAnimals() {
     const occ = occupants(home.uid);
     const species = occ[0]?.defId;
     if (!species) continue;
+    // A shared house keeps room for other species: three of each at most.
+    if (def(home.defId).mixed && occ.filter((a) => a.defId === species).length >= 3) continue;
     const space = theme.agent(species)?.needs?.space ?? 1;
     if (occ.length < capacityOf(theme, home) && areaOf(theme, home) / (occ.length + 1) >= space) {
       if (money() > (theme.agent(species)?.cost.geld ?? 0) + 1500) {
@@ -142,13 +181,25 @@ function addAnimals() {
     .filter((d) => d && d.housedIn.length > 0 && !have.has(d.id))
     .sort((a, b) => (a.cost.geld ?? 0) - (b.cost.geld ?? 0))[0];
   if (!next) return;
-  let home = homes().find((x) => occupants(x.uid).length === 0);
-  // A 5×5 home when there is money for it, else the smallest sensible 4×4.
+  // Its own kind of home (an enclosure, or an area's farm, polar world or house).
+  const kind = next.housedIn[0];
+  // An empty home of its kind, or a shared house with room for two more.
+  const roomFor = (x) =>
+    occupants(x.uid).length === 0 ||
+    (def(x.defId).mixed &&
+      capacityOf(theme, x) - occupants(x.uid).length >= 2 &&
+      houseProblem(s, theme, next.id, x) === null);
+  let home = homes().find((x) => next.housedIn.includes(x.defId) && roomFor(x));
+  // A drawn home: 5×5 when there is money for it, else the smallest sensible 4×4.
+  // A house has its fixed size.
   const animals = (next.cost.geld ?? 0) * 2;
-  const big = money() > (def('gehege').cost.geld * 25) / 16 + animals + 1000;
+  const drawn = def(kind).outline !== undefined;
+  const per16 = def(kind).cost.geld / 16;
+  const big = !drawn || money() > per16 * 25 + animals + 1000;
   const side = big ? 5 : 4;
-  if (!home && money() > (def('gehege').cost.geld * side * side) / 16 + animals) {
-    if (!build('gehege', { w: side, h: side })) {
+  const price = drawn ? per16 * side * side : def(kind).cost.geld;
+  if (!home && money() > price + animals) {
+    if (!build(kind, drawn ? { w: side, h: side } : undefined)) {
       if (buyLand()) extendPath();
       return;
     }
@@ -282,4 +333,16 @@ console.log(`Never opened: ${all.filter((k) => !firstSeen.has(k)).join(', ') || 
 const builtIds = new Set(s.structures.map((x) => x.defId));
 console.log(`Built kinds: ${[...builtIds].join(', ')}`);
 console.log(`Actions: ${tried.ok} done, ${tried.failed} refused`);
-if (args.debug) console.log(tried.why);
+if (args.debug) {
+  console.log(tried.why);
+  const have = new Set(s.agents.map((a) => a.defId));
+  const home = (h) => {
+    const occ = occupants(h.uid);
+    return `${h.defId}:${occ[0]?.defId ?? '-'}x${occ.length}${h.site ? ` site${h.site}` : ''}`;
+  };
+  console.log('homes', homes().map(home).join(' '));
+  console.log(
+    'waiting',
+    s.unlocked.agents.filter((id) => theme.agent(id)?.housedIn.length && !have.has(id)).join(' '),
+  );
+}

@@ -35,20 +35,36 @@ export function habitatScore(
   home: StructureInstance,
 ): HabitatScore | undefined {
   const residents = state.agents.filter((a) => a.homeUid === home.uid);
-  const first = residents[0];
-  const needs = first ? theme.agent(first.defId)?.needs : undefined;
-  if (!first || !needs) return undefined;
+  // In a home for several species, every resident's needs count: the space of
+  // all of them, and of ground and furnishings the most any species asks for.
+  const needsOf = residents.flatMap((a) => theme.agent(a.defId)?.needs ?? []);
+  if (residents.length === 0 || needsOf.length === 0) return undefined;
+  const species = [...new Set(residents.map((a) => a.defId))].flatMap(
+    (id) => theme.agent(id)?.needs ?? [],
+  );
+  const most = (pick: (n: (typeof species)[number]) => Readonly<Record<string, number>>) => {
+    const out: Record<string, number> = {};
+    for (const n of species) {
+      for (const [id, want] of Object.entries(pick(n))) out[id] = Math.max(out[id] ?? 0, want);
+    }
+    return out;
+  };
   const perAnimal = areaOf(theme, home) / residents.length;
-  const space = Math.min(1, perAnimal / needs.space);
+  const wantPerAnimal = needsOf.reduce((sum, n) => sum + n.space, 0) / residents.length;
+  const space = Math.min(1, perAnimal / wantPerAnimal);
   const shares = groundShares(theme, home);
-  const groundParts = Object.entries(needs.ground).map(([id, want]) => ({
+  // Shares that add up to more than the whole home are scaled down to fit.
+  const groundWants = most((n) => n.ground);
+  const total = Object.values(groundWants).reduce((a, b) => a + b, 0);
+  const fit = total > 1 ? 1 / total : 1;
+  const groundParts = Object.entries(groundWants).map(([id, want]) => ({
     id,
     have: shares[id] ?? 0,
-    want,
+    want: want * fit,
   }));
   const counts: Record<string, number> = {};
   for (const i of home.items ?? []) counts[i.defId] = (counts[i.defId] ?? 0) + 1;
-  const itemParts = Object.entries(needs.furnishings).map(([id, want]) => ({
+  const itemParts = Object.entries(most((n) => n.furnishings)).map(([id, want]) => ({
     id,
     have: counts[id] ?? 0,
     want,
@@ -60,7 +76,7 @@ export function habitatScore(
     space,
     ground,
     furnishings,
-    spacePerAnimal: { have: perAnimal, want: needs.space },
+    spacePerAnimal: { have: perAnimal, want: wantPerAnimal },
     missingGround: groundParts.filter((p) => p.have < p.want),
     missingItems: itemParts.filter((p) => p.have < p.want),
   };

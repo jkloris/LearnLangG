@@ -83,7 +83,8 @@ import { ZooActions } from './zoo-actions.service';
         </h2>
         <p class="muted small">
           Each session earns {{ knowledgeName }} (knowledge) — the more right answers, the more.
-          Spend it here on new animals, things for the enclosures and new looks.
+          Spend it here on new animals, things for the enclosures, new looks and whole new areas
+          (those cost money too).
         </p>
         <div class="research-list">
           @for (r of research(); track r.id) {
@@ -96,6 +97,11 @@ import { ZooActions } from './zoo-actions.service';
                 <span class="good">✓ done</span>
               } @else if (!r.open) {
                 <small class="muted">needs: {{ r.needs }}</small>
+                @if (r.words.length > 0) {
+                  <button type="button" class="small" (click)="ui.practise(r.words, r.name)">
+                    🎓 Practise
+                  </button>
+                }
               } @else {
                 <button
                   type="button"
@@ -117,7 +123,7 @@ import { ZooActions } from './zoo-actions.service';
 })
 export class AcademyComponent {
   private readonly game = inject(GameService);
-  private readonly ui = inject(MapUi);
+  readonly ui = inject(MapUi);
   readonly actions = inject(ZooActions);
   readonly knowledgeName = resourceName(this.game.theme, knowledgeId(this.game.theme) ?? '');
   readonly plans = signal<readonly MinigamePlan[]>([]);
@@ -159,11 +165,23 @@ export class AcademyComponent {
           id: x.research.id,
           name: x.research.unlocks.map((u) => entityName(theme, u.kind, u.id)).join(', '),
           en: item ? baseName(theme, item) : '',
-          kinds: [...new Set(x.research.unlocks.map((u) => KIND[u.kind] ?? u.kind))].join(', '),
+          kinds: [
+            ...new Set(
+              x.research.unlocks.map((u) =>
+                u.kind === 'structure' && theme.structure(u.id)?.category === 'habitat'
+                  ? 'new area'
+                  : (KIND[u.kind] ?? u.kind),
+              ),
+            ),
+          ].join(', '),
           cost: formatCost(theme, x.research.cost),
           done: x.done,
           open: x.open,
           affordable: x.affordable,
+          // The words still to learn, for the practise button.
+          words: x.status.conditions.flatMap((c) =>
+            c.condition.kind === 'words' && !c.met ? c.condition.items : [],
+          ),
           needs: x.status.conditions
             .filter((c) => !c.met)
             .map((c) => conditionText(theme, c.condition))

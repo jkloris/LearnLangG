@@ -98,6 +98,8 @@ export const StructureDefSchema = z.strictObject({
   upkeep: AmountsSchema,
   /** How many agents it can house, if any. */
   capacity: z.number().int().nonnegative().optional(),
+  /** Several species may live together in it (a house); otherwise one species per home. */
+  mixed: z.boolean().optional(),
   sprite: ContentIdSchema,
   /**
    * Numbers the simulation reads by name:

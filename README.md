@@ -40,7 +40,9 @@ Understanding German makes you play better; it never blocks basic play.
 > you are, and "Practise these words" opens the Academy on them. Visitors come for
 > variety, so new species pay more than more of the same. Buildings start as **construction
 > sites**: the workers finish them when you order it in German (bigger ones take several
-> orders, spread over days).
+> orders, spread over days). Later the zoo grows into **new areas**: a farm (2★), a polar
+> world (3★), a tropical house (4★) and an aquarium (5★). Each area is opened by research
+> (Wissen, money and its own words) and brings 4–5 animals that share one home.
 >
 > A wrong answer means nothing is bought. Known words are typed, not picked; gaps are
 > typed first, with choices on request. Structures can be moved and resized, and things in

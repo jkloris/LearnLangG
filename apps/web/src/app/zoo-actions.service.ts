@@ -3,6 +3,7 @@ import {
   capacityOf,
   contains,
   findFreeSpot,
+  houseProblem,
   languageOutcome,
   type AgentDef,
   type Cell,
@@ -191,18 +192,12 @@ export class ZooActions {
     this.game.dispatch({ type: 'unfurnish', x, y, ...(uid !== undefined ? { uid } : {}) });
   }
 
-  /** Free home for an agent: suitable, not full, no other species. */
+  /** Free home for an agent: suitable, built, not full, no other species unless shared. */
   homeFor(def: AgentDef): string | undefined {
     const state = this.game.state();
     if (!state) return undefined;
-    return state.structures.find((s) => {
-      const occupants = state.agents.filter((a) => a.homeUid === s.uid);
-      return (
-        def.housedIn.includes(s.defId) &&
-        occupants.length < capacityOf(this.game.theme, s) &&
-        occupants.every((o) => o.defId === def.id)
-      );
-    })?.uid;
+    return state.structures.find((s) => houseProblem(state, this.game.theme, def.id, s) === null)
+      ?.uid;
   }
 
   async addAgent(def: AgentDef, homeUid = this.homeFor(def)): Promise<void> {

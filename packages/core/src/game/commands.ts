@@ -8,7 +8,7 @@ import type { LoadedTheme } from '../theme/loaded-theme.js';
 import type { CommandTemplate, Slot } from '../theme/theme-pack.js';
 import { slotCandidates } from '../theme/validate.js';
 import { matchesDescriptors } from './events.js';
-import { capacityOf, findFreeSpot, fits } from './layout.js';
+import { findFreeSpot, fits, houseProblem } from './layout.js';
 import { renderBase, tileExercise, type Bindings } from './sentences.js';
 import {
   CARE_KINDS,
@@ -156,15 +156,7 @@ function subjectFor(
     case 'addAgent': {
       const def = theme.agent(target.id);
       if (!def || !state.unlocked.agents.includes(def.id)) return null;
-      const home = state.structures.find((s) => {
-        const occ = occupants(state, s.uid);
-        return (
-          def.housedIn.includes(s.defId) &&
-          s.site === undefined &&
-          occ.length < capacityOf(theme, s) &&
-          occ.every((a) => a.defId === def.id)
-        );
-      });
+      const home = state.structures.find((s) => houseProblem(state, theme, def.id, s) === null);
       return home
         ? {
             action: { type: 'addAgent', agent: def.id, homeUid: home.uid },

@@ -384,15 +384,20 @@ export function toolFor(def: StructureDef): Tool {
               ⤢ resize
             </button>
           }
-          @if (i.occupants.length === 0) {
+          @if (i.occupants.length === 0 || (i.mixed && i.occupants.length < i.capacity)) {
             @for (a of i.canHouse; track a.id) {
               <button type="button" (click)="actions.addAgent(a, i.s.uid)">
                 + <span class="de">{{ a.name }}</span>
               </button>
             }
+          }
+          @if (i.occupants.length === 0) {
             <button type="button" class="link" (click)="demolish(i.s.uid)">demolish</button>
           }
-          @if (i.occupants.length > 0 && i.occupants.length < i.capacity && i.more; as more) {
+          @if (
+            !i.mixed && i.occupants.length > 0 && i.occupants.length < i.capacity && i.more;
+            as more
+          ) {
             <button type="button" (click)="actions.addAgent(more, i.s.uid)">
               + <span class="de">{{ more.name }}</span>
             </button>
@@ -500,9 +505,14 @@ export class ZooViewComponent {
         };
       });
     const hasPaths = theme.pack.structures.some((d) => d.category === 'path');
-    const needs = resident ? theme.agent(resident.defId)?.needs : undefined;
+    // Every species living here (a shared house has several).
+    const speciesNeeds = [
+      ...new Set(state.agents.filter((a) => a.homeUid === s.uid).map((a) => a.defId)),
+    ].flatMap((id) => theme.agent(id)?.needs ?? []);
+    const needs = speciesNeeds[0];
     const fit = habitatScore(state, theme, s);
     const pct = (x: number): number => Math.round(x * 100);
+    const round1 = (x: number): number => Math.round(x * 10) / 10;
     const terrainName = (id: string): string => {
       const t = theme.terrain(id);
       return t ? this.name(t.itemId) : id;
@@ -516,8 +526,8 @@ export class ZooViewComponent {
       needs:
         needs && fit
           ? {
-              text: needs.text[theme.targetLang] ?? '',
-              en: needs.text[theme.baseLang] ?? '',
+              text: speciesNeeds.map((n) => n.text[theme.targetLang] ?? '').join(' '),
+              en: speciesNeeds.map((n) => n.text[theme.baseLang] ?? '').join(' '),
               score: pct(fit.score),
               space: pct(fit.space),
               ground: pct(fit.ground),
@@ -527,7 +537,7 @@ export class ZooViewComponent {
                   ? [
                       {
                         label: 'Platz',
-                        detail: `${fit.spacePerAnimal.have.toFixed(1)} of ${fit.spacePerAnimal.want} cells per animal`,
+                        detail: `${fit.spacePerAnimal.have.toFixed(1)} of ${round1(fit.spacePerAnimal.want)} cells per animal`,
                       },
                     ]
                   : []),
@@ -576,6 +586,8 @@ export class ZooViewComponent {
       capacity: capacityOf(theme, s),
       occupants,
       canHouse,
+      // A shared house takes any of its species; an enclosure more of the same.
+      mixed: def.mixed === true,
       more: canHouse.find((a) => a.id === resident?.defId),
     };
   });

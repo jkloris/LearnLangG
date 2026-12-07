@@ -131,6 +131,26 @@ export function capacityOf(theme: LoadedTheme, s: StructureInstance): number {
   return Math.max(1, Math.round(base * areaFactor(def, areaOf(theme, s))));
 }
 
+/**
+ * Why an animal can't move into a home, or null: the right kind of home, built,
+ * with room, and no other species unless the home is for several (`mixed`).
+ */
+export function houseProblem(
+  state: GameState,
+  theme: LoadedTheme,
+  agentDefId: string,
+  home: StructureInstance,
+): 'wrongHome' | 'underConstruction' | 'homeFull' | 'homeOccupied' | null {
+  const agent = theme.agent(agentDefId);
+  const def = theme.structure(home.defId);
+  if (!agent || !def || !agent.housedIn.includes(home.defId)) return 'wrongHome';
+  if (home.site !== undefined) return 'underConstruction';
+  const residents = state.agents.filter((a) => a.homeUid === home.uid);
+  if (residents.length >= capacityOf(theme, home)) return 'homeFull';
+  if (!def.mixed && residents.some((a) => a.defId !== agentDefId)) return 'homeOccupied';
+  return null;
+}
+
 /** Whether a cell belongs to a structure (for drawn ones: at least half inside). */
 export function contains(theme: LoadedTheme, s: StructureInstance, cell: Cell): boolean {
   const outline = outlineOf(s);
