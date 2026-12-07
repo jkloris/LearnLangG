@@ -44,6 +44,7 @@ export function toolFor(def: StructureDef): Tool {
           (cells)="onCells($event)"
           (cell)="onCell($event)"
           (moveItem)="onMoveItem($event.from, $event.to)"
+          (cancel)="stopTool()"
         />
       } @placeholder {
         <p class="muted">Loading map…</p>

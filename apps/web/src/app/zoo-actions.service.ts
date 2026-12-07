@@ -37,19 +37,29 @@ export class ZooActions {
   }
 
   async buildAt(def: StructureDef, x: number, y: number, w?: number, h?: number): Promise<void> {
-    const language = await this.game.playMinigame(def.itemId, `Build: ${this.name(def.itemId)}`);
-    this.game.dispatch({
+    const action = {
       type: 'build',
       structure: def.id,
       x,
       y,
       ...(w !== undefined && h !== undefined ? { w, h } : {}),
-      language,
-    });
+    } as const;
+    if (!this.game.possible(action)) return;
+    const language = await this.game.playMinigame(def.itemId, `Build: ${this.name(def.itemId)}`);
+    this.game.dispatch({ ...action, language });
   }
 
   /** Lays a path over the dragged cells (one quiz for the whole stretch); occupied cells are skipped. */
   async buildPath(def: StructureDef, cells: readonly Cell[]): Promise<void> {
+    const open = cells.filter(
+      (c) => this.game.core.check({ type: 'build', structure: def.id, ...c }) === null,
+    );
+    if (open.length === 0) {
+      const first = cells[0];
+      if (first) this.game.possible({ type: 'build', structure: def.id, ...first });
+      return;
+    }
+    cells = open;
     const language = await this.game.playMinigame(def.itemId, `Build: ${this.name(def.itemId)}`);
     let built = 0;
     for (const c of cells) {
@@ -71,6 +81,7 @@ export class ZooActions {
   async paint(uid: string, terrainId: string, cells: readonly Cell[]): Promise<void> {
     const terrain = this.game.theme.terrain(terrainId);
     if (!terrain) return;
+    if (!this.game.possible({ type: 'paint', uid, terrain: terrainId, cells: [...cells] })) return;
     const language = await this.game.playMinigame(
       terrain.itemId,
       `Ground: ${this.name(terrain.itemId)}`,
@@ -97,6 +108,7 @@ export class ZooActions {
   async furnish(uid: string, furnishingId: string, x: number, y: number): Promise<void> {
     const def = this.game.theme.furnishing(furnishingId);
     if (!def) return;
+    if (!this.game.possible({ type: 'furnish', uid, item: furnishingId, x, y })) return;
     const plan = this.game.core.planPlacement(furnishingId, uid);
     const language = plan
       ? await this.game.playPlan(plan, `Put in: ${this.name(def.itemId)}`)
@@ -127,6 +139,12 @@ export class ZooActions {
       this.game.note(`No free enclosure for ${this.name(def.itemId)} — build one first`, 'bad');
       return;
     }
+    const add = {
+      type: 'addAgent',
+      agent: def.id,
+      ...(homeUid !== undefined && def.housedIn.length > 0 ? { homeUid } : {}),
+    } as const;
+    if (!this.game.possible(add)) return;
     const language = await this.game.playMinigame(def.itemId, `New: ${this.name(def.itemId)}`);
     this.game.dispatch({
       type: 'addAgent',

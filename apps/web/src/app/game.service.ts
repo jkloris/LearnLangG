@@ -219,6 +219,16 @@ export class GameService implements OnDestroy {
     return result;
   }
 
+  /**
+   * Whether an action can be done now; if not, says why (in the news). Checked
+   * before a quiz, so nobody answers a question for something that can't happen.
+   */
+  possible(action: GameAction): boolean {
+    const error = this.core.check(action);
+    if (error) this.note(`Can’t do that: ${errorText(error)}`, 'bad');
+    return error === null;
+  }
+
   dispatchCommand(action: GameAction, grade: GradeResult): ActionResult {
     const result = this.core.dispatchCommand(action, grade);
     if (!result.ok) this.note(`Can’t do that: ${errorText(result.error)}`, 'bad');

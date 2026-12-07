@@ -67,6 +67,7 @@ import {
   applyAction,
   applyCommand,
   initializeUnlocks,
+  type ActionError,
   type ActionResult,
   type SimContext,
   workCapacity,
@@ -194,6 +195,15 @@ export class Game {
 
   dispatch(action: GameAction): ActionResult {
     return this.commit(applyAction(this.current, action, this.simContext()));
+  }
+
+  /**
+   * Whether an action would succeed now, without doing it (null) or why not.
+   * Run before a quiz, so the player isn't asked about something that can't happen.
+   */
+  check(action: GameAction): ActionError | null {
+    const result = applyAction(this.current, action, this.simContext());
+    return result.ok ? null : result.error;
   }
 
   /** An action given as a target-language command: its grade decides how well it's carried out. */

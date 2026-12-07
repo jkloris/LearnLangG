@@ -50,6 +50,8 @@ export interface WorldCallbacks {
   cell(x: number, y: number): void;
   /** A furnishing dragged from one cell to another (arrange tool). */
   moveItem(from: Cell, to: Cell): void;
+  /** Right click or Esc with nothing being dragged: put the tool away. */
+  cancel(): void;
 }
 
 interface Walker {
@@ -132,12 +134,12 @@ export class WorldScene extends Phaser.Scene {
 
     this.input.mouse?.disableContextMenu();
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
-      // Right click while dragging: cancel the drag.
-      if (p.rightButtonDown()) this.cancelDrag();
+      // Right click: cancel the drag, or with none, the tool.
+      if (p.rightButtonDown()) this.cancel();
       else this.down(p);
     });
     this.input.keyboard?.on('keydown-ESC', () => {
-      this.cancelDrag();
+      this.cancel();
     });
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
       this.move(p);
@@ -165,6 +167,11 @@ export class WorldScene extends Phaser.Scene {
     this.dragStart = undefined;
     this.dragCells = [];
     this.ghost?.clear();
+  }
+
+  private cancel(): void {
+    if (this.dragStart) this.cancelDrag();
+    else if (this.tool) this.callbacks.cancel();
   }
 
   /** Drops the drag in progress without doing anything. */
