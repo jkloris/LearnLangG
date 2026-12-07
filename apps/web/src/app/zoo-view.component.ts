@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import {
   capacityOf,
+  costAt,
   groundShares,
   habitatScore,
   needsPath,
@@ -42,6 +43,7 @@ export function toolFor(def: StructureDef): Tool {
           (place)="onPlace($event.x, $event.y, $event.w, $event.h)"
           (cells)="onCells($event)"
           (cell)="onCell($event)"
+          (moveItem)="onMoveItem($event.from, $event.to)"
         />
       } @placeholder {
         <p class="muted">Loading map…</p>
@@ -149,6 +151,14 @@ export function toolFor(def: StructureDef): Tool {
                 }
                 <button
                   type="button"
+                  [class.on]="tool()?.kind === 'arrange'"
+                  title="Drag a thing to another cell (free)"
+                  (click)="useArrange(i.s.uid)"
+                >
+                  ↔ rearrange
+                </button>
+                <button
+                  type="button"
                   [class.on]="tool()?.kind === 'remove'"
                   (click)="useRemove(i.s.uid)"
                 >
@@ -185,6 +195,26 @@ export function toolFor(def: StructureDef): Tool {
             </ul>
           }
           <div class="toolbar">
+            <button
+              type="button"
+              [class.on]="tool()?.kind === 'move'"
+              [title]="
+                'Pick a new place: click where the top-left corner goes (' + i.moveCost + ')'
+              "
+              (click)="useMove(i.s.uid, i.size.w, i.size.h)"
+            >
+              ✥ move
+            </button>
+            @if (i.resizable; as def) {
+              <button
+                type="button"
+                [class.on]="tool()?.kind === 'resize'"
+                title="Drag out the new size. Growing costs the extra area; animals' things stay where they are."
+                (click)="useResize(i.s.uid, def)"
+              >
+                ⤢ resize
+              </button>
+            }
             @if (i.occupants.length === 0) {
               @for (a of i.canHouse; track a.id) {
                 <button type="button" (click)="actions.addAgent(a, i.s.uid)">
@@ -199,6 +229,11 @@ export function toolFor(def: StructureDef): Tool {
               </button>
             }
           </div>
+          @if (moveHint(); as h) {
+            <p class="small note">
+              {{ h }} <button type="button" class="link" (click)="stopTool()">cancel</button>
+            </p>
+          }
         </div>
       }
     </div>
@@ -240,7 +275,7 @@ export class ZooViewComponent {
 
   readonly editTool = computed(() => {
     const k = this.tool()?.kind;
-    return k === 'paint' || k === 'furnish' || k === 'remove';
+    return k === 'paint' || k === 'furnish' || k === 'remove' || k === 'arrange';
   });
 
   readonly inspected = computed(() => {
@@ -320,6 +355,16 @@ export class ZooViewComponent {
           : undefined,
       s,
       size: sizeOf(theme, s),
+      resizable: def.resizable ? def : undefined,
+      moveCost: formatCost(
+        theme,
+        Object.fromEntries(
+          Object.entries(costAt(def, sizeOf(theme, s))).map(([id, n]) => [
+            id,
+            Math.round(n * this.game.core.balance.moveShare),
+          ]),
+        ),
+      ),
       routines,
       ground,
       cut: hasPaths && needsPath(theme, s) && !reachable(state, theme).has(s.uid),
@@ -378,6 +423,30 @@ export class ZooViewComponent {
     this.tool.set({ kind: 'furnish', uid });
   }
 
+  useArrange(uid: string): void {
+    this.toolItem.set(undefined);
+    this.tool.set({ kind: 'arrange', uid });
+  }
+
+  useMove(uid: string, w: number, h: number): void {
+    this.toolItem.set(undefined);
+    this.tool.set({ kind: 'move', uid, w, h });
+  }
+
+  useResize(uid: string, def: StructureDef): void {
+    this.toolItem.set(undefined);
+    this.tool.set({ kind: 'resize', uid, def });
+  }
+
+  readonly moveHint = computed(() => {
+    const k = this.tool()?.kind;
+    if (k === 'move')
+      return 'Click where the top-left corner should go. Esc or right-click cancels.';
+    if (k === 'resize') return 'Drag out the new size on the map. Esc or right-click cancels.';
+    if (k === 'arrange') return 'Drag a thing to a free cell of the enclosure.';
+    return undefined;
+  });
+
   useRemove(uid: string): void {
     this.toolItem.set(undefined);
     this.tool.set({ kind: 'remove', uid });
@@ -390,6 +459,12 @@ export class ZooViewComponent {
 
   async onPlace(x: number, y: number, w?: number, h?: number): Promise<void> {
     const tool = this.tool();
+    if (tool?.kind === 'move' || tool?.kind === 'resize') {
+      this.tool.set(undefined);
+      if (tool.kind === 'move') this.actions.move(tool.uid, x, y);
+      else this.actions.move(tool.uid, x, y, w, h);
+      return;
+    }
     if (tool?.kind !== 'place' && tool?.kind !== 'area') return;
     this.tool.set(undefined);
     await this.actions.buildAt(tool.def, x, y, w, h);
@@ -411,6 +486,11 @@ export class ZooViewComponent {
       await this.actions.furnish(tool.uid, item, c.x, c.y);
     }
     if (tool?.kind === 'remove') this.actions.unfurnish(tool.uid, c.x, c.y);
+  }
+
+  onMoveItem(from: Cell, to: Cell): void {
+    const tool = this.tool();
+    if (tool?.kind === 'arrange') this.actions.moveItem(tool.uid, from, to);
   }
 
   dropRoutine(homeUid: string, kind: RoutineKind): void {

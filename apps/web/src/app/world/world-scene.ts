@@ -31,7 +31,13 @@ export type Tool =
   /** Furnishing: click a free cell of one enclosure. */
   | { readonly kind: 'furnish'; readonly uid: string }
   /** Take a furnishing out: click it. */
-  | { readonly kind: 'remove'; readonly uid: string };
+  | { readonly kind: 'remove'; readonly uid: string }
+  /** Drag a furnishing to another cell of its enclosure. */
+  | { readonly kind: 'arrange'; readonly uid: string }
+  /** Pick a new place for a structure: click where its top-left corner goes. */
+  | { readonly kind: 'move'; readonly uid: string; readonly w: number; readonly h: number }
+  /** Drag out a new size (and place) for a resizable structure. */
+  | { readonly kind: 'resize'; readonly uid: string; readonly def: StructureDef };
 
 export interface WorldCallbacks {
   /** A structure was clicked (null: empty ground). */
@@ -42,6 +48,8 @@ export interface WorldCallbacks {
   cells(cells: readonly Cell[]): void;
   /** A cell clicked with the furnish or remove tool. */
   cell(x: number, y: number): void;
+  /** A furnishing dragged from one cell to another (arrange tool). */
+  moveItem(from: Cell, to: Cell): void;
 }
 
 interface Walker {
@@ -122,8 +130,14 @@ export class WorldScene extends Phaser.Scene {
     this.selection.setStrokeStyle(3, 0xffffff).setVisible(false);
     this.ghost = this.add.graphics().setDepth(6);
 
+    this.input.mouse?.disableContextMenu();
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
-      this.down(p);
+      // Right click while dragging: cancel the drag.
+      if (p.rightButtonDown()) this.cancelDrag();
+      else this.down(p);
+    });
+    this.input.keyboard?.on('keydown-ESC', () => {
+      this.cancelDrag();
     });
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
       this.move(p);
@@ -151,6 +165,13 @@ export class WorldScene extends Phaser.Scene {
     this.dragStart = undefined;
     this.dragCells = [];
     this.ghost?.clear();
+  }
+
+  /** Drops the drag in progress without doing anything. */
+  cancelDrag(): void {
+    this.dragStart = undefined;
+    this.dragCells = [];
+    if (this.dragLast) this.drawGhost(this.dragLast);
   }
 
   setSelected(uid: string | undefined): void {
@@ -676,6 +697,17 @@ export class WorldScene extends Phaser.Scene {
       case 'remove':
         this.callbacks.cell(cell.x, cell.y);
         break;
+      case 'move':
+        this.callbacks.place(cell.x, cell.y);
+        break;
+      case 'resize': {
+        const r = this.areaRect(tool.def, start, cell);
+        this.callbacks.place(r.x, r.y, r.w, r.h);
+        break;
+      }
+      case 'arrange':
+        if (start.x !== cell.x || start.y !== cell.y) this.callbacks.moveItem(start, cell);
+        break;
     }
     this.dragCells = [];
     this.drawGhost(cell);
@@ -687,7 +719,10 @@ export class WorldScene extends Phaser.Scene {
       const home = this.state?.structures.find((s) => s.uid === tool.uid);
       if (!home || !contains(this.theme, home, c)) return;
     }
-    if (!this.dragCells.some((d) => d.x === c.x && d.y === c.y)) this.dragCells.push(c);
+    const at = this.dragCells.findIndex((d) => d.x === c.x && d.y === c.y);
+    if (at < 0) this.dragCells.push(c);
+    // Paths: dragging back over the line takes the tiles after that point away.
+    else if (tool?.kind === 'line') this.dragCells = this.dragCells.slice(0, at + 1);
   }
 
   private drawGhost(cell: Cell): void {
@@ -716,6 +751,35 @@ export class WorldScene extends Phaser.Scene {
       case 'area': {
         const r = this.areaRect(tool.def, this.dragStart ?? cell, cell);
         box(r.x, r.y, r.w, r.h, fits(state, this.theme, tool.def, r.x, r.y, r));
+        break;
+      }
+      case 'resize': {
+        const r = this.areaRect(tool.def, this.dragStart ?? cell, cell);
+        box(r.x, r.y, r.w, r.h, fits(state, this.theme, tool.def, r.x, r.y, r, tool.uid));
+        break;
+      }
+      case 'move': {
+        const s = state.structures.find((x) => x.uid === tool.uid);
+        const def = s ? this.theme.structure(s.defId) : undefined;
+        const size = { w: tool.w, h: tool.h };
+        const ok =
+          def !== undefined && fits(state, this.theme, def, cell.x, cell.y, size, tool.uid);
+        box(cell.x, cell.y, tool.w, tool.h, ok);
+        break;
+      }
+      case 'arrange': {
+        const home = state.structures.find((s) => s.uid === tool.uid);
+        const itemAt = (c: Cell): boolean =>
+          home?.items?.some((i) => home.x + i.x === c.x && home.y + i.y === c.y) === true;
+        const inside = home !== undefined && contains(this.theme, home, cell);
+        const from = this.dragStart;
+        if (from) {
+          box(from.x, from.y, 1, 1, itemAt(from));
+          const same = from.x === cell.x && from.y === cell.y;
+          box(cell.x, cell.y, 1, 1, inside && (same || !itemAt(cell)) && itemAt(from));
+        } else {
+          box(cell.x, cell.y, 1, 1, inside && itemAt(cell));
+        }
         break;
       }
       case 'line': {

@@ -3,6 +3,7 @@ import {
   computed,
   effect,
   ElementRef,
+  HostListener,
   inject,
   input,
   output,
@@ -12,6 +13,7 @@ import {
 } from '@angular/core';
 import type { AnswerContext, GradeResult, MinigamePlan } from '@sprachzoo/core';
 import { GameService } from './game.service';
+import { digitIndex, digitLabel, enterOnButton, shortcutKey } from './keys';
 import {
   ERROR_LABELS,
   isArticlePicker,
@@ -56,14 +58,14 @@ import { TileBuilderComponent } from './tile-builder.component';
           Which article? <strong class="de">{{ a.prompt.word }}</strong>
         </p>
         <div class="choices">
-          @for (option of a.prompt.options; track option) {
+          @for (option of a.prompt.options; track option; let i = $index) {
             <button
               type="button"
               [disabled]="!!grade()"
               [class.picked]="answer() === option"
               (click)="answer.set(option); submit(option)"
             >
-              {{ option }}
+              <kbd>{{ digit(i) }}</kbd> {{ option }}
             </button>
           }
         </div>
@@ -78,19 +80,42 @@ import { TileBuilderComponent } from './tile-builder.component';
           >{{ gf.prompt.after }}
         </p>
         <p class="muted">{{ gf.prompt.translation }}</p>
-        <div class="choices">
-          @for (option of gf.prompt.options; track option) {
+        @if (!showChoices() && !grade()) {
+          <form class="toolbar" (submit)="$event.preventDefault(); submit(answer())">
+            <input
+              #field
+              class="de"
+              [value]="answer()"
+              (input)="answer.set(field.value)"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="type the missing word(s)"
+            />
+            <button type="submit" [disabled]="answer().trim().length === 0">Check</button>
             <button
               type="button"
-              class="de"
-              [disabled]="!!grade()"
-              [class.picked]="answer() === option"
-              (click)="answer.set(option); submit(option)"
+              class="link"
+              (click)="revealChoices()"
+              title="Easier, but the word sticks less"
             >
-              {{ option }}
+              show choices
             </button>
-          }
-        </div>
+          </form>
+        } @else {
+          <div class="choices">
+            @for (option of gf.prompt.options; track option; let i = $index) {
+              <button
+                type="button"
+                class="de"
+                [disabled]="!!grade()"
+                [class.picked]="answer() === option"
+                (click)="answer.set(option); submit(option)"
+              >
+                <kbd>{{ digit(i) }}</kbd> {{ option }}
+              </button>
+            }
+          </div>
+        }
       }
       @if (choice(); as wc) {
         <p class="prompt">
@@ -101,7 +126,7 @@ import { TileBuilderComponent } from './tile-builder.component';
           }
         </p>
         <div class="choices">
-          @for (option of wc.prompt.options; track option.itemId) {
+          @for (option of wc.prompt.options; track option.itemId; let i = $index) {
             <button
               type="button"
               [class.de]="wc.prompt.direction === 'base'"
@@ -109,7 +134,7 @@ import { TileBuilderComponent } from './tile-builder.component';
               [class.picked]="answer() === option.itemId"
               (click)="answer.set(option.itemId); submit(option.itemId)"
             >
-              {{ option.text }}
+              <kbd>{{ digit(i) }}</kbd> {{ option.text }}
             </button>
           }
         </div>
@@ -122,6 +147,7 @@ import { TileBuilderComponent } from './tile-builder.component';
           [tiles]="sb.prompt.tiles"
           [disabled]="!!grade()"
           (changed)="placed.set($event)"
+          (submit)="submit(placed())"
         />
         @if (!grade()) {
           <div class="toolbar">
@@ -142,6 +168,23 @@ import { TileBuilderComponent } from './tile-builder.component';
             </button>
           }
         </div>
+      }
+      @if (!grade()) {
+        <p class="muted keys">
+          Keys:
+          @if (choiceCount() > 0) {
+            1–{{ choiceCount() }} pick ·
+          } @else {
+            Enter checks ·
+          }
+          @if (ex.hints.length > hintsUsed()) {
+            Tab to leave the field, then H for a hint ·
+          }
+          @if (gap() && !showChoices()) {
+            Tab, then C shows choices ·
+          }
+          Enter goes on
+        </p>
       }
       @if (grade(); as g) {
         <div class="feedback" [class]="g.verdict">
@@ -173,6 +216,7 @@ import { TileBuilderComponent } from './tile-builder.component';
 })
 export class ExerciseComponent implements OnDestroy {
   private readonly game = inject(GameService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly plan = input.required<MinigamePlan>();
   readonly context = input.required<AnswerContext>();
   readonly timed = input(true);
@@ -204,6 +248,53 @@ export class ExerciseComponent implements OnDestroy {
   });
   /** Words placed so far (sentence exercises). */
   readonly placed = signal<readonly string[]>([]);
+  /** Gap fills are typed; the choices are shown only on request (it counts as a hint). */
+  readonly showChoices = signal(false);
+  readonly digit = digitLabel;
+
+  /** The options the number keys pick from (in display order), with what each submits. */
+  private readonly choices = computed((): readonly string[] => {
+    const a = this.articles();
+    if (a) return a.prompt.options;
+    const gf = this.gap();
+    if (gf) return this.showChoices() ? gf.prompt.options : [];
+    const wc = this.choice();
+    return wc ? wc.prompt.options.map((o) => o.itemId) : [];
+  });
+  readonly choiceCount = computed(() => Math.min(10, this.choices().length));
+
+  revealChoices(): void {
+    this.showChoices.set(true);
+    this.hintsUsed.update((n) => n + 1);
+  }
+
+  @HostListener('document:keydown', ['$event'])
+  onKey(e: KeyboardEvent): void {
+    const key = shortcutKey(this.host.nativeElement, e);
+    if (key === undefined) return;
+    const g = this.grade();
+    if (g) {
+      if (key !== 'Enter' || enterOnButton(e)) return;
+      this.done.emit(g);
+    } else if (this.tiles()) {
+      return; // the tile builder has its own keys
+    } else {
+      const i = digitIndex(key);
+      const pick = i === undefined ? undefined : this.choices()[i];
+      const hints = this.plan().exercise.hints.length;
+      if (pick !== undefined) {
+        this.answer.set(pick);
+        void this.submit(pick);
+      } else if ((key === 'h' || key === 'H') && this.hintsUsed() < hints) {
+        this.hintsUsed.update((n) => n + 1);
+      } else if ((key === 'c' || key === 'C') && this.gap() && !this.showChoices()) {
+        this.revealChoices();
+      } else {
+        return;
+      }
+    }
+    e.preventDefault();
+  }
 
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
   private readonly next = viewChild<ElementRef<HTMLButtonElement>>('next');
@@ -218,6 +309,7 @@ export class ExerciseComponent implements OnDestroy {
       this.answer.set('');
       this.placed.set([]);
       this.hintsUsed.set(0);
+      this.showChoices.set(false);
       this.grade.set(undefined);
       this.submitting = false;
       this.started = performance.now();

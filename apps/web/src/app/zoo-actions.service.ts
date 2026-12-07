@@ -55,7 +55,10 @@ export class ZooActions {
     for (const c of cells) {
       const r = this.game.core.dispatch({ type: 'build', structure: def.id, ...c, language });
       if (r.ok) built++;
-      else if (r.error === 'cannotAfford') {
+      else if (r.error === 'misunderstood') {
+        this.game.note('The word wasn’t right, so no path was laid. Try again.', 'bad');
+        return;
+      } else if (r.error === 'cannotAfford') {
         this.game.note('Not enough money for the rest of the path', 'bad');
         break;
       }
@@ -68,8 +71,26 @@ export class ZooActions {
   async paint(uid: string, terrainId: string, cells: readonly Cell[]): Promise<void> {
     const terrain = this.game.theme.terrain(terrainId);
     if (!terrain) return;
-    await this.game.playMinigame(terrain.itemId, `Ground: ${this.name(terrain.itemId)}`);
-    this.game.dispatch({ type: 'paint', uid, terrain: terrainId, cells: [...cells] });
+    const language = await this.game.playMinigame(
+      terrain.itemId,
+      `Ground: ${this.name(terrain.itemId)}`,
+    );
+    this.game.dispatch({ type: 'paint', uid, terrain: terrainId, cells: [...cells], language });
+  }
+
+  /** Moves a structure (and resizes it, for resizable ones). No quiz: the word is already known. */
+  move(uid: string, x: number, y: number, w?: number, h?: number): void {
+    this.game.dispatch({
+      type: 'move',
+      uid,
+      x,
+      y,
+      ...(w !== undefined && h !== undefined ? { w, h } : {}),
+    });
+  }
+
+  moveItem(uid: string, from: Cell, to: Cell): void {
+    this.game.dispatch({ type: 'moveItem', uid, from, to });
   }
 
   /** A furnishing into a cell: sometimes a preposition quiz ("Pflanz einen Baum ins Gehege …"). */

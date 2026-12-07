@@ -29,6 +29,7 @@ export class WorldComponent implements AfterViewInit, OnDestroy {
   readonly place = output<{ x: number; y: number; w?: number; h?: number }>();
   readonly cells = output<readonly Cell[]>();
   readonly cell = output<Cell>();
+  readonly moveItem = output<{ from: Cell; to: Cell }>();
 
   private readonly host = viewChild.required<ElementRef<HTMLDivElement>>('host');
   private phaser: Phaser.Game | undefined;
@@ -71,6 +72,11 @@ export class WorldComponent implements AfterViewInit, OnDestroy {
       cell: (x, y) => {
         this.zone.run(() => {
           this.cell.emit({ x, y });
+        });
+      },
+      moveItem: (from, to) => {
+        this.zone.run(() => {
+          this.moveItem.emit({ from, to });
         });
       },
     });

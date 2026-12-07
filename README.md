@@ -27,6 +27,14 @@ Understanding German makes you play better; it never blocks basic play.
 > kinds from the entrance, and add shops, attractions and amenities. Each animal says in
 > German what it **needs**; the habitat score drives happiness and appeal. Every evening
 > the zoo gets a **1–5 star rating**; new stars unlock buildings and land.
+>
+> A wrong answer means nothing is bought. Known words are typed, not picked; gaps are
+> typed first, with choices on request. Structures can be moved and resized, and things in
+> an enclosure rearranged. Dragging back over a path takes the tiles away again; Esc or a
+> right click cancels a drag. Visitor questions come with a small map: the place, the
+> landmark and the way from the entrance. Exercises work from the keyboard: number keys pick
+> options and word tiles, Backspace takes a tile back, Enter checks and continues. Orders
+> have icons.
 
 ## Play
 

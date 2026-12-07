@@ -653,3 +653,114 @@ button.primary {
   font-weight: normal;
   font-size: 0.8rem;
 }
+
+kbd {
+  display: inline-block;
+  min-width: 1.1rem;
+  padding: 0 0.25rem;
+  margin-right: 0.25rem;
+  border: 1px solid #c9c2ae;
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: #faf7ee;
+  color: var(--muted);
+  font:
+    0.7rem/1.2rem system-ui,
+    sans-serif;
+  text-align: center;
+  vertical-align: 0.1rem;
+}
+
+button.on kbd,
+button.picked kbd {
+  background: transparent;
+  color: inherit;
+}
+
+.keys {
+  font-size: 0.75rem;
+  margin: 0.4rem 0 0;
+}
+
+button.command {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  text-align: left;
+}
+
+button.command .icon {
+  width: 1.4rem;
+  text-align: center;
+  font-size: 1.05rem;
+}
+
+.mini-map {
+  margin: 0.5rem 0;
+}
+
+.mini-map svg {
+  display: block;
+  width: 100%;
+  max-width: 26rem;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+}
+
+.mini-map figcaption {
+  font-size: 0.8rem;
+  margin-top: 0.3rem;
+  color: var(--muted);
+}
+
+.mini-map .mm-dir {
+  font-size: 0.75rem;
+}
+
+.mini-map .mm-target {
+  display: inline-block;
+  width: 1rem;
+  text-align: center;
+  font-weight: 700;
+  color: #8a6400;
+  background: #ffd54a88;
+  border: 2px solid #e0a800;
+}
+
+.mini-map .mm-ref {
+  display: inline-block;
+  width: 0.9rem;
+  height: 0.9rem;
+  border: 3px solid #1f4f8a;
+  vertical-align: -0.1rem;
+}
+
+.mini-map .mm-route {
+  display: inline-block;
+  width: 1.4rem;
+  border-top: 3px dashed #d04040;
+  vertical-align: 0.2rem;
+}
+
+.mm-mark {
+  font:
+    700 16px system-ui,
+    sans-serif;
+  fill: #8a6400;
+  text-anchor: middle;
+}
+
+.pulse {
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    stroke-opacity: 0.35;
+  }
+}
+
+.tile.used {
+  visibility: visible;
+  opacity: 0.25;
+}

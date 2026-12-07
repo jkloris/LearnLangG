@@ -6,7 +6,8 @@ import type {
   SentenceBuilderExercise,
 } from '@sprachzoo/core';
 import { GameService } from './game.service';
-import { ERROR_LABELS } from './presentation';
+import { FocusDirective } from './focus.directive';
+import { commandIcon, ERROR_LABELS } from './presentation';
 import { TileBuilderComponent } from './tile-builder.component';
 
 interface Outcome {
@@ -22,7 +23,7 @@ interface Outcome {
  */
 @Component({
   selector: 'app-commands',
-  imports: [TileBuilderComponent],
+  imports: [FocusDirective, TileBuilderComponent],
   template: `
     <section>
       @if (!compact()) {
@@ -43,7 +44,8 @@ interface Outcome {
         }
         <div class="choices column">
           @for (o of options(); track o.id) {
-            <button type="button" (click)="start(o)">
+            <button type="button" class="command" (click)="start(o)">
+              <span class="icon" aria-hidden="true">{{ icon(o.templateId) }}</span>
               {{ o.instruction }} <small class="level">{{ o.cefr }}</small>
             </button>
           }
@@ -60,6 +62,7 @@ interface Outcome {
           [tiles]="a.exercise.prompt.tiles"
           [disabled]="!!outcome()"
           (changed)="placed.set($event)"
+          (submit)="submit()"
         />
         @if (outcome(); as o) {
           <div class="feedback" [class]="o.grade.verdict">
@@ -80,7 +83,7 @@ interface Outcome {
                 </li>
               }
             </ul>
-            <button type="button" (click)="close()">Continue</button>
+            <button type="button" appFocus (click)="close()">Continue</button>
           </div>
         } @else {
           <div class="toolbar">
@@ -166,6 +169,10 @@ export class CommandsComponent implements OnDestroy {
     this.active.set(undefined);
     this.outcome.set(undefined);
     this.game.holdTime.set(false);
+  }
+
+  icon(templateId: string): string {
+    return commandIcon(this.game.theme, templateId);
   }
 
   label(code: GradeResult['errors'][number]['code']): string {

@@ -337,6 +337,19 @@ facility kinds into 1–5 stars. It is rated at the end of each day (`rated`), a
 best rating so far (`bestStars`) drives unlocks (`{kind: 'rating'}`) and land. Goals can
 also ask for a better habitat or for furnishing.
 
+### ADR-027 Earn it: wrong answers cancel, produce known words, rebuild freely
+
+A purchase (`build`, `addAgent`, `paint`, `furnish`) with a major language error fails
+with `misunderstood`, and nothing is paid. A skipped or timed-out quiz counts as major.
+Small slips still buy, at lower quality. Multiple choice is for new words only
+(`recognitionBelow`). Known words are typed (translate-word) or come as a gap. A gap is
+typed first, and showing the choices counts as a hint. The typed answer forgives
+diacritics only, since endings are the point of the drill. `move` relocates a
+structure for `move.costShare` of its cost. With a new size it pays for the extra area,
+keeps ground and furnishings where they are on the map, and refuses to shrink below the
+residents. `moveItem` is free. `routeTo` gives the walk from the entrance for the
+directions map.
+
 ## Known limitations
 
 - Masculine/neuter genitive singular exists only where stored (animals have it). A

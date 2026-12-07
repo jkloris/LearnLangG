@@ -1,4 +1,12 @@
-import { Component, computed, inject, signal, type OnDestroy } from '@angular/core';
+import {
+  Component,
+  computed,
+  ElementRef,
+  HostListener,
+  inject,
+  signal,
+  type OnDestroy,
+} from '@angular/core';
 import type {
   ActionResult,
   GradeResult,
@@ -7,6 +15,8 @@ import type {
   SentenceBuilderExercise,
 } from '@sprachzoo/core';
 import { GameService } from './game.service';
+import { digitIndex, digitLabel, enterOnButton, shortcutKey } from './keys';
+import { MiniMapComponent } from './mini-map.component';
 import { SayComponent, type SaidSentence } from './say.component';
 
 interface Resolved {
@@ -29,6 +39,8 @@ interface Speaking {
   readonly grade?: GradeResult;
   readonly message?: string;
   readonly tone?: 'good' | 'bad' | 'info';
+  /** The visitor's question (directions only), for the map. */
+  readonly question?: QuestionView;
 }
 
 /**
@@ -39,7 +51,7 @@ interface Speaking {
  */
 @Component({
   selector: 'app-events-panel',
-  imports: [SayComponent],
+  imports: [MiniMapComponent, SayComponent],
   template: `
     @if (speaking(); as sp) {
       <section class="speaking">
@@ -54,6 +66,9 @@ interface Speaking {
           (said)="say(sp, $event)"
           (closed)="stopSpeaking()"
         />
+        @if (sp.question; as q) {
+          <app-mini-map [question]="q" />
+        }
         @if (sp.kind === 'directions') {
           <p class="muted hint-line">
             Map: <em>vor</em> = closer to the entrance (bottom of the map), <em>hinter</em> =
@@ -62,46 +77,61 @@ interface Speaking {
         }
       </section>
     } @else {
-      <section>
-        <h2>Events</h2>
-        @if (open().length === 0) {
-          <p class="muted">All quiet. New events appear as the days go by.</p>
-        }
-        @for (o of open(); track o.event.uid) {
-          <div class="event">
-            <p class="de event-text">{{ o.instance.text }}</p>
-            <small class="muted">expires in {{ hoursLeft(o.event.expiresTick) }} h</small>
-            <p class="muted small">What do you tell your team?</p>
-            <div class="choices column">
-              @for (r of o.instance.reactions; track r.id) {
-                <button type="button" class="de" [title]="r.label" (click)="choose(o, r.id)">
-                  {{ r.targetLabel ?? r.label }}
+      @if (open().length > 0 || questions().length === 0) {
+        <section>
+          <h2>Events</h2>
+          @if (open().length === 0) {
+            <p class="muted">All quiet. New events appear as the days go by.</p>
+          }
+          @for (o of open(); track o.event.uid) {
+            <div class="event">
+              <p class="de event-text">{{ o.instance.text }}</p>
+              <small class="muted">expires in {{ hoursLeft(o.event.expiresTick) }} h</small>
+              <p class="muted small">What do you tell your team?</p>
+              <div class="choices column">
+                @for (r of o.instance.reactions; track r.id; let i = $index) {
+                  <button type="button" class="de" [title]="r.label" (click)="choose(o, r.id)">
+                    @if (o === open()[0]) {
+                      <kbd>{{ digit(i) }}</kbd>
+                    }
+                    {{ r.targetLabel ?? r.label }}
+                  </button>
+                }
+              </div>
+            </div>
+          }
+        </section>
+      }
+
+      @if (questions().length > 0 || open().length === 0) {
+        <section>
+          <h2>Visitors asking the way</h2>
+          @if (questions().length === 0) {
+            <p class="muted">Nobody is lost right now.</p>
+          }
+          @for (q of questions(); track q.uid) {
+            <div class="event">
+              <p class="de event-text">„{{ q.ask.text }}“</p>
+              <small class="muted">leaves in {{ hoursLeft(q.expiresTick) }} h</small>
+              <app-mini-map [question]="q" />
+              <div class="toolbar">
+                <button type="button" (click)="answer(q)">
+                  @if (open().length === 0 && q === questions()[0]) {
+                    <kbd>Enter</kbd>
+                  }
+                  Answer
                 </button>
+                <button type="button" class="link" (click)="showOnMap(q)">
+                  {{ hinted() === q.uid ? 'hide the hint' : 'hint: what to say' }}
+                </button>
+              </div>
+              @if (hinted() === q.uid) {
+                <p class="muted small">{{ q.answerTranslation }}</p>
               }
             </div>
-          </div>
-        }
-      </section>
-
-      <section>
-        <h2>Visitors asking the way</h2>
-        @if (questions().length === 0) {
-          <p class="muted">Nobody is lost right now.</p>
-        }
-        @for (q of questions(); track q.uid) {
-          <div class="event">
-            <p class="de event-text">„{{ q.ask.text }}“</p>
-            <small class="muted">leaves in {{ hoursLeft(q.expiresTick) }} h</small>
-            <div class="toolbar">
-              <button type="button" (click)="answer(q)">Answer</button>
-              <button type="button" class="link" (click)="showOnMap(q)">where is it?</button>
-            </div>
-            @if (hinted() === q.uid) {
-              <p class="muted small">{{ q.answerTranslation }}</p>
-            }
-          </div>
-        }
-      </section>
+          }
+        </section>
+      }
     }
 
     @if (resolved().length > 0) {
@@ -128,6 +158,8 @@ interface Speaking {
 })
 export class EventsPanelComponent implements OnDestroy {
   private readonly game = inject(GameService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  readonly digit = digitLabel;
   readonly resolved = signal<readonly Resolved[]>([]);
   readonly speaking = signal<Speaking | undefined>(undefined);
   readonly hinted = signal<string | undefined>(undefined);
@@ -150,6 +182,22 @@ export class EventsPanelComponent implements OnDestroy {
 
   ngOnDestroy(): void {
     this.game.holdTime.set(false);
+  }
+
+  /** 1–9 pick a reply to the first event; Enter answers the first visitor. */
+  @HostListener('document:keydown', ['$event'])
+  onKey(e: KeyboardEvent): void {
+    if (this.speaking()) return;
+    const key = shortcutKey(this.host.nativeElement, e);
+    if (key === undefined || enterOnButton(e)) return;
+    const first = this.open()[0];
+    const i = digitIndex(key);
+    const reaction = i === undefined ? undefined : first?.instance.reactions[i];
+    const question = this.questions()[0];
+    if (first && reaction) void this.choose(first, reaction.id);
+    else if (!first && key === 'Enter' && question) this.answer(question);
+    else return;
+    e.preventDefault();
   }
 
   hoursLeft(expiresTick: number): number {
@@ -214,6 +262,7 @@ export class EventsPanelComponent implements OnDestroy {
       exercise,
       instruction: `„${q.ask.text}“`,
       lead: 'A visitor asks:',
+      question: q,
       finish: (s) =>
         this.game.core
           .answerQuestion(q, exercise, s.tiles, s.ms)

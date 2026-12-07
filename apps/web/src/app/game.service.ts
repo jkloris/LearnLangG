@@ -301,6 +301,8 @@ function errorText(error: string): string {
     notOpen: 'that event is over',
     noStaff: 'your keepers have no time left today (hire more staff)',
     notReady: 'the keepers need more practice: give this order a few more times without mistakes',
+    misunderstood: 'the word wasn’t right, so nothing was bought. Try again',
+    badSize: 'that size isn’t possible',
     unknown: 'unknown',
   };
   return texts[error] ?? error;

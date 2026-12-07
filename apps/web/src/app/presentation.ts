@@ -9,6 +9,7 @@ import {
   type WordChoiceExercise,
   type ArticlePickerExercise,
   type CareKind,
+  type CommandAction,
   type DomainEvent,
   type ErrorCode,
   type Exercise,
@@ -81,6 +82,29 @@ export function entityName(theme: LoadedTheme, kind: 'structure' | 'agent', id: 
 }
 
 /** "★★★☆☆" for 3 of 5 stars. */
+/** A small icon per kind of order, so the list can be scanned quickly. */
+export const COMMAND_ICONS: Readonly<Record<CommandAction, string>> = {
+  feed: '🍖',
+  water: '💧',
+  clean: '🧹',
+  vet: '🩺',
+  enrich: '🧸',
+  calm: '😴',
+  feedRoutine: '🔁',
+  waterRoutine: '🔁',
+  cleanRoutine: '🔁',
+  build: '🏗️',
+  addAgent: '🐾',
+  hire: '👷',
+  buy: '🛒',
+};
+
+/** The icon for a command template (by its id). */
+export function commandIcon(theme: LoadedTheme, templateId: string): string {
+  const action = theme.pack.commands.find((c) => c.id === templateId)?.action;
+  return action ? COMMAND_ICONS[action] : '•';
+}
+
 export const stars = (n: number): string => '★'.repeat(n) + '☆'.repeat(Math.max(0, 5 - n));
 
 const signed = (n: number): string => (n >= 0 ? `+${n}` : `${n}`);
@@ -128,6 +152,12 @@ export function describeEvent(
       };
     case 'painted':
       return null;
+    case 'moved': {
+      const s = state?.structures.find((x) => x.uid === e.uid);
+      const def = s ? theme.structure(s.defId) : undefined;
+      const name = def ? targetName(theme, def.itemId) : 'It';
+      return { text: `${name}: ${e.resized ? 'new size' : 'moved'}`, tone: 'info' };
+    }
     case 'furnished': {
       const f = theme.furnishing(e.item);
       return {

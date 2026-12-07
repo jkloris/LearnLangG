@@ -1,5 +1,6 @@
 import { Component, input, output, signal, type OnInit } from '@angular/core';
 import type { GradeResult, SentenceBuilderExercise } from '@sprachzoo/core';
+import { FocusDirective } from './focus.directive';
 import { ERROR_LABELS } from './presentation';
 import { TileBuilderComponent } from './tile-builder.component';
 
@@ -14,7 +15,7 @@ export interface SaidSentence {
  */
 @Component({
   selector: 'app-say',
-  imports: [TileBuilderComponent],
+  imports: [FocusDirective, TileBuilderComponent],
   template: `
     <p class="prompt">
       {{ lead() }} <strong>{{ instruction() }}</strong>
@@ -23,6 +24,7 @@ export interface SaidSentence {
       [tiles]="exercise().prompt.tiles"
       [disabled]="!!grade()"
       (changed)="placed.set($event)"
+      (submit)="submit()"
     />
     @if (grade(); as g) {
       <div class="feedback" [class]="g.verdict">
@@ -42,7 +44,7 @@ export interface SaidSentence {
             </li>
           }
         </ul>
-        <button type="button" (click)="closed.emit()">Continue</button>
+        <button type="button" appFocus (click)="closed.emit()">Continue</button>
       </div>
     } @else {
       <div class="toolbar">
