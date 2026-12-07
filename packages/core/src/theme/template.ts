@@ -53,7 +53,11 @@ export function templateSyntaxIssues(source: string): string[] {
 
 export function slotsUsed(source: string): Set<string> {
   const slots = new Set<string>();
-  for (const t of parseTemplate(source)) if (t.kind === 'slot') slots.add(t.slot);
+  for (const t of parseTemplate(source)) {
+    if (t.kind !== 'slot') continue;
+    slots.add(t.slot);
+    if (t.agree !== undefined) slots.add(t.agree);
+  }
   return slots;
 }
 

@@ -52,7 +52,49 @@ export function noun(
     features: { gender, plural },
     ...(Object.keys(forms).length > 0 ? { forms } : {}),
     translations: { en: [`the ${en.sg}`, ...(options.also ?? [])] },
-    translationForms: { en: { sg: en.sg, ...(en.pl !== undefined ? { pl: en.pl } : {}) } },
+    translationForms: {
+      en: { sg: en.sg, some: en.pl ?? en.sg, ...(en.pl !== undefined ? { pl: en.pl } : {}) },
+    },
+  };
+}
+
+interface VerbOptions extends CommonOptions {
+  /** Separable prefix (auf for aufräumen). */
+  readonly prefix?: string;
+  /** Irregular forms: pres.2sg, pres.3sg, imp.sg, part (without prefix), … */
+  readonly forms?: Readonly<Record<string, string>>;
+}
+
+/**
+ * A German verb. English: `inf` (feed), `s` (feeds), `past` participle (fed);
+ * the translate prompt is "to <inf>".
+ */
+export function verb(
+  id: string,
+  lemma: string,
+  en: { readonly inf: string; readonly s: string; readonly past: string },
+  topic: string,
+  options: VerbOptions = {},
+): ItemInput {
+  const enForms: Record<string, string> = { inf: en.inf, part: en.past, 'pres.3sg': en.s };
+  for (const p of ['1sg', '2sg', '1pl', '2pl', '3pl']) enForms[`pres.${p}`] = en.inf;
+  return {
+    kind: 'word',
+    id,
+    tags: {
+      topics: [topic],
+      cefr: options.cefr ?? 'A1',
+      pos: 'verb',
+      concepts: [
+        ...(options.concepts ?? []),
+        ...(options.prefix ? ['grammar.separable-verbs'] : []),
+      ],
+    },
+    lemma,
+    features: options.prefix ? { prefix: options.prefix } : {},
+    ...(options.forms ? { forms: { ...options.forms } } : {}),
+    translations: { en: [`to ${en.inf}`, ...(options.also ?? [])] },
+    translationForms: { en: enForms },
   };
 }
 

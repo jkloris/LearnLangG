@@ -12,11 +12,20 @@ import {
 } from '@angular/core';
 import type { AnswerContext, GradeResult, MinigamePlan } from '@sprachzoo/core';
 import { GameService } from './game.service';
-import { ERROR_LABELS, isArticlePicker, isTranslateWord } from './presentation';
+import {
+  ERROR_LABELS,
+  isArticlePicker,
+  isGapFill,
+  isSentenceBuilder,
+  isTranslateWord,
+  isWordChoice,
+} from './presentation';
+import { TileBuilderComponent } from './tile-builder.component';
 
 /** One exercise: prompt, optional timer and hints, then feedback. */
 @Component({
   selector: 'app-exercise',
+  imports: [TileBuilderComponent],
   template: `
     @let ex = plan().exercise;
     <div class="exercise">
@@ -59,6 +68,69 @@ import { ERROR_LABELS, isArticlePicker, isTranslateWord } from './presentation';
           }
         </div>
       }
+      @if (gap(); as gf) {
+        <p class="prompt">Fill the gap:</p>
+        <p class="gap-sentence de">
+          {{ gf.prompt.before
+          }}<span class="gap" [class.filled]="!!grade()">{{
+            grade() ? gf.solution.answer : '…'
+          }}</span
+          >{{ gf.prompt.after }}
+        </p>
+        <p class="muted">{{ gf.prompt.translation }}</p>
+        <div class="choices">
+          @for (option of gf.prompt.options; track option) {
+            <button
+              type="button"
+              class="de"
+              [disabled]="!!grade()"
+              [class.picked]="answer() === option"
+              (click)="answer.set(option); submit(option)"
+            >
+              {{ option }}
+            </button>
+          }
+        </div>
+      }
+      @if (choice(); as wc) {
+        <p class="prompt">
+          @if (wc.prompt.direction === 'target') {
+            What does <strong class="de">{{ wc.prompt.word }}</strong> mean?
+          } @else {
+            Which is German for <strong>{{ wc.prompt.word }}</strong>?
+          }
+        </p>
+        <div class="choices">
+          @for (option of wc.prompt.options; track option.itemId) {
+            <button
+              type="button"
+              [class.de]="wc.prompt.direction === 'base'"
+              [disabled]="!!grade()"
+              [class.picked]="answer() === option.itemId"
+              (click)="answer.set(option.itemId); submit(option.itemId)"
+            >
+              {{ option.text }}
+            </button>
+          }
+        </div>
+      }
+      @if (tiles(); as sb) {
+        <p class="prompt">
+          Say in German: <strong>{{ sb.prompt.instruction }}</strong>
+        </p>
+        <app-tile-builder
+          [tiles]="sb.prompt.tiles"
+          [disabled]="!!grade()"
+          (changed)="placed.set($event)"
+        />
+        @if (!grade()) {
+          <div class="toolbar">
+            <button type="button" (click)="submit(placed())" [disabled]="placed().length === 0">
+              Check
+            </button>
+          </div>
+        }
+      }
       @if (!grade() && ex.hints.length > 0) {
         <div class="hints">
           @for (hint of ex.hints.slice(0, hintsUsed()); track $index) {
@@ -90,6 +162,9 @@ import { ERROR_LABELS, isArticlePicker, isTranslateWord } from './presentation';
               </li>
             }
           </ul>
+          @if (gap()?.solution?.note; as note) {
+            <p class="note">{{ note }}</p>
+          }
           <button type="button" (click)="done.emit(g)" #next>Continue</button>
         </div>
       }
@@ -115,6 +190,20 @@ export class ExerciseComponent implements OnDestroy {
     const e = this.plan().exercise;
     return isArticlePicker(e) ? e : undefined;
   });
+  readonly gap = computed(() => {
+    const e = this.plan().exercise;
+    return isGapFill(e) ? e : undefined;
+  });
+  readonly choice = computed(() => {
+    const e = this.plan().exercise;
+    return isWordChoice(e) ? e : undefined;
+  });
+  readonly tiles = computed(() => {
+    const e = this.plan().exercise;
+    return isSentenceBuilder(e) ? e : undefined;
+  });
+  /** Words placed so far (sentence exercises). */
+  readonly placed = signal<readonly string[]>([]);
 
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
   private readonly next = viewChild<ElementRef<HTMLButtonElement>>('next');
@@ -127,6 +216,7 @@ export class ExerciseComponent implements OnDestroy {
     effect(() => {
       this.plan();
       this.answer.set('');
+      this.placed.set([]);
       this.hintsUsed.set(0);
       this.grade.set(undefined);
       this.submitting = false;
@@ -157,10 +247,10 @@ export class ExerciseComponent implements OnDestroy {
   private tickTimer(): void {
     const left = 1 - (performance.now() - this.started) / this.plan().timeLimitMs;
     this.timeLeftPct.set(Math.max(0, left * 100));
-    if (left <= 0) void this.submit(this.answer());
+    if (left <= 0) void this.submit(this.tiles() ? this.placed() : this.answer());
   }
 
-  async submit(response: string): Promise<void> {
+  async submit(response: unknown): Promise<void> {
     if (this.submitting || this.grade()) return;
     this.submitting = true;
     this.stopTimer();

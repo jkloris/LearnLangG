@@ -1,6 +1,12 @@
 import {
   ARTICLE_PICKER,
+  GAP_FILL,
+  SENTENCE_BUILDER,
   TRANSLATE_WORD,
+  WORD_CHOICE,
+  type GapFillExercise,
+  type SentenceBuilderExercise,
+  type WordChoiceExercise,
   type ArticlePickerExercise,
   type DomainEvent,
   type ErrorCode,
@@ -43,6 +49,10 @@ export const isTranslateWord = (e: Exercise): e is TranslateWordExercise =>
   e.typeId === TRANSLATE_WORD;
 export const isArticlePicker = (e: Exercise): e is ArticlePickerExercise =>
   e.typeId === ARTICLE_PICKER;
+export const isGapFill = (e: Exercise): e is GapFillExercise => e.typeId === GAP_FILL;
+export const isWordChoice = (e: Exercise): e is WordChoiceExercise => e.typeId === WORD_CHOICE;
+export const isSentenceBuilder = (e: Exercise): e is SentenceBuilderExercise =>
+  e.typeId === SENTENCE_BUILDER;
 
 /** Target-language name, e.g. "der Löwe". */
 export function targetName(theme: LoadedTheme, itemId: ItemId): string {
@@ -141,8 +151,32 @@ export function languageOutcomeOf(grade: GradeResult): LanguageOutcome {
   return { score: grade.score, severity: grade.severity };
 }
 
-/** "grammar.n-declension" → "n-declension (grammar)". */
+const CONCEPT_NAMES: Readonly<Record<string, string>> = {
+  vocabulary: 'Vocabulary',
+  'grammar.gender': 'Noun gender (der/die/das)',
+  'grammar.case': 'Cases (den / dem / des)',
+  'grammar.articles': 'Articles (der / ein)',
+  'grammar.n-declension': 'Weak nouns (den Löwen)',
+  'grammar.adjective-endings': 'Adjective endings',
+  'grammar.conjugation': 'Verb forms',
+  'grammar.separable-verbs': 'Separable verbs (räumt … auf)',
+  'grammar.prepositions': 'Prepositions (im / ins, mit + dative)',
+  'syntax.word-order': 'Word order',
+  'syntax.verb-second': 'Verb in second place',
+  'syntax.subordinate-clauses': 'Verb at the end (weil, dass, wenn)',
+  'syntax.modal-verbs': 'Modal verbs (müssen … füttern)',
+  'syntax.questions': 'Questions',
+  'syntax.negation': 'Negation',
+  'morphology.plural': 'Plurals',
+  'orthography.noun-capitalisation': 'Capital letters for nouns',
+  'orthography.umlaut': 'Umlauts (ä ö ü)',
+  'orthography.spelling': 'Spelling',
+};
+
+/** A readable name for a concept id, e.g. "grammar.case" → "Cases (den / dem / des)". */
 export function conceptLabel(concept: string): string {
+  const known = CONCEPT_NAMES[concept];
+  if (known !== undefined) return known;
   const dot = concept.indexOf('.');
   return dot < 0 ? concept : `${concept.slice(dot + 1)} (${concept.slice(0, dot)})`;
 }

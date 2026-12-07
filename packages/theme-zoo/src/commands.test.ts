@@ -1,6 +1,7 @@
 import {
   applyAction,
   commandExercise,
+  commandOption,
   commandOptions,
   createInitialState,
   createRng,
@@ -42,10 +43,17 @@ function zooWithLion(): GameState {
   return s;
 }
 
-function option(id: string, state = zooWithLion()): CommandOption {
-  const o = commandOptions(state, theme).find((x) => x.id === id);
-  if (!o) throw new Error(`no option ${id}`);
+function option(templateId: string, target: string, state = zooWithLion()): CommandOption {
+  const o = commandOption(state, theme, templateId, target);
+  if (!o) throw new Error(`no option ${templateId}:${target}`);
   return o;
+}
+
+function hungry(state: GameState): GameState {
+  return {
+    ...state,
+    agents: state.agents.map((a) => ({ ...a, stats: { ...a.stats, hunger: 80 } })),
+  };
 }
 
 const exerciseFor = (o: CommandOption, difficulty = 0.5) =>
@@ -54,32 +62,71 @@ const exerciseFor = (o: CommandOption, difficulty = 0.5) =>
 describe('zoo commands', () => {
   it('lists only orders that are possible now', () => {
     const empty = initializeUnlocks(createInitialState(theme, 1), ctx);
-    const ids = commandOptions(empty, theme).map((o) => o.id);
+    const what = (s: GameState): string[] =>
+      commandOptions(s, theme).map((o) => `${o.action.type}:${o.id.split(':')[1] ?? ''}`);
+    const ids = what(empty);
     expect(ids).toContain('build:gehege');
-    expect(ids).toContain('order-supplies:futter');
+    expect(ids).toContain('buy:futter');
     expect(ids.some((id) => id.startsWith('feed'))).toBe(false); // no animals yet
     expect(ids).not.toContain('build:kiosk'); // locked
-    expect(ids).not.toContain('buy-animal:loewe'); // no enclosure yet
+    expect(ids).not.toContain('addAgent:loewe'); // no enclosure yet
 
-    const withLion = commandOptions(zooWithLion(), theme).map((o) => o.id);
-    expect(withLion).toContain('feed-imperative:loewe');
-    expect(withLion).toContain('buy-animal:loewe');
-    expect(withLion).not.toContain('buy-animal:affe'); // enclosure is the lions'
+    const withLion = what(zooWithLion());
+    expect(withLion).toContain('feed:loewe');
+    expect(withLion).toContain('addAgent:loewe');
+    expect(withLion).not.toContain('addAgent:affe'); // enclosure is the lions'
+  });
+
+  it('offers one sentence per order, stable within a day, mostly at A2/B1', () => {
+    const s = zooWithLion();
+    const first = commandOptions(s, theme, 'B1');
+    expect(commandOptions(s, theme, 'B1')).toEqual(first);
+    const keys = first.map((o) => `${o.action.type}:${o.id.split(':')[1] ?? ''}`);
+    expect(new Set(keys).size).toBe(keys.length);
+    let a1 = 0;
+    let total = 0;
+    for (let day = 0; day < 40; day++) {
+      for (const o of commandOptions({ ...s, tick: day * 24 }, theme, 'B1')) {
+        total++;
+        if (o.cefr === 'A1') a1++;
+      }
+    }
+    expect(a1 / total).toBeLessThan(0.25);
+  });
+
+  it('uses mood words only when they are true', () => {
+    expect(commandOption(zooWithLion(), theme, 'feed-hungry', 'loewe')).toBeUndefined();
+    const o = option('feed-hungry', 'loewe', hungry(zooWithLion()));
+    expect(o.bindings.food).toBe('fleisch'); // what lions eat
+    expect(exerciseFor(o).solution.sentence).toBe('Gib den hungrigen Löwen Fleisch!');
+    expect(o.instruction).toBe('Give the hungry lions some meat!');
+    expect(
+      exerciseFor(option('feed-because', 'loewe', hungry(zooWithLion()))).solution.sentence,
+    ).toBe('Weil die Löwen hungrig sind, füttern wir sie jetzt.');
+  });
+
+  it('declines adjectives against the target', () => {
+    const young = exerciseFor(option('buy-young', 'loewe'));
+    expect(young.solution.sentence).toBe('Kauf bitte einen jungen Löwen!');
+    const built = exerciseFor(option('build-new', 'gehege'));
+    expect(['Bau bitte ein neues Gehege!', 'Bau bitte ein großes Gehege!']).toContain(
+      built.solution.sentence,
+    );
   });
 
   it('renders German sentences with English instructions', () => {
-    const buy = exerciseFor(option('buy-animal:loewe'));
+    const buy = exerciseFor(option('buy-animal', 'loewe'));
     expect(buy.solution.sentence).toBe('Kaufe einen Löwen!');
     expect(buy.prompt.instruction).toBe('Buy one more lion!');
     expect(buy.solution.tokens.map((t) => t.text)).toEqual(['Kaufe', 'einen', 'Löwen']);
-    expect(exerciseFor(option('feed-now:loewe')).solution.sentence).toBe(
+    expect(exerciseFor(option('feed-now', 'loewe')).solution.sentence).toBe(
       'Jetzt füttern wir die Löwen.',
     );
-    expect(exerciseFor(option('build:gehege')).solution.sentence).toBe('Baue ein Gehege!');
+    expect(exerciseFor(option('build', 'gehege')).solution.sentence).toBe('Baue ein Gehege!');
   });
 
   it('offers the right tiles plus distractors that are never correct words', () => {
-    const ex = exerciseFor(option('buy-animal:loewe'), 0.9);
+    const ex = exerciseFor(option('buy-animal', 'loewe'), 0.9);
     const solution = ex.solution.tokens.map((t) => t.text);
     for (const w of solution) expect(ex.prompt.tiles).toContain(w);
     expect(ex.prompt.tiles.length).toBeGreaterThan(solution.length + 2);
@@ -89,7 +136,7 @@ describe('zoo commands', () => {
   });
 
   it('grades word order and endings as minor, wrong words as major', () => {
-    const ex = exerciseFor(option('feed-now:loewe'));
+    const ex = exerciseFor(option('feed-now', 'loewe'));
     const grade = (tiles: string[]) => builder.grade(ex, tiles, env);
     expect(grade(['Jetzt', 'füttern', 'wir', 'die', 'Löwen']).verdict).toBe('correct');
     // ae for ä is fine
@@ -128,7 +175,7 @@ describe('zoo commands', () => {
       log,
       state: zooWithLion(),
     });
-    const o = game.commandOptions().find((x) => x.id === 'buy-animal:loewe');
+    const o = commandOption(game.state, theme, 'buy-animal', 'loewe');
     if (!o) throw new Error('no option');
     const plan = game.planCommand(o);
     const right = plan.exercise.solution.tokens.map((t) => t.text);
@@ -138,7 +185,7 @@ describe('zoo commands', () => {
     expect(game.state.agents.filter((a) => a.defId === 'loewe')).toHaveLength(2);
     expect((await log.query())[0]?.context).toBe('command');
 
-    const o2 = game.commandOptions().find((x) => x.id === 'feed-now:loewe');
+    const o2 = commandOption(game.state, theme, 'feed-now', 'loewe');
     if (!o2) throw new Error('no option');
     const plan2 = game.planCommand(o2);
     const swapped = ['Jetzt', 'wir', 'füttern', 'die', 'Löwen'];
@@ -154,6 +201,7 @@ describe('adaptive events', () => {
       theme,
       clock: new ManualClock(Date.UTC(2026, 0, 1)),
       log: new InMemoryAnswerLog(),
+      minLevel: 'A1',
     });
     expect(game.learnerLevel()).toBe('A1');
     const weight = game.simContext().templateWeight;
@@ -162,6 +210,23 @@ describe('adaptive events', () => {
     if (!weight || !b1 || !a1) throw new Error('missing');
     expect(weight(a1)).toBe(1);
     expect(weight(b1)).toBe(0.1);
+  });
+
+  it('starts at A2/B1 by default: A1 texts become rare', async () => {
+    const game = await Game.create({
+      theme,
+      clock: new ManualClock(Date.UTC(2026, 0, 1)),
+      log: new InMemoryAnswerLog(),
+    });
+    expect(game.learnerLevel()).toBe('B1');
+    const weight = game.simContext().templateWeight;
+    const a1 = theme.pack.eventTemplates.find((t) => t.cefr === 'A1');
+    const a2 = theme.pack.eventTemplates.find((t) => t.cefr === 'A2');
+    const b1 = theme.pack.eventTemplates.find((t) => t.cefr === 'B1');
+    if (!weight || !a1 || !a2 || !b1) throw new Error('missing');
+    expect(weight(a2)).toBe(1);
+    expect(weight(b1)).toBe(1);
+    expect(weight(a1)).toBeLessThan(0.5);
   });
 });
 

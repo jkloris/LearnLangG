@@ -130,7 +130,7 @@ function validateGermanItem(item: LearningItem): string[] {
   if (pos === 'verb' && prefix != null && !item.lemma.startsWith(prefix)) {
     issues.push(`${where}: separable prefix "${prefix}" is not at the start of "${item.lemma}"`);
   }
-  if (pos === 'verb' && !item.lemma.endsWith("n")) {
+  if (pos === 'verb' && !item.lemma.endsWith('n')) {
     issues.push(`${where}: German infinitives end in -n ("${item.lemma}")`);
   }
   return issues;
@@ -184,8 +184,9 @@ export function germanFormError(
   expected: string,
   actual: string,
 ): { code: ErrorCode; concept: ConceptId } {
-  const e = expected.split('.');
-  const a = actual.split('.');
+  const strip = (k: string[]): string[] => (k[0] === 'art' ? k.slice(1) : k);
+  const e = strip(expected.split('.'));
+  const a = strip(actual.split('.'));
   if (isCase(e[0]) && isCase(a[0])) {
     const adjective = e.length === 4;
     if (e[1] !== a[1] && e[0] === a[0] && !adjective) {

@@ -206,6 +206,12 @@ export class GameService implements OnDestroy {
    * Items without a fitting minigame count as a plain success.
    */
   playMinigame(itemId: ItemId, purpose: string): Promise<LanguageOutcome> {
+    // Well-known words need no quiz: routine building stays quick, and the
+    // result is as good as the learner's mastery.
+    if (!this.core.quizNeeded(itemId)) {
+      const mastery = this.core.itemMastery(itemId);
+      return Promise.resolve(languageOutcome({ score: mastery, severity: 'none' }));
+    }
     const plan = this.core.planMinigame(itemId);
     if (!plan) return Promise.resolve(languageOutcome({ score: 1, severity: 'none' }));
     return new Promise((resolve) => {

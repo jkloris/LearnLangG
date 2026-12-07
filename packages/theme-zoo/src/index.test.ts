@@ -56,7 +56,7 @@ describe('zoo theme pack', () => {
     expect(theme.pack.eventTemplates.length).toBeGreaterThanOrEqual(15);
     for (const set of theme.pack.vocabSets) {
       expect(set.itemIds.length, set.id).toBeGreaterThanOrEqual(10);
-      expect(set.itemIds.length, set.id).toBeLessThanOrEqual(15);
+      expect(set.itemIds.length, set.id).toBeLessThanOrEqual(25);
     }
   });
 

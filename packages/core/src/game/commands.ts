@@ -1,118 +1,248 @@
-import type { Rng } from '../shared/rng.js';
 import type { IdGenerator } from '../shared/ids.js';
+import type { Rng } from '../shared/rng.js';
+import type { SentenceBuilderExercise } from '../exercises/sentence-builder.js';
 import type { ItemId } from '../language/ids.js';
-import type { LearningItem } from '../language/items.js';
-import {
-  SENTENCE_BUILDER,
-  type Distractor,
-  type SentenceBuilderExercise,
-  type SentenceTile,
-} from '../exercises/sentence-builder.js';
+import type { Cefr } from '../language/items.js';
 import { COMMAND_SLOT, commandTargets, type CommandTarget } from '../theme/commands.js';
 import type { LoadedTheme } from '../theme/loaded-theme.js';
-import {
-  baseFormResolver,
-  capitalizeFirst,
-  parseTemplate,
-  renderTemplate,
-  targetFormResolver,
-} from '../theme/template.js';
-import type { CommandTemplate } from '../theme/theme-pack.js';
+import type { CommandTemplate, Slot } from '../theme/theme-pack.js';
+import { slotCandidates } from '../theme/validate.js';
+import { matchesDescriptors } from './events.js';
 import { fits, findFreeSpot } from './rules.js';
-import type { GameAction, GameState } from './state.js';
+import { renderBase, tileExercise, type Bindings } from './sentences.js';
+import type { AgentInstance, GameAction, GameState } from './state.js';
 
 /** One order the player can give right now. */
 export interface CommandOption {
   readonly id: string;
   readonly templateId: string;
-  /** Base-language instruction, e.g. "Feed the lions!" */
+  /** Base-language instruction, e.g. "Give the hungry lions some meat!" */
   readonly instruction: string;
   readonly targetItem: ItemId;
+  /** Every slot's item, `target` included. */
+  readonly bindings: Bindings;
+  readonly cefr: Cefr;
   readonly action: GameAction;
+  /** The structure the order is about (for feeding/care), if any. */
+  readonly homeUid?: string;
 }
 
 const BUY_AMOUNT = 100;
 
-/** Words only: tiles carry no punctuation. */
-function words(text: string): string[] {
-  return text
-    .split(/\s+/u)
-    .map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
-    .filter((w) => w.length > 0);
+/** Deterministic string hash (FNV-1a), for choices that must not flicker. */
+export function stableHash(text: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+function stablePick<T>(list: readonly T[], seed: string): T | undefined {
+  return list.length === 0 ? undefined : list[stableHash(seed) % list.length];
+}
+
+interface Subject {
+  readonly action: GameAction;
+  /** Residents the order is about (to bind mood words and food). */
+  readonly residents: readonly AgentInstance[];
+  readonly homeUid?: string;
+}
+
+function occupants(state: GameState, uid: string): AgentInstance[] {
+  return state.agents.filter((a) => a.homeUid === uid);
+}
+
+/** The homes housing only `target` animals, neediest (by `stat`) first. */
+function homesOf(state: GameState, target: CommandTarget, stat: string): string[] {
+  return state.structures
+    .map((s) => ({ s, occ: occupants(state, s.uid) }))
+    .filter(({ occ }) => occ.length > 0 && occ.every((a) => a.defId === target.id))
+    .map(({ s, occ }) => ({
+      uid: s.uid,
+      need: occ.reduce((sum, a) => sum + (a.stats[stat] ?? 0), 0) / occ.length,
+    }))
+    .sort((a, b) => b.need - a.need || a.uid.localeCompare(b.uid))
+    .map((h) => h.uid);
 }
 
 /** The concrete action a command would trigger, or null if it isn't possible now. */
-function actionFor(
+function subjectFor(
   template: CommandTemplate,
   target: CommandTarget,
   state: GameState,
   theme: LoadedTheme,
-): GameAction | null {
+): Subject | null {
   switch (template.action) {
     case 'feed': {
-      // The hungriest home of that species.
-      const homes = state.structures
-        .map((s) => ({ s, occ: state.agents.filter((a) => a.homeUid === s.uid) }))
-        .filter(({ occ }) => occ.length > 0 && occ.every((a) => a.defId === target.id))
-        .map(({ s, occ }) => ({
-          uid: s.uid,
-          hunger: occ.reduce((sum, a) => sum + (a.stats.hunger ?? 0), 0) / occ.length,
-        }))
-        .sort((a, b) => b.hunger - a.hunger);
-      const home = homes[0];
-      return home ? { type: 'feed', homeUid: home.uid } : null;
+      const home = homesOf(state, target, 'hunger')[0];
+      return home
+        ? {
+            action: { type: 'feed', homeUid: home },
+            residents: occupants(state, home),
+            homeUid: home,
+          }
+        : null;
     }
     case 'addAgent': {
       const def = theme.agent(target.id);
       if (!def || !state.unlocked.agents.includes(def.id)) return null;
       const home = state.structures.find((s) => {
-        const occ = state.agents.filter((a) => a.homeUid === s.uid);
+        const occ = occupants(state, s.uid);
         return (
           def.housedIn.includes(s.defId) &&
           occ.length < (theme.structure(s.defId)?.capacity ?? 0) &&
           occ.every((a) => a.defId === def.id)
         );
       });
-      return home ? { type: 'addAgent', agent: def.id, homeUid: home.uid } : null;
+      return home
+        ? {
+            action: { type: 'addAgent', agent: def.id, homeUid: home.uid },
+            residents: occupants(state, home.uid),
+            homeUid: home.uid,
+          }
+        : null;
     }
     case 'build': {
       if (!state.unlocked.structures.includes(target.id)) return null;
       const spot = findFreeSpot(state, theme, target.id);
-      return spot ? { type: 'build', structure: target.id, ...spot } : null;
+      return spot
+        ? { action: { type: 'build', structure: target.id, ...spot }, residents: [] }
+        : null;
     }
     case 'buy':
-      return { type: 'buy', resource: target.id, amount: BUY_AMOUNT };
+      return { action: { type: 'buy', resource: target.id, amount: BUY_AMOUNT }, residents: [] };
   }
 }
 
-/** Every command that makes sense in the current state. */
-export function commandOptions(state: GameState, theme: LoadedTheme): CommandOption[] {
+/**
+ * Binds a command's extra slots to the situation: mood words must describe the
+ * residents (else the template doesn't apply), food slots get something they
+ * eat, anything else a stable choice. Null if a slot can't be filled truthfully.
+ */
+function bindCommand(
+  template: CommandTemplate,
+  target: CommandTarget,
+  subject: Subject,
+  theme: LoadedTheme,
+  seed: string,
+): Record<string, ItemId> | null {
+  const sets = new Map(theme.pack.vocabSets.map((s) => [s.id, s]));
+  const described = new Set<string>(theme.pack.descriptors.map((d) => d.itemId));
+  const def = theme.agent(target.id);
+  const eats = new Set<string>(def?.consumes ?? []);
+  const out: Record<string, ItemId> = { [COMMAND_SLOT]: target.itemId };
+  for (const [name, slot] of Object.entries<Slot>(template.slots)) {
+    const candidates = slotCandidates(slot, sets);
+    let pool: readonly ItemId[] = candidates;
+    if (candidates.some((c) => described.has(c))) {
+      pool = candidates.filter(
+        (c) =>
+          subject.residents.length > 0 &&
+          subject.residents.some((a) => matchesDescriptors(theme, c, a)),
+      );
+    } else if (candidates.some((c) => eats.has(c))) {
+      pool = candidates.filter((c) => eats.has(c));
+    }
+    const chosen = stablePick(pool, `${seed}:${name}`);
+    if (chosen === undefined) return null;
+    out[name] = chosen;
+  }
+  return out;
+}
+
+const CEFR_ORDER: readonly Cefr[] = ['A1', 'A2', 'B1', 'B2'];
+
+/**
+ * How often content at `level` should appear for a learner at `learner`:
+ * at or just below the level → full weight; one above → rarer; far below
+ * (too easy) or far above → rare.
+ */
+export function levelWeight(level: Cefr, learner: Cefr): number {
+  const gap = CEFR_ORDER.indexOf(level) - CEFR_ORDER.indexOf(learner);
+  if (gap === 0 || gap === -1) return 1;
+  if (gap === 1) return 0.35;
+  return gap < -1 ? 0.25 : 0.1;
+}
+
+/**
+ * Every order that makes sense now: one per action and target. The sentence
+ * for it is picked among the fitting templates by level, stable for the day
+ * (so the list doesn't change under the player's mouse).
+ */
+export function commandOptions(
+  state: GameState,
+  theme: LoadedTheme,
+  learner: Cefr = 'B1',
+  dayTicks = 24,
+): CommandOption[] {
+  const day = Math.floor(state.tick / dayTicks);
   const options: CommandOption[] = [];
-  for (const template of theme.pack.commands) {
-    for (const target of commandTargets(theme.pack, template.action)) {
-      const action = actionFor(template, target, state, theme);
-      if (!action) continue;
-      const item = theme.items.require(target.itemId);
-      const base = template.text[theme.baseLang];
-      const rendered =
-        base === undefined
-          ? undefined
-          : renderTemplate(
-              base,
-              { [COMMAND_SLOT]: item },
-              baseFormResolver(theme.baseLang),
-              theme.baseLang,
-            );
-      options.push({
-        id: `${template.id}:${target.id}`,
-        templateId: template.id,
-        instruction: rendered?.ok ? rendered.text : template.id,
-        targetItem: target.itemId,
-        action,
+  const byAction = new Map<string, CommandTemplate[]>();
+  for (const t of theme.pack.commands) {
+    byAction.set(t.action, [...(byAction.get(t.action) ?? []), t]);
+  }
+  for (const [action, templates] of byAction) {
+    const first = templates[0];
+    if (!first) continue;
+    for (const target of commandTargets(theme.pack, first.action)) {
+      const subject = subjectFor(first, target, state, theme);
+      if (!subject) continue;
+      const seed = `${day}:${action}:${target.id}`;
+      const fitting = templates.flatMap((template) => {
+        const bindings = bindCommand(template, target, subject, theme, `${seed}:${template.id}`);
+        return bindings ? [{ template, bindings }] : [];
       });
+      const total = fitting.reduce((s, f) => s + levelWeight(f.template.cefr, learner), 0);
+      let roll = ((stableHash(seed) % 10_000) / 10_000) * total;
+      const chosen =
+        fitting.find((f) => (roll -= levelWeight(f.template.cefr, learner)) < 0) ?? fitting.at(-1);
+      if (!chosen) continue;
+      options.push(toOption(chosen.template, target, chosen.bindings, subject, theme));
     }
   }
   return options;
+}
+
+function toOption(
+  template: CommandTemplate,
+  target: CommandTarget,
+  bindings: Bindings,
+  subject: Subject,
+  theme: LoadedTheme,
+): CommandOption {
+  return {
+    id: `${template.id}:${target.id}`,
+    templateId: template.id,
+    instruction: renderBase(theme, template.text[theme.baseLang], bindings),
+    targetItem: target.itemId,
+    bindings,
+    cefr: template.cefr,
+    action: subject.action,
+    ...(subject.homeUid !== undefined ? { homeUid: subject.homeUid } : {}),
+  };
+}
+
+/** A specific command for a specific target, if it applies now (tests, event replies). */
+export function commandOption(
+  state: GameState,
+  theme: LoadedTheme,
+  templateId: string,
+  targetId: string,
+  dayTicks = 24,
+): CommandOption | undefined {
+  const template = theme.pack.commands.find((t) => t.id === templateId);
+  const target = template
+    ? commandTargets(theme.pack, template.action).find((t) => t.id === targetId)
+    : undefined;
+  if (!template || !target) return undefined;
+  const subject = subjectFor(template, target, state, theme);
+  if (!subject) return undefined;
+  const day = Math.floor(state.tick / dayTicks);
+  const seed = `${day}:${template.action}:${target.id}:${template.id}`;
+  const bindings = bindCommand(template, target, subject, theme, seed);
+  return bindings ? toOption(template, target, bindings, subject, theme) : undefined;
 }
 
 /** Still valid? (State may have changed since the option was listed.) */
@@ -130,12 +260,7 @@ export function commandStillPossible(
   return true;
 }
 
-/**
- * Turns a command into a word-tile exercise: the sentence's words plus
- * distractors (more at higher difficulty): other forms of the target word
- * (case/number slips), wrong verb forms from the pack, and the same form of
- * another target (a different word).
- */
+/** The word-tile exercise for a command. */
 export function commandExercise(
   option: CommandOption,
   theme: LoadedTheme,
@@ -146,102 +271,20 @@ export function commandExercise(
   const template = theme.pack.commands.find((c) => c.id === option.templateId);
   const source = template?.text[theme.targetLang];
   if (!template || source === undefined) throw new Error(`unknown command "${option.templateId}"`);
-  const item = theme.items.require(option.targetItem);
-  const resolve = targetFormResolver(theme.profile);
-  const locale = theme.targetLang;
-  const key = (s: string): string => theme.profile.normalize(s).strict;
-
-  const tokens: SentenceTile[] = [];
-  const slotWords: {
-    form: string | undefined;
-    capitalize: boolean;
-    pos: number;
-    count: number;
-  }[] = [];
-  let sentence = '';
-  for (const t of parseTemplate(source)) {
-    if (t.kind === 'text') {
-      sentence += t.text;
-      for (const w of words(t.text)) tokens.push({ text: w });
-      continue;
-    }
-    const value = resolve(item, t.form);
-    if (value === undefined) throw new Error(`"${item.id}" has no form "${t.form ?? ''}"`);
-    const text = t.capitalize ? capitalizeFirst(value, locale) : value;
-    sentence += text;
-    const slotText = words(text);
-    slotText.forEach((w, pos) => {
-      slotWords.push({
-        form: t.form,
-        capitalize: t.capitalize && pos === 0,
-        pos,
-        count: slotText.length,
-      });
-      tokens.push({ text: w, itemId: item.id });
-    });
-  }
-
-  const taken = new Set(tokens.map((t) => key(t.text)));
-  const pool: Distractor[] = [];
-  const offer = (d: Distractor): void => {
-    const k = key(d.text);
-    if (taken.has(k)) return;
-    taken.add(k);
-    pool.push(d);
-  };
-
-  // Other forms of the target, word by word (e.g. "ein" / "einem" for "einen").
-  const forms = allForms(item, theme);
-  const formWords = rng.shuffle(
-    slotWords.flatMap((sw) =>
-      forms
-        .map(words)
-        .filter((fw) => fw.length === sw.count)
-        .map((fw) => fw[sw.pos])
-        .filter((w): w is string => w !== undefined)
-        .map((w) => (sw.capitalize ? capitalizeFirst(w, locale) : w)),
-    ),
-  );
-  const formLimit = 1 + Math.round(2 * difficulty);
-  let formCount = 0;
-  for (const w of formWords) {
-    if (formCount >= formLimit) break;
-    const before = pool.length;
-    offer({ text: w, itemId: item.id, kind: 'form' });
-    if (pool.length > before) formCount++;
-  }
-
-  // Wrong verb forms from the pack.
-  for (const w of rng.shuffle(template.distractors).slice(0, difficulty >= 0.5 ? 2 : 1)) {
-    offer({ text: w, kind: 'conjugation' });
-  }
-
-  // The same form of a different target.
-  const others = commandTargets(theme.pack, template.action).filter((t) => t.itemId !== item.id);
-  const other = others.length > 0 ? rng.pick(others) : undefined;
-  const lastSlot = slotWords.at(-1);
-  if (other && lastSlot) {
-    const otherValue = resolve(theme.items.require(other.itemId), lastSlot.form);
-    const w = otherValue === undefined ? undefined : words(otherValue).at(-1);
-    if (w !== undefined) offer({ text: w, itemId: other.itemId, kind: 'other' });
-  }
-
-  return {
-    id: newId(),
-    typeId: SENTENCE_BUILDER,
-    itemIds: [item.id],
-    prompt: {
+  return tileExercise(
+    theme,
+    {
+      target: source,
       instruction: option.instruction,
-      tiles: rng.shuffle([...tokens.map((t) => t.text), ...pool.map((d) => d.text)]),
+      extraDistractors: template.distractors,
+      concepts: template.concepts,
+      alternatives: {
+        [COMMAND_SLOT]: commandTargets(theme.pack, template.action).map((t) => t.itemId),
+      },
     },
-    solution: { tokens, sentence: sentence.trim(), distractors: pool },
-    hints: [],
+    option.bindings,
+    rng,
+    newId,
     difficulty,
-  };
-}
-
-function allForms(item: LearningItem, theme: LoadedTheme): string[] {
-  if (item.kind !== 'word') return [];
-  const forms = theme.profile.inflect ? theme.profile.inflect(item) : (item.forms ?? {});
-  return [item.lemma, ...Object.values(forms)];
+  );
 }

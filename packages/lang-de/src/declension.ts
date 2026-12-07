@@ -62,7 +62,9 @@ export function nounForms(item: WordItem, features: NounFeatures): Record<string
 /**
  * All template forms of a noun:
  * `lemma`, `cite` (der Löwe), `some` (Bananen / Fleisch), `<case>.<number>` (Löwen),
- * `<case>.<number>.def` (den Löwen), `<case>.sg.indef` (einen Löwen).
+ * `<case>.<number>.def` (den Löwen), `<case>.sg.indef` (einen Löwen), and the
+ * article alone as `art.<case>.<number>.<def|indef>` (den / einen), so an
+ * adjective can go between article and noun.
  */
 export function declineNoun(item: WordItem, features: NounFeatures): Record<string, string> {
   const { gender } = features;
@@ -76,8 +78,13 @@ export function declineNoun(item: WordItem, features: NounFeatures): Record<stri
   for (const [key, form] of Object.entries(nounForms(item, features))) {
     const [c, num] = key.split('.') as [Case, GrammaticalNumber];
     out[key] = form;
-    out[`${key}.def`] = `${DEFINITE_ARTICLES[num === 'pl' ? 'pl' : gender][c]} ${form}`;
-    if (num === 'sg') out[`${key}.indef`] = `${INDEFINITE_ARTICLES[gender][c]} ${form}`;
+    const def = DEFINITE_ARTICLES[num === 'pl' ? 'pl' : gender][c];
+    out[`${key}.def`] = `${def} ${form}`;
+    out[`art.${key}.def`] = def;
+    if (num === 'sg') {
+      out[`${key}.indef`] = `${INDEFINITE_ARTICLES[gender][c]} ${form}`;
+      out[`art.${key}.indef`] = INDEFINITE_ARTICLES[gender][c];
+    }
   }
   return out;
 }

@@ -40,8 +40,8 @@ export function adjectiveStem(item: WordItem): string {
   const stored = item.forms?.stem;
   if (stored !== undefined) return stored;
   const lemma = item.lemma;
-  if (lemma.endsWith("el")) return `${lemma.slice(0, -2)}l`;
-  if (lemma.endsWith("euer")) return `${lemma.slice(0, -2)}r`;
+  if (lemma.endsWith('el')) return `${lemma.slice(0, -2)}l`;
+  if (lemma.endsWith('euer')) return `${lemma.slice(0, -2)}r`;
   return lemma.endsWith('e') ? lemma.slice(0, -1) : lemma;
 }
 

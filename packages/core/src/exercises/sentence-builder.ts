@@ -39,6 +39,8 @@ export interface SentenceBuilderSolution {
   readonly tokens: readonly SentenceTile[];
   readonly sentence: string;
   readonly distractors: readonly Distractor[];
+  /** Further concepts the sentence practises (e.g. verb-final word order); always assessed. */
+  readonly concepts?: readonly ConceptId[];
 }
 
 export type SentenceBuilderExercise = Exercise<SentenceBuilderPrompt, SentenceBuilderSolution>;
@@ -82,14 +84,25 @@ export function createSentenceBuilder(
       throw new Error('sentence-builder exercises are built from command templates');
     },
     grade(exercise, response, env) {
-      const errors = gradeSentence(exercise, response, env, severity);
+      // Order mistakes also count against the sentence's own concepts (e.g. verb-final).
+      const extra = exercise.solution.concepts ?? [];
+      const errors = gradeSentence(exercise, response, env, severity).map((e) =>
+        e.code === 'WORD_ORDER' && extra.length > 0
+          ? { ...e, concepts: [...new Set([...e.concepts, ...extra])] }
+          : e,
+      );
       const c = env.target.concepts;
       return finalizeGrade(
         {
           errors,
           expected: exercise.solution.sentence,
           normalizedResponse: response.join(' '),
-          assessedConcepts: [c.vocabulary, c.wordOrder, c.inflection],
+          assessedConcepts: [
+            c.vocabulary,
+            c.wordOrder,
+            c.inflection,
+            ...(exercise.solution.concepts ?? []),
+          ],
         },
         scoring,
       );

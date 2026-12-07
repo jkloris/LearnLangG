@@ -2,6 +2,7 @@ import { loadTheme, type LoadedTheme, type ThemePackInput } from '@sprachzoo/cor
 import { germanProfile } from '@sprachzoo/lang-de';
 import { commands } from './content/commands.js';
 import { descriptors } from './content/descriptors.js';
+import { drills } from './content/drills.js';
 import { agents, assets, balancing, resources, structures } from './content/entities.js';
 import { eventTemplates } from './content/events.js';
 import { unlockRules } from './content/unlocks.js';
@@ -22,6 +23,7 @@ export const zooPack: ThemePackInput = {
   eventTemplates,
   unlockRules,
   commands,
+  drills,
   assets,
   balancing,
 };

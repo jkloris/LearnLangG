@@ -426,9 +426,9 @@ describe('commands and rewards', () => {
 
 describe('minigame tuning', () => {
   it('gets harder and shorter as mastery grows', () => {
-    expect(minigameDifficulty(0)).toBe(0.25);
-    expect(minigameDifficulty(1)).toBeCloseTo(0.85);
-    expect(minigameTimeLimit(0.25)).toBeGreaterThan(minigameTimeLimit(0.85));
+    expect(minigameDifficulty(0)).toBe(0.45);
+    expect(minigameDifficulty(1)).toBeCloseTo(0.95);
+    expect(minigameTimeLimit(0.45)).toBeGreaterThan(minigameTimeLimit(0.95));
   });
 });
 

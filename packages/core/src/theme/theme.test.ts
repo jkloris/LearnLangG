@@ -163,14 +163,15 @@ describe('validateThemePack', () => {
     });
     expect(issuesOf(command({ xx: 'Mangxu {target:pl}', en: 'Feed the {target:pl}' }))).toEqual([]);
     expect(issuesOf(command({ xx: 'Mangxu {animal}', en: 'Feed' }))).toEqual([
-      'command "feed" (xx) uses "{animal}"; commands have only {target}',
+      'command "feed" (xx) uses undeclared slot "animal"',
+      'command "feed" declares slot "target" but never uses it',
     ]);
     expect(issuesOf(command({ xx: 'Mangxu {target:dat.pl}', en: 'Feed {target}' }))).toEqual([
-      'command "feed" (xx) {target:dat.pl}: no form for kato',
+      'command "feed" (xx) {target:dat.pl}: no "xx" form for kato',
     ]);
     expect(issuesOf(command({ xx: 'Mangxu!' }))).toEqual([
-      'command "feed" (xx) never uses {target}',
       'command "feed" has no "en" text',
+      'command "feed" declares slot "target" but never uses it',
     ]);
   });
 

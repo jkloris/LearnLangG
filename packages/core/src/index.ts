@@ -13,9 +13,11 @@ export * from './language/items.js';
 export * from './language/profile.js';
 export * from './language/word-matcher.js';
 export * from './exercises/article-picker.js';
+export * from './exercises/gap-fill.js';
 export * from './exercises/reading-comprehension.js';
 export * from './exercises/sentence-builder.js';
 export * from './exercises/translate-word.js';
+export * from './exercises/word-choice.js';
 
 // learner model
 export * from './learner/answer-log.js';
@@ -33,6 +35,7 @@ export * from './engine/language-engine.js';
 // theme packs
 export * from './theme/commands.js';
 export * from './theme/loaded-theme.js';
+export * from './theme/sentence.js';
 export * from './theme/template.js';
 export * from './theme/theme-pack.js';
 export * from './theme/unlocks.js';
@@ -46,4 +49,5 @@ export * from './game/game.js';
 export * from './game/minigame.js';
 export * from './game/rules.js';
 export * from './game/save.js';
+export * from './game/sentences.js';
 export * from './game/state.js';

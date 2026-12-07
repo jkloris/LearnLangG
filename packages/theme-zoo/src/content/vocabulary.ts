@@ -1,5 +1,5 @@
 import type { ThemePackInput } from '@sprachzoo/core';
-import { adjective, noun, phrase, type ItemInput } from './helpers.js';
+import { adjective, noun, phrase, verb, type ItemInput } from './helpers.js';
 
 // Concept ids used for tags (defined by @sprachzoo/lang-de).
 const QUESTIONS = 'syntax.questions';
@@ -150,6 +150,127 @@ export const building: ItemInput[] = [
   ),
 ];
 
+building.push(
+  noun('eingang', 'Eingang', 'm', 'Eingänge', { sg: 'entrance', pl: 'entrances' }, 'building', {
+    cefr: 'A2',
+  }),
+  noun('tierarzt', 'Tierarzt', 'm', 'Tierärzte', { sg: 'vet', pl: 'vets' }, 'building', {
+    cefr: 'A2',
+    also: ['the veterinarian'],
+  }),
+  noun('spielzeug', 'Spielzeug', 'n', null, { sg: 'toy' }, 'building', {
+    cefr: 'A2',
+    also: ['the toys'],
+  }),
+);
+
+/** Verbs for giving orders and talking about the animals. */
+export const care: ItemInput[] = [
+  verb('fuettern', 'füttern', { inf: 'feed', s: 'feeds', past: 'fed' }, 'care'),
+  verb('geben', 'geben', { inf: 'give', s: 'gives', past: 'given' }, 'care', {
+    forms: { 'pres.2sg': 'gibst', 'pres.3sg': 'gibt', 'imp.sg': 'gib', part: 'gegeben' },
+  }),
+  verb('bringen', 'bringen', { inf: 'bring', s: 'brings', past: 'brought' }, 'care', {
+    forms: { part: 'gebracht' },
+  }),
+  verb('bauen', 'bauen', { inf: 'build', s: 'builds', past: 'built' }, 'care'),
+  verb('kaufen', 'kaufen', { inf: 'buy', s: 'buys', past: 'bought' }, 'care'),
+  verb('bestellen', 'bestellen', { inf: 'order', s: 'orders', past: 'ordered' }, 'care', {
+    cefr: 'A2',
+  }),
+  verb('putzen', 'putzen', { inf: 'clean', s: 'cleans', past: 'cleaned' }, 'care', {
+    cefr: 'A2',
+  }),
+  verb('aufraeumen', 'aufräumen', { inf: 'tidy up', s: 'tidies up', past: 'tidied up' }, 'care', {
+    cefr: 'A2',
+    prefix: 'auf',
+    also: ['to clean up'],
+  }),
+  verb('reparieren', 'reparieren', { inf: 'repair', s: 'repairs', past: 'repaired' }, 'care', {
+    cefr: 'A2',
+    also: ['to fix'],
+  }),
+  verb('oeffnen', 'öffnen', { inf: 'open', s: 'opens', past: 'opened' }, 'care', { cefr: 'A2' }),
+  verb('schliessen', 'schließen', { inf: 'close', s: 'closes', past: 'closed' }, 'care', {
+    cefr: 'A2',
+    forms: { 'pres.2sg': 'schließt', part: 'geschlossen' },
+    also: ['to shut'],
+  }),
+  verb('fressen', 'fressen', { inf: 'eat', s: 'eats', past: 'eaten' }, 'care', {
+    cefr: 'A2',
+    forms: { 'pres.2sg': 'frisst', 'pres.3sg': 'frisst', 'imp.sg': 'friss', part: 'gefressen' },
+    also: ['to eat (of animals)'],
+  }),
+  verb('trinken', 'trinken', { inf: 'drink', s: 'drinks', past: 'drunk' }, 'care', {
+    forms: { part: 'getrunken' },
+  }),
+  verb('schlafen', 'schlafen', { inf: 'sleep', s: 'sleeps', past: 'slept' }, 'care', {
+    forms: { 'pres.2sg': 'schläfst', 'pres.3sg': 'schläft', part: 'geschlafen' },
+  }),
+  verb('spielen', 'spielen', { inf: 'play', s: 'plays', past: 'played' }, 'care'),
+  verb('untersuchen', 'untersuchen', { inf: 'examine', s: 'examines', past: 'examined' }, 'care', {
+    cefr: 'B1',
+    forms: { part: 'untersucht' },
+    also: ['to check'],
+  }),
+  verb('auffuellen', 'auffüllen', { inf: 'refill', s: 'refills', past: 'refilled' }, 'care', {
+    cefr: 'B1',
+    prefix: 'auf',
+    also: ['to top up', 'to fill up'],
+  }),
+  verb('einstellen', 'einstellen', { inf: 'hire', s: 'hires', past: 'hired' }, 'care', {
+    cefr: 'B1',
+    prefix: 'ein',
+    also: ['to employ'],
+  }),
+  verb('muessen', 'müssen', { inf: 'have to', s: 'has to', past: 'had to' }, 'care', {
+    cefr: 'A2',
+    concepts: ['syntax.modal-verbs'],
+    forms: {
+      'pres.1sg': 'muss',
+      'pres.2sg': 'musst',
+      'pres.3sg': 'muss',
+      'pres.1pl': 'müssen',
+      'pres.2pl': 'müsst',
+      'pres.3pl': 'müssen',
+      part: 'gemusst',
+    },
+    also: ['must'],
+  }),
+  verb('koennen', 'können', { inf: 'be able to', s: 'can', past: 'been able to' }, 'care', {
+    cefr: 'A2',
+    concepts: ['syntax.modal-verbs'],
+    forms: {
+      'pres.1sg': 'kann',
+      'pres.2sg': 'kannst',
+      'pres.3sg': 'kann',
+      'pres.1pl': 'können',
+      'pres.2pl': 'könnt',
+      'pres.3pl': 'können',
+      part: 'gekonnt',
+    },
+    also: ['can'],
+  }),
+];
+
+/** Adjectives for describing animals, food and buildings (with endings in drills). */
+export const traits: ItemInput[] = [
+  adjective('neu', 'neu', 'new', 'traits'),
+  adjective('alt', 'alt', 'old', 'traits'),
+  adjective('jung', 'jung', 'young', 'traits'),
+  adjective('gross', 'groß', 'big', 'traits', { also: ['large', 'tall'] }),
+  adjective('klein', 'klein', 'small', 'traits', { also: ['little'] }),
+  adjective('frisch', 'frisch', 'fresh', 'traits'),
+  adjective('lecker', 'lecker', 'tasty', 'traits', { cefr: 'A2', also: ['delicious'] }),
+  adjective('sauber', 'sauber', 'clean', 'traits', { cefr: 'A2' }),
+  adjective('schmutzig', 'schmutzig', 'dirty', 'traits', { cefr: 'A2' }),
+  adjective('laut', 'laut', 'loud', 'traits', { also: ['noisy'] }),
+  adjective('ruhig', 'ruhig', 'calm', 'traits', { cefr: 'A2', also: ['quiet'] }),
+  adjective('gefaehrlich', 'gefährlich', 'dangerous', 'traits', { cefr: 'A2' }),
+  adjective('teuer', 'teuer', 'expensive', 'traits', { cefr: 'A2' }),
+  adjective('schoen', 'schön', 'beautiful', 'traits', { also: ['nice', 'pretty'] }),
+];
+
 export const visitors: ItemInput[] = [
   noun('besucher', 'Besucher', 'm', 'Besucher', { sg: 'visitor', pl: 'visitors' }, 'visitors'),
   phrase('p-ausgang', 'Wo ist der Ausgang?', 'Where is the exit?', 'visitors', {
@@ -201,6 +322,8 @@ export const items: ItemInput[] = [
   ...weather,
   ...emotions,
   ...building,
+  ...care,
+  ...traits,
   ...visitors,
 ];
 
@@ -217,6 +340,16 @@ export const vocabSets: ThemePackInput['vocabSets'] = [
     id: 'building',
     name: { de: 'Bauen und Material', en: 'Building and materials' },
     itemIds: ids(building),
+  },
+  {
+    id: 'care',
+    name: { de: 'Arbeit und Pflege', en: 'Work and care (verbs)' },
+    itemIds: ids(care),
+  },
+  {
+    id: 'traits',
+    name: { de: 'Eigenschaften', en: 'Describing things (adjectives)' },
+    itemIds: ids(traits),
   },
   { id: 'visitors', name: { de: 'Besucher', en: 'Visitors' }, itemIds: ids(visitors) },
 ];

@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { ItemIdSchema, LangCodeSchema } from '../language/ids.js';
+import { ErrorCodeSchema } from '../language/grading.js';
+import { ConceptIdSchema, ItemIdSchema, LangCodeSchema } from '../language/ids.js';
 import { CefrSchema, LearningItemSchema } from '../language/items.js';
 
 /** Content ids: lowercase, digits, dashes (`gehege`, `visitor-phrases`). */
@@ -204,21 +205,49 @@ export type UnlockRule = z.infer<typeof UnlockRuleSchema>;
 export const COMMAND_ACTIONS = ['feed', 'build', 'addAgent', 'buy'] as const;
 export type CommandAction = (typeof COMMAND_ACTIONS)[number];
 
+const SlotsSchema = z.record(z.string().regex(/^[a-zA-Z][\w-]*$/u), SlotSchema);
+
 /**
  * A sentence the player builds from word tiles to give an order. `text` holds the
- * target-language sentence and the base-language instruction; both use the one
- * slot `{target}`, filled with what the action is about: the animal to feed or
- * add, the structure to build, the resource to buy. `distractors` are extra wrong
- * tiles, typically wrong verb forms (they count as conjugation slips).
+ * target-language sentence and the base-language instruction. `{target}` is what
+ * the action is about: the animal to feed or add, the structure to build, the
+ * resource to buy. Further `slots` are bound to the situation: mood words must
+ * describe the animals, food slots get something they eat. `distractors` are
+ * extra wrong tiles, typically wrong verb forms (they count as conjugation slips).
+ * `concepts` are what the sentence practises beyond words and endings (e.g.
+ * verb-final order after "weil").
  */
 export const CommandTemplateSchema = z.strictObject({
   id: ContentIdSchema,
   action: z.enum(COMMAND_ACTIONS),
   cefr: CefrSchema,
   text: LocalizedSchema,
+  slots: SlotsSchema.default({}),
+  concepts: z.array(ConceptIdSchema).default([]),
   distractors: z.array(z.string().min(1)).default([]),
 });
 export type CommandTemplate = z.infer<typeof CommandTemplateSchema>;
+
+// ---------------------------------------------------------------- grammar drills
+
+/**
+ * A grammar exercise built from a sentence. With a [gap] in the target text it
+ * is a gap-fill: `[{animal:acc.pl.def}]` asks for that form (wrong choices are
+ * other forms of the word), `[im|ins|in den]` offers fixed choices, the first
+ * one right. Without a gap the player builds the whole sentence from word
+ * tiles (word order). `code` classifies wrong fixed choices; `note` explains
+ * the rule after answering.
+ */
+export const DrillSchema = z.strictObject({
+  id: ContentIdSchema,
+  cefr: CefrSchema,
+  concept: ConceptIdSchema,
+  text: LocalizedSchema,
+  slots: SlotsSchema.default({}),
+  code: ErrorCodeSchema.optional(),
+  note: LocalizedSchema.optional(),
+});
+export type Drill = z.infer<typeof DrillSchema>;
 
 // ---------------------------------------------------------------- pack
 
@@ -236,6 +265,7 @@ export const ThemePackSchema = z.strictObject({
   eventTemplates: z.array(EventTemplateSchema),
   unlockRules: z.array(UnlockRuleSchema),
   commands: z.array(CommandTemplateSchema).default([]),
+  drills: z.array(DrillSchema).default([]),
   assets: z.record(ContentIdSchema, AssetSchema),
   /** Free-form tuning numbers read by the simulation. */
   balancing: z.record(z.string().min(1), z.number()),

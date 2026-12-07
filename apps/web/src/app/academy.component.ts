@@ -26,13 +26,23 @@ import { percent } from './presentation';
             Keep practising: 70 % earns an appeal bonus.
           }
         </p>
-        <button type="button" (click)="start()">Another session</button>
+        <div class="choices">
+          <button type="button" (click)="start('words')">Vocabulary session</button>
+          <button type="button" (click)="start('grammar')">Grammar session</button>
+        </div>
       } @else {
         <p>
-          Ten quick questions chosen from what you are about to forget, what you get wrong most, and
-          some new words.
+          <strong>Vocabulary:</strong> ten quick questions on words you are about to forget, words
+          you often get wrong, and some new ones.
         </p>
-        <button type="button" (click)="start()">Start a session</button>
+        <p>
+          <strong>Grammar:</strong> eight sentences about your zoo — cases, prepositions, adjective
+          endings, verb forms and word order — chosen from what you get wrong most.
+        </p>
+        <div class="choices">
+          <button type="button" (click)="start('words')">Vocabulary session</button>
+          <button type="button" (click)="start('grammar')">Grammar session</button>
+        </div>
       }
     </section>
   `,
@@ -48,11 +58,13 @@ export class AcademyComponent {
   readonly current = computed(() => this.plans()[this.index()]);
   readonly percent = percent;
 
-  start(): void {
+  start(kind: 'words' | 'grammar'): void {
     this.summary.set(undefined);
     this.results.set([]);
     this.index.set(0);
-    this.plans.set(this.game.core.academySession(10));
+    this.plans.set(
+      kind === 'words' ? this.game.core.academySession(10) : this.game.core.grammarSession(8),
+    );
   }
 
   next(grade: GradeResult): void {

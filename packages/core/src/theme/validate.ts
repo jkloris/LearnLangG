@@ -10,9 +10,11 @@ import {
   type FormResolver,
 } from './template.js';
 import { COMMAND_SLOT, commandTargets } from './commands.js';
+import { gapIssues, sentenceWords, splitGap, withoutGap } from './sentence.js';
 import {
   ThemePackSchema,
   type CommandTemplate,
+  type Drill,
   type EventTemplate,
   type Slot,
   type ThemePack,
@@ -69,6 +71,11 @@ class PackChecker {
       this.pack.commands.map((c) => c.id),
     );
     for (const c of this.pack.commands) this.checkCommand(c);
+    this.unique(
+      'drill',
+      this.pack.drills.map((d) => d.id),
+    );
+    for (const d of this.pack.drills) this.checkDrill(d);
     this.checkUnlocks();
     return this.issues;
   }
@@ -228,8 +235,10 @@ class PackChecker {
           this.issue(`${label} uses undeclared slot "${token.slot}"`);
           continue;
         }
+        const partners =
+          token.agree === undefined ? [undefined] : (candidates.get(token.agree) ?? []);
         const missing = (candidates.get(token.slot) ?? [])
-          .filter((item) => resolve(item, token.form) === undefined)
+          .filter((item) => partners.some((p) => resolve(item, token.form, p) === undefined))
           .map((item) => item.id);
         if (missing.length > 0) {
           const form = token.form === undefined ? token.slot : `${token.slot}:${token.form}`;
@@ -309,7 +318,82 @@ class PackChecker {
     }
   }
 
-  /** Command sentences must render for every possible target, in both languages. */
+  private slotItems(
+    where: string,
+    slots: Readonly<Record<string, Slot>>,
+  ): Map<string, LearningItem[]> {
+    const candidates = new Map<string, LearningItem[]>();
+    for (const [name, slot] of Object.entries(slots)) {
+      if ('set' in slot && !this.sets.has(slot.set)) {
+        this.issue(`${where} slot "${name}" uses unknown vocab set "${slot.set}"`);
+      }
+      const items: LearningItem[] = [];
+      for (const id of slotCandidates(slot, this.sets)) {
+        const item = this.items.get(id);
+        if (item) items.push(item);
+        else this.issue(`${where} slot "${name}" references unknown item "${id}"`);
+      }
+      candidates.set(name, items);
+    }
+    return candidates;
+  }
+
+  /**
+   * A sentence template must render for every possible slot filler, in both
+   * languages (modifiers against every filler of the slot they agree with).
+   * A [gap] is allowed in the target text only.
+   */
+  private checkSentence(
+    where: string,
+    text: Readonly<Record<string, string>>,
+    candidates: ReadonlyMap<string, readonly LearningItem[]>,
+  ): void {
+    const { target, base } = this.pack.languages;
+    for (const lang of [target, base]) {
+      const source = text[lang];
+      if (source === undefined) {
+        this.issue(`${where} has no "${lang}" text`);
+        continue;
+      }
+      const label = `${where} (${lang})`;
+      for (const s of templateSyntaxIssues(source)) this.issue(`${label}: ${s}`);
+      if (lang === target) for (const s of gapIssues(source)) this.issue(`${label}: ${s}`);
+      else if (/[[\]]/u.test(source)) this.issue(`${label}: only the target text has a [gap]`);
+      const resolve = lang === target ? targetFormResolver(this.profile) : baseFormResolver(lang);
+      for (const token of parseTemplate(withoutGap(source))) {
+        if (token.kind !== 'slot') continue;
+        const fillers = candidates.get(token.slot);
+        if (!fillers) {
+          this.issue(`${label} uses undeclared slot "${token.slot}"`);
+          continue;
+        }
+        const partners = token.agree === undefined ? [undefined] : candidates.get(token.agree);
+        if (!partners) {
+          this.issue(`${label} agrees with undeclared slot "${token.agree ?? ''}"`);
+          continue;
+        }
+        const missing = new Set<string>();
+        for (const item of fillers) {
+          for (const partner of partners) {
+            if (resolve(item, token.form, partner) === undefined) missing.add(item.id);
+          }
+        }
+        if (missing.size > 0) {
+          const form = token.form === undefined ? token.slot : `${token.slot}:${token.form}`;
+          this.issue(`${label} {${form}}: no "${lang}" form for ${[...missing].join(', ')}`);
+        }
+      }
+    }
+    const targetText = text[target];
+    if (targetText !== undefined) {
+      const used = slotsUsed(withoutGap(targetText));
+      for (const name of candidates.keys()) {
+        if (!used.has(name)) this.issue(`${where} declares slot "${name}" but never uses it`);
+      }
+    }
+  }
+
+  /** Command sentences must render for every possible target and slot filler. */
   private checkCommand(c: CommandTemplate): void {
     const where = `command "${c.id}"`;
     const targets = commandTargets(this.pack, c.action).flatMap((t) => {
@@ -317,35 +401,25 @@ class PackChecker {
       return item ? [item] : [];
     });
     if (targets.length === 0) this.issue(`${where}: nothing can be the target of "${c.action}"`);
-    const { target, base } = this.pack.languages;
-    for (const lang of [target, base]) {
-      const source = c.text[lang];
-      if (source === undefined) {
-        this.issue(`${where} has no "${lang}" text`);
-        continue;
-      }
-      for (const s of templateSyntaxIssues(source)) this.issue(`${where} (${lang}): ${s}`);
-      const resolve = lang === target ? targetFormResolver(this.profile) : baseFormResolver(lang);
-      const slots = parseTemplate(source).filter((t) => t.kind === 'slot');
-      if (lang === target && slots.length === 0) {
-        this.issue(`${where} (${lang}) never uses {${COMMAND_SLOT}}`);
-      }
-      for (const token of slots) {
-        if (token.slot !== COMMAND_SLOT) {
-          this.issue(
-            `${where} (${lang}) uses "{${token.slot}}"; commands have only {${COMMAND_SLOT}}`,
-          );
-          continue;
-        }
-        const missing = targets
-          .filter((i) => resolve(i, token.form) === undefined)
-          .map((i) => i.id);
-        if (missing.length > 0) {
-          this.issue(
-            `${where} (${lang}) {${token.slot}:${token.form ?? ''}}: no form for ${missing.join(', ')}`,
-          );
-        }
-      }
+    if (COMMAND_SLOT in c.slots) this.issue(`${where}: "${COMMAND_SLOT}" is filled by the action`);
+    const candidates = this.slotItems(where, c.slots);
+    candidates.set(COMMAND_SLOT, targets);
+    this.checkSentence(where, c.text, candidates);
+    if (/[[\]]/u.test(Object.values(c.text).join('')))
+      this.issue(`${where}: commands have no [gap]`);
+  }
+
+  private checkDrill(d: Drill): void {
+    const where = `drill "${d.id}"`;
+    this.checkSentence(where, d.text, this.slotItems(where, d.slots));
+    const source = d.text[this.pack.languages.target] ?? '';
+    const { gap } = splitGap(source);
+    if (
+      gap === undefined &&
+      Object.keys(d.slots).length === 0 &&
+      sentenceWords(source).length < 3
+    ) {
+      this.issue(`${where}: a word-order drill needs at least three words`);
     }
   }
 

@@ -58,7 +58,11 @@ export function triggerEligible(
   }
 }
 
-function matchesDescriptors(theme: LoadedTheme, item: ItemId, agent: AgentInstance): boolean {
+export function matchesDescriptors(
+  theme: LoadedTheme,
+  item: ItemId,
+  agent: AgentInstance,
+): boolean {
   return theme.pack.descriptors
     .filter((d) => d.itemId === item)
     .some((d) => {

@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal, type OnDestroy } from '@angular/core';
+import { Component, computed, inject, input, signal, type OnDestroy } from '@angular/core';
 import type {
   ActionResult,
   CommandOption,
@@ -7,11 +7,7 @@ import type {
 } from '@sprachzoo/core';
 import { GameService } from './game.service';
 import { ERROR_LABELS } from './presentation';
-
-interface Tile {
-  readonly key: number;
-  readonly text: string;
-}
+import { TileBuilderComponent } from './tile-builder.component';
 
 interface Outcome {
   readonly grade: GradeResult;
@@ -26,23 +22,30 @@ interface Outcome {
  */
 @Component({
   selector: 'app-commands',
+  imports: [TileBuilderComponent],
   template: `
     <section>
-      <h2>Commands</h2>
+      @if (!compact()) {
+        <h2>Commands</h2>
+      }
       @if (!active()) {
-        <p class="muted">
-          Give your staff orders in German. Correct sentences are carried out at once, small slips
-          take longer, and a wrong word means nobody understands you.
-        </p>
+        @if (!compact()) {
+          <p class="muted">
+            Give your staff orders in German. Correct sentences are carried out at once, small slips
+            take longer, and a wrong word means nobody understands you.
+          </p>
+        }
         @if (pending() > 0) {
           <p class="muted">{{ pending() }} order(s) in progress…</p>
         }
         @if (options().length === 0) {
-          <p class="muted">No orders possible right now. Build something first.</p>
+          <p class="muted">No orders possible right now.</p>
         }
         <div class="choices column">
           @for (o of options(); track o.id) {
-            <button type="button" (click)="start(o)">{{ o.instruction }}</button>
+            <button type="button" (click)="start(o)">
+              {{ o.instruction }} <small class="level">{{ o.cefr }}</small>
+            </button>
           }
         </div>
       } @else {
@@ -53,22 +56,11 @@ interface Outcome {
         @if (!outcome()) {
           <div class="timer"><div [style.width.%]="timeLeftPct()"></div></div>
         }
-        <div class="sentence" [class.empty]="placed().length === 0">
-          @for (t of placed(); track t.key) {
-            <button type="button" class="tile de" [disabled]="!!outcome()" (click)="unplace(t)">
-              {{ t.text }}
-            </button>
-          } @empty {
-            <span class="muted">Click the words below in the right order</span>
-          }
-        </div>
-        <div class="tiles">
-          @for (t of available(); track t.key) {
-            <button type="button" class="tile de" [disabled]="!!outcome()" (click)="place(t)">
-              {{ t.text }}
-            </button>
-          }
-        </div>
+        <app-tile-builder
+          [tiles]="a.exercise.prompt.tiles"
+          [disabled]="!!outcome()"
+          (changed)="placed.set($event)"
+        />
         @if (outcome(); as o) {
           <div class="feedback" [class]="o.grade.verdict">
             <strong [class]="o.tone">{{ o.message }}</strong>
@@ -95,7 +87,6 @@ interface Outcome {
             <button type="button" (click)="submit()" [disabled]="placed().length === 0">
               Give the order
             </button>
-            <button type="button" class="link" (click)="clear()">clear</button>
             <button type="button" class="link" (click)="close()">cancel</button>
           </div>
         }
@@ -105,21 +96,28 @@ interface Outcome {
 })
 export class CommandsComponent implements OnDestroy {
   private readonly game = inject(GameService);
+  /** Only orders about this structure (e.g. from the inspector). */
+  readonly homeUid = input<string | undefined>(undefined);
+  /** Only these actions (e.g. care orders in the morning briefing). */
+  readonly actions = input<readonly string[] | undefined>(undefined);
+  /** Without heading and explanation, for embedding. */
+  readonly compact = input(false);
+
   readonly active = signal<
     { option: CommandOption; exercise: SentenceBuilderExercise; timeLimitMs: number } | undefined
   >(undefined);
-  readonly placed = signal<readonly Tile[]>([]);
-  readonly tiles = signal<readonly Tile[]>([]);
+  readonly placed = signal<readonly string[]>([]);
   readonly outcome = signal<Outcome | undefined>(undefined);
   readonly timeLeftPct = signal(100);
-  readonly available = computed(() => {
-    const used = new Set(this.placed().map((t) => t.key));
-    return this.tiles().filter((t) => !used.has(t.key));
-  });
   readonly pending = computed(() => this.game.state()?.pending.length ?? 0);
   readonly options = computed(() => {
     this.game.state();
-    return this.game.core.commandOptions();
+    const home = this.homeUid();
+    const actions = this.actions();
+    return this.game.core
+      .commandOptions()
+      .filter((o) => home === undefined || o.homeUid === home)
+      .filter((o) => actions === undefined || actions.includes(o.action.type));
   });
 
   private started = 0;
@@ -134,7 +132,6 @@ export class CommandsComponent implements OnDestroy {
   start(option: CommandOption): void {
     const plan = this.game.core.planCommand(option);
     this.active.set({ option, exercise: plan.exercise, timeLimitMs: plan.timeLimitMs });
-    this.tiles.set(plan.exercise.prompt.tiles.map((text, key) => ({ key, text })));
     this.placed.set([]);
     this.outcome.set(undefined);
     this.submitting = false;
@@ -149,18 +146,6 @@ export class CommandsComponent implements OnDestroy {
     }, 100);
   }
 
-  place(t: Tile): void {
-    this.placed.update((p) => [...p, t]);
-  }
-
-  unplace(t: Tile): void {
-    this.placed.update((p) => p.filter((x) => x.key !== t.key));
-  }
-
-  clear(): void {
-    this.placed.set([]);
-  }
-
   async submit(): Promise<void> {
     const a = this.active();
     if (!a || this.submitting || this.outcome()) return;
@@ -169,7 +154,7 @@ export class CommandsComponent implements OnDestroy {
     const { submission, action } = await this.game.core.giveCommand(
       a.option,
       a.exercise,
-      this.placed().map((t) => t.text),
+      this.placed(),
       performance.now() - this.started,
     );
     this.game.answered();

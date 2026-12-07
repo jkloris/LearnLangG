@@ -63,7 +63,9 @@ export function conjugateVerb(item: WordItem): Record<string, string> {
   forms['imp.formal'] = base;
 
   const regularPart =
-    base.endsWith("ieren") || INSEPARABLE.test(base) ? `${stem}${linking}t` : `ge${stem}${linking}t`;
+    base.endsWith('ieren') || INSEPARABLE.test(base)
+      ? `${stem}${linking}t`
+      : `ge${stem}${linking}t`;
   forms.part = prefix + (stored.part ?? regularPart);
   return forms;
 }
