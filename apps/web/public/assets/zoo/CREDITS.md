@@ -5,11 +5,11 @@ composed or recoloured from) the packs below. Every pack is released under
 **CC0 1.0 Universal** (public domain dedication):
 https://creativecommons.org/publicdomain/zero/1.0/
 
-| Pack               | Author          | Source                                         | License | Used for                                                               |
-| ------------------ | --------------- | ---------------------------------------------- | ------- | ---------------------------------------------------------------------- |
-| Tiny Town 1.1      | Kenney          | https://kenney.nl/assets/tiny-town             | CC0     | grass, paths, trees, bushes, signpost, feed cart, shops, coin, fences  |
-| Tiny Dungeon 1.0   | Kenney          | https://kenney.nl/assets/tiny-dungeon          | CC0     | visitor, keeper, sand/earth/snow/stone ground, boardwalk, rails, chest |
-| Tiny Creatures 1.0 | Clint Bellanger | https://opengameart.org/content/tiny-creatures | CC0     | animals, rock, petting-zoo animals                                     |
+| Pack               | Author          | Source                                         | License | Used for                                                         |
+| ------------------ | --------------- | ---------------------------------------------- | ------- | ---------------------------------------------------------------- |
+| Tiny Town 1.1      | Kenney          | https://kenney.nl/assets/tiny-town             | CC0     | grass, trees, bushes, signpost, feed cart, shops, coin, fences   |
+| Tiny Dungeon 1.0   | Kenney          | https://kenney.nl/assets/tiny-dungeon          | CC0     | visitor, keeper, sand/earth/snow ground, boardwalk, rails, chest |
+| Tiny Creatures 1.0 | Clint Bellanger | https://opengameart.org/content/tiny-creatures | CC0     | animals, rock, petting-zoo animals                               |
 
 Crediting is not required by CC0; it is given here as thanks.
 

@@ -986,7 +986,8 @@ export class WorldScene extends Phaser.Scene {
       const a = area();
       const shape = this.drawToken(this.theme.pack.assets[visitorDef.sprite], visitorDef.sprite, 6);
       const start = randomPoint(a);
-      shape.setPosition(start.x, start.y).setDepth(2);
+      // Visitors are background life: small and a little see-through.
+      shape.setPosition(start.x, start.y).setDepth(2).setAlpha(0.6);
       this.visitors.push({ shape, area: a, target: randomPoint(a), speed: 40 });
     }
     // Every now and then visitors pick another stretch of path.
@@ -1000,8 +1001,8 @@ export class WorldScene extends Phaser.Scene {
   ): Phaser.GameObjects.Container {
     const c = this.add.container(0, 0);
     if (asset?.kind === 'image') {
-      // Sprites are pixel art for a whole cell: big walkers fill one, small ones three quarters.
-      const size = r >= 10 ? TILE : (TILE * 3) / 4;
+      // Sprites are pixel art for a whole cell: big walkers fill one, small ones half.
+      const size = r >= 10 ? TILE : TILE / 2;
       c.add(this.add.image(0, 0, key).setDisplaySize(size, size));
       return c;
     }

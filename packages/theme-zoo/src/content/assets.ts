@@ -32,8 +32,8 @@ export const assets: ThemePackInput['assets'] = {
   kiosk: image('kiosk', '#d94a6a'),
   'kiosk-strohdach': image('kiosk-strohdach', '#d94a6a'),
   'kiosk-ziegeldach': image('kiosk-ziegeldach', '#d94a6a'),
-  weg: image('weg', '#c9b79c'),
-  pflasterweg: image('pflasterweg', '#a9a39a'),
+  weg: { kind: 'shape', shape: 'square', color: '#c9b79c' },
+  pflasterweg: { kind: 'shape', shape: 'square', color: '#a9a39a' },
   holzsteg: image('holzsteg', '#a0703c'),
   cafe: image('cafe', '#7b4f2c'),
   'cafe-strohdach': image('cafe-strohdach', '#7b4f2c'),
@@ -63,7 +63,6 @@ export const assets: ThemePackInput['assets'] = {
   'ground-gras': image('ground-gras', '#8fc36a'),
   'ground-erde': image('ground-erde', '#9a7650'),
   'ground-sand': image('ground-sand', '#e8d394'),
-  'ground-stein': image('ground-stein', '#a3a3a3'),
   'ground-schnee': image('ground-schnee', '#f1f6fa'),
   'res-geld': image('res-geld', '#e0b000'),
   'res-futter': { kind: 'shape', shape: 'diamond', color: '#9b7b3a', label: 'F' },
@@ -71,12 +70,11 @@ export const assets: ThemePackInput['assets'] = {
   'res-wissen': { kind: 'shape', shape: 'diamond', color: '#5b6ee1', label: 'W' },
 };
 
-/** Tile per ground type (terrain id → asset); water keeps its drawn waves. */
+/** Tile per ground type (terrain id → asset); water and stone keep their drawn look. */
 export const groundSprites: Readonly<Record<string, string>> = {
   gras: 'ground-gras',
   erde: 'ground-erde',
   sand: 'ground-sand',
-  stein: 'ground-stein',
   schnee: 'ground-schnee',
 };
 
