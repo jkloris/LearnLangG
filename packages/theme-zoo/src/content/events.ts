@@ -265,7 +265,7 @@ export const eventTemplates: EventInput[] = [
     reactions: [
       reaction(
         'path',
-        'Bau einen Weg näher am Gehege',
+        'Bau einen Weg näher ans Gehege',
         'Build a path closer to the enclosure',
         true,
         [effect('resource:geld', -100)],

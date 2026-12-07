@@ -140,7 +140,7 @@ describe('case-aware wrong forms', () => {
 describe('noun form validation', () => {
   it('rejects unknown stored forms and dat.pl without plural', () => {
     expect(germanProfile.validateItem({ ...tiger, forms: { 'nom.pl': 'Tiger' } })).toEqual([
-      'item "tiger": unknown noun form "nom.pl" (allowed: acc.sg, dat.sg, gen.sg, dat.pl)',
+      'item "tiger": unknown noun form "nom.pl" (allowed: acc.sg, dat.sg, gen.sg, dat.pl, some)',
     ]);
     expect(germanProfile.validateItem({ ...futter, forms: { 'dat.pl': 'Futtern' } })).toEqual([
       'item "futter": dat.pl given for a noun without plural',

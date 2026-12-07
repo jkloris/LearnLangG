@@ -101,6 +101,14 @@ Node ≥ 22.12, npm ≥ 10. (Angular 22 would need Node ≥ 22.22.3; see ADR-002
 | `npm run dev`        | `tsc -b --watch` (rebuild packages while serving)      |
 | `npm run check`      | build + lint + test, for CI                            |
 
+After `npm run build`, `npm run sentences -w @sprachzoo/theme-zoo` writes
+`packages/theme-zoo/SENTENCES.md`: every German sentence the zoo can produce (each template
+with every allowed filler, about 6000), with translations and a rule check at the top. The
+check covers leftover placeholders, spacing, doubled words, missing contractions (in dem →
+im), sentence starts and ends, and the case after prepositions. It exits with 1 if anything
+is found. `--review <file>` also writes one sentence per template and gender pattern, for
+reading through by hand.
+
 ## Using the language engine (sketch)
 
 ```ts

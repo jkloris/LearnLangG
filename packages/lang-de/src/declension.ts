@@ -33,8 +33,10 @@ export const INDEFINITE_ARTICLES: Readonly<Record<Gender, Readonly<Record<Case, 
  * - gen.sg defaults to the lemma for feminine nouns; masculine/neuter endings vary
  *   (-s / -es / -en), so they are only available when stored
  * - nom/acc/gen plural = `features.plural`; dat.pl = plural + n unless it ends in -n or -s
+ * - some (an unspecified amount) = the plural, else the lemma; store it for nouns
+ *   with a plural that are used as a mass (Gras)
  */
-export const STORABLE_NOUN_FORMS = ['acc.sg', 'dat.sg', 'gen.sg', 'dat.pl'] as const;
+export const STORABLE_NOUN_FORMS = ['acc.sg', 'dat.sg', 'gen.sg', 'dat.pl', 'some'] as const;
 
 export function dativePlural(plural: string): string {
   return /[ns]$/u.test(plural) ? plural : `${plural}n`;
@@ -72,8 +74,9 @@ export function declineNoun(item: WordItem, features: NounFeatures): Record<stri
     lemma: item.lemma,
     cite: `${DEFINITE_ARTICLES[gender].nom} ${item.lemma}`,
     // An unspecified amount: plural for countable nouns, the noun itself otherwise
-    // (Gib den Affen Bananen / Gib den Löwen Fleisch).
-    some: features.plural ?? item.lemma,
+    // (Gib den Affen Bananen / Gib den Löwen Fleisch). A stored `some` wins, for
+    // nouns with a plural that are used as a mass (Gras, not Gräser).
+    some: item.forms?.some ?? features.plural ?? item.lemma,
   };
   for (const [key, form] of Object.entries(nounForms(item, features))) {
     const [c, num] = key.split('.') as [Case, GrammaticalNumber];

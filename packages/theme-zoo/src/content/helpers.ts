@@ -20,6 +20,11 @@ interface NounOptions extends CommonOptions {
   readonly weak?: boolean;
   /** Genitive singular for masculine/neuter nouns (des Pinguins). */
   readonly genSg?: string;
+  /**
+   * Used as a mass although it has a plural: an amount is the singular
+   * ("Gib den Zebras Gras", not "Gräser").
+   */
+  readonly mass?: boolean;
 }
 
 /**
@@ -43,6 +48,7 @@ export function noun(
     forms['gen.sg'] = plural;
   }
   if (options.genSg !== undefined) forms['gen.sg'] = options.genSg;
+  if (options.mass) forms.some = lemma;
   const concepts = [...(options.concepts ?? []), ...(options.weak ? ['grammar.n-declension'] : [])];
   return {
     kind: 'word',
@@ -53,7 +59,11 @@ export function noun(
     ...(Object.keys(forms).length > 0 ? { forms } : {}),
     translations: { en: [`the ${en.sg}`, ...(options.also ?? [])] },
     translationForms: {
-      en: { sg: en.sg, some: en.pl ?? en.sg, ...(en.pl !== undefined ? { pl: en.pl } : {}) },
+      en: {
+        sg: en.sg,
+        some: options.mass ? en.sg : (en.pl ?? en.sg),
+        ...(en.pl !== undefined ? { pl: en.pl } : {}),
+      },
     },
   };
 }

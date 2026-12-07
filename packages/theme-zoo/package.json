@@ -10,7 +10,8 @@
     }
   },
   "scripts": {
-    "content:report": "node scripts/content-report.mjs"
+    "content:report": "node scripts/content-report.mjs",
+    "sentences": "node scripts/sentences.mjs"
   },
   "dependencies": {
     "@sprachzoo/core": "0.1.0",

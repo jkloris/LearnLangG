@@ -303,10 +303,10 @@ Template: `Eine Besucherin beschwert sich: Das Essen am Kiosk ist zu teuer.`
 Template: `Die Besucher können {animal:acc.pl.def} nicht sehen.`
 
 - Die Besucher können die Löwen nicht sehen.  _(The visitors can't see the lions.)_
-  - ✓ Bau einen Weg näher am Gehege  _(Build a path closer to the enclosure)_
+  - ✓ Bau einen Weg näher ans Gehege  _(Build a path closer to the enclosure)_
   - ✗ Kauf mehr Futter  _(Buy more feed)_
 - Die Besucher können die Elefanten nicht sehen.  _(The visitors can't see the elephants.)_
-  - ✓ Bau einen Weg näher am Gehege  _(Build a path closer to the enclosure)_
+  - ✓ Bau einen Weg näher ans Gehege  _(Build a path closer to the enclosure)_
   - ✗ Kauf mehr Futter  _(Buy more feed)_
 
 ### animal-escaped (structure.breach, B1)
@@ -434,7 +434,7 @@ Template: `Ein Kind gibt {animal:dat.sg.def} eine Banane, obwohl Füttern verbot
 | dat-bring | A2 | `Wir bringen [{animal:dat.sg.def}] frisches Wasser.` | We bring the {animal:sg} fresh water. |
 | gen-enclosure | B1 | `Das Gehege [{animal:gen.pl.def}] ist sehr groß.` | The enclosure of the {animal:pl} is very big. |
 | n-declension | B1 | `Hast du heute schon [{animal:acc.sg.def}] gesehen?` | Have you seen the {animal:sg} today? |
-| article-nom-indef | A2 | `[{animal:art.nom.sg.indef}] {animal:nom.sg} schläft im Schatten.` | A {animal:sg} is sleeping in the shade. |
+| article-nom-indef | A2 | `[{^animal:art.nom.sg.indef}] {animal:nom.sg} schläft im Schatten.` | A {animal:sg} is sleeping in the shade. |
 | prep-auf-acc | B1 | `Der Affe klettert [auf den\|auf dem\|auf das] Baum.` | The monkey climbs onto the tree. |
 | prep-auf-dat | B1 | `Der Affe sitzt [auf dem\|auf den\|auf der] Baum.` | The monkey is sitting in the tree. |
 | prep-ins | A2 | `Der Tierpfleger geht [ins\|im\|in die] Gehege.` | The keeper goes into the enclosure. |

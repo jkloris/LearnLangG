@@ -53,9 +53,12 @@ export const food: ItemInput[] = [
   noun('banane', 'Banane', 'f', 'Bananen', { sg: 'banana', pl: 'bananas' }, 'food'),
   noun('apfel', 'Apfel', 'm', 'Äpfel', { sg: 'apple', pl: 'apples' }, 'food'),
   noun('heu', 'Heu', 'n', null, { sg: 'hay' }, 'food', { cefr: 'A2' }),
-  noun('gras', 'Gras', 'n', 'Gräser', { sg: 'grass', pl: 'grasses' }, 'food', { cefr: 'A2' }),
+  noun('gras', 'Gras', 'n', 'Gräser', { sg: 'grass', pl: 'grasses' }, 'food', {
+    cefr: 'A2',
+    mass: true,
+  }),
   noun('wasser', 'Wasser', 'n', null, { sg: 'water' }, 'food'),
-  noun('brot', 'Brot', 'n', 'Brote', { sg: 'bread', pl: 'loaves' }, 'food'),
+  noun('brot', 'Brot', 'n', 'Brote', { sg: 'bread', pl: 'loaves' }, 'food', { mass: true }),
   noun('karotte', 'Karotte', 'f', 'Karotten', { sg: 'carrot', pl: 'carrots' }, 'food', {
     cefr: 'A2',
   }),

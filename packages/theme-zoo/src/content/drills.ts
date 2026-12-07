@@ -106,7 +106,7 @@ export const drills: DrillInput[] = [
     'article-nom-indef',
     'A2',
     ARTICLES,
-    '[{animal:art.nom.sg.indef}] {animal:nom.sg} schläft im Schatten.',
+    '[{^animal:art.nom.sg.indef}] {animal:nom.sg} schläft im Schatten.',
     'A {animal:sg} is sleeping in the shade.',
     { slots: { animal: animals }, note: 'ein (m/n), eine (f) in the nominative.' },
   ),
