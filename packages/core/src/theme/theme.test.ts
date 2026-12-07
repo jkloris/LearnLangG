@@ -318,7 +318,10 @@ describe('unlocks', () => {
 
   it('lists unlocked entities', () => {
     const pack = loaded().pack;
-    expect(unlockedEntities(pack, state(0, 0))).toEqual({ structures: ['pordo'], agents: [] });
+    expect(unlockedEntities(pack, state(0, 0))).toMatchObject({
+      structures: ['pordo'],
+      agents: [],
+    });
   });
 });
 

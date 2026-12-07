@@ -8,6 +8,8 @@ export interface UnlockState {
   structureCount(id: string): number;
   /** Best zoo rating reached (1–5 stars); 1 if not given. */
   stars?(): number;
+  /** Whether a research project is done; false if not given. */
+  researched?(id: string): boolean;
 }
 
 export interface ConditionStatus {
@@ -24,15 +26,24 @@ export interface RuleStatus {
 }
 
 export function conditionStatus(condition: UnlockCondition, state: UnlockState): ConditionStatus {
-  const current =
-    condition.kind === 'vocabMastery'
-      ? state.vocabMastery(condition.set)
-      : condition.kind === 'resource'
-        ? state.resource(condition.resource)
-        : condition.kind === 'structureCount'
-          ? state.structureCount(condition.structure)
-          : (state.stars?.() ?? 1);
-  return { condition, current, required: condition.min, met: current >= condition.min };
+  switch (condition.kind) {
+    case 'research': {
+      const done = state.researched?.(condition.id) ? 1 : 0;
+      return { condition, current: done, required: 1, met: done === 1 };
+    }
+    case 'vocabMastery':
+      return status(condition, state.vocabMastery(condition.set), condition.min);
+    case 'resource':
+      return status(condition, state.resource(condition.resource), condition.min);
+    case 'structureCount':
+      return status(condition, state.structureCount(condition.structure), condition.min);
+    case 'rating':
+      return status(condition, state.stars?.() ?? 1, condition.min);
+  }
+}
+
+function status(condition: UnlockCondition, current: number, required: number): ConditionStatus {
+  return { condition, current, required, met: current >= required };
 }
 
 export function ruleStatus(rule: UnlockRule, state: UnlockState): RuleStatus {
@@ -40,9 +51,21 @@ export function ruleStatus(rule: UnlockRule, state: UnlockState): RuleStatus {
   return { rule, met: conditions.every((c) => c.met), conditions };
 }
 
+/** Unlock rules plus one per research project ("unlocked once researched"). */
+export function allRules(pack: ThemePack): UnlockRule[] {
+  return [
+    ...pack.unlockRules,
+    ...pack.research.map((r) => ({
+      id: `research-${r.id}`,
+      unlocks: r.unlocks,
+      requires: [{ kind: 'research' as const, id: r.id }],
+    })),
+  ];
+}
+
 /** Rules that can unlock an entity (empty = unlocked from the start). */
 export function rulesFor(pack: ThemePack, kind: EntityKind, id: string): UnlockRule[] {
-  return pack.unlockRules.filter((r) => r.unlocks.some((u) => u.kind === kind && u.id === id));
+  return allRules(pack).filter((r) => r.unlocks.some((u) => u.kind === kind && u.id === id));
 }
 
 export function isUnlocked(
@@ -58,13 +81,30 @@ export function isUnlocked(
 export interface UnlockedEntities {
   readonly structures: readonly string[];
   readonly agents: readonly string[];
+  readonly furnishings: readonly string[];
+  readonly skins: readonly string[];
+}
+
+/** Ids of every entity of a kind in the pack. */
+export function entityIds(pack: ThemePack, kind: EntityKind): string[] {
+  const list =
+    kind === 'structure'
+      ? pack.structures
+      : kind === 'agent'
+        ? pack.agents
+        : kind === 'furnishing'
+          ? pack.furnishings
+          : pack.skins;
+  return list.map((e) => e.id);
 }
 
 export function unlockedEntities(pack: ThemePack, state: UnlockState): UnlockedEntities {
+  const open = (kind: EntityKind): string[] =>
+    entityIds(pack, kind).filter((id) => isUnlocked(pack, kind, id, state));
   return {
-    structures: pack.structures
-      .filter((s) => isUnlocked(pack, 'structure', s.id, state))
-      .map((s) => s.id),
-    agents: pack.agents.filter((a) => isUnlocked(pack, 'agent', a.id, state)).map((a) => a.id),
+    structures: open('structure'),
+    agents: open('agent'),
+    furnishings: open('furnishing'),
+    skins: open('skin'),
   };
 }

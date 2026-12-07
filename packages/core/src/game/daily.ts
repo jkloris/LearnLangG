@@ -83,6 +83,27 @@ export function goalView(state: GameState, theme: LoadedTheme): GoalView | undef
   };
 }
 
+/**
+ * A short target-language news line from the pack's `announcements` (e.g.
+ * `born`: "Bei den Löwen gibt es Nachwuchs!"), about a species if given.
+ */
+export function announcement(
+  theme: LoadedTheme,
+  key: string,
+  agentDefId?: string,
+): Line | undefined {
+  const text = theme.pack.announcements[key];
+  if (!text) return undefined;
+  const animal = agentDefId === undefined ? undefined : theme.agent(agentDefId)?.itemId;
+  return render(theme, text, animal ? { animal } : {});
+}
+
+/** An achievement's title as a line (target language with translation). */
+export function achievementLine(theme: LoadedTheme, id: string): Line | undefined {
+  const a = theme.pack.achievements.find((x) => x.id === id);
+  return a ? render(theme, a.text, {}) : undefined;
+}
+
 // ------------------------------------------------------------------ directions
 
 export type Relation = 'left' | 'right' | 'behind' | 'front';

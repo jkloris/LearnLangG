@@ -1,4 +1,14 @@
 import { clamp, INITIAL_AGENT_STATS, round2, Sim } from './sim.js';
+import { lifeCycle, lifeStage, sell } from './lifecycle.js';
+import {
+  levelFactor,
+  PRICE_EFFECT,
+  setPrice,
+  sponsorIncome,
+  upgrade,
+  upgradeCost,
+} from './economy.js';
+import { checkAchievements, research, setSkin } from './progress.js';
 import type { ItemId } from '../language/ids.js';
 import type { LoadedTheme } from '../theme/loaded-theme.js';
 import type { AgentDef, Effect, EntityKind, EventTemplate } from '../theme/theme-pack.js';
@@ -58,8 +68,44 @@ export type DomainEvent =
       readonly cells: number;
     }
   | { readonly type: 'furnished'; readonly uid: string; readonly item: string }
+  | {
+      readonly type: 'upgraded';
+      readonly uid: string;
+      readonly defId: string;
+      readonly level: number;
+    }
+  | {
+      readonly type: 'achieved';
+      readonly id: string;
+      readonly reward: Readonly<Record<string, number>>;
+    }
+  | { readonly type: 'researched'; readonly id: string }
+  /** An Academy session ended: knowledge earned; `good` if it also counts as well done. */
+  | { readonly type: 'academyDone'; readonly knowledge: number; readonly good: boolean }
+  | { readonly type: 'sponsorGained'; readonly defId: string }
+  | { readonly type: 'sponsorLost'; readonly defId: string }
   | { readonly type: 'moved'; readonly uid: string; readonly resized: boolean }
   | { readonly type: 'agentAdded'; readonly uid: string; readonly defId: string }
+  | {
+      readonly type: 'agentBorn';
+      readonly uid: string;
+      readonly defId: string;
+      readonly homeUid: string;
+    }
+  | {
+      readonly type: 'agentDied';
+      readonly uid: string;
+      readonly defId: string;
+      readonly cause: 'hunger' | 'illness' | 'age';
+      readonly homeUid: string | null;
+    }
+  | {
+      readonly type: 'agentSold';
+      readonly uid: string;
+      readonly defId: string;
+      readonly price: Readonly<Record<string, number>>;
+      readonly homeUid: string | null;
+    }
   | { readonly type: 'bought'; readonly resource: string; readonly amount: number }
   | { readonly type: 'fed'; readonly homeUid: string; readonly agents: number }
   | {
@@ -135,7 +181,9 @@ export type ActionError =
   /** That size isn't possible for this structure. */
   | 'badSize'
   /** The word was not understood (a wrong answer): nothing is built or bought. */
-  | 'misunderstood';
+  | 'misunderstood'
+  /** Already at the highest level. */
+  | 'maxLevel';
 
 export type ActionResult =
   | { readonly ok: true; readonly state: GameState; readonly events: readonly DomainEvent[] }
@@ -165,6 +213,16 @@ function run(sim: Sim, action: GameAction): ActionError | null {
     }
     case 'demolish':
       return demolish(sim, action.uid);
+    case 'sell':
+      return sell(sim, action.uid);
+    case 'upgrade':
+      return upgrade(sim, action.uid, action.language);
+    case 'setPrice':
+      return setPrice(sim, action.uid, action.price);
+    case 'setSkin':
+      return setSkin(sim, action.uid, action.skin);
+    case 'research':
+      return research(sim, action.id);
     case 'addAgent':
       return addAgent(sim, action.agent, action.homeUid, action.language);
     case 'feed':
@@ -274,6 +332,7 @@ function furnish(
   const s = sim.state.structures.find((v) => v.uid === uid);
   const def = sim.theme.furnishing(itemId);
   if (!s || !def || capacityOf(sim.theme, s) === 0) return 'unknown';
+  if (!sim.unlocked('furnishing', def.id)) return 'locked';
   if (!contains(sim.theme, s, { x, y })) return 'blocked';
   const items = s.items ?? [];
   if (items.some((i) => s.x + i.x === x && s.y + i.y === y)) return 'blocked';
@@ -404,6 +463,7 @@ function addAgent(
     defId,
     homeUid: home,
     stats: { ...INITIAL_AGENT_STATS, happiness },
+    ...(def.housedIn.length > 0 ? { age: def.stats.adultAge ?? 0 } : {}),
   });
   sim.events.push({ type: 'agentAdded', uid, defId });
   return null;
@@ -721,6 +781,27 @@ function pickGoal(sim: Sim, day: number): GoalState | null {
           options.push({ ...base, bindings: {} });
         }
         break;
+      case 'academy':
+        options.push({ ...base, bindings: {} });
+        break;
+      case 'care':
+        if (residents(state, theme).length > 0) options.push({ ...base, bindings: {} });
+        break;
+      case 'upgrade':
+        if (
+          state.structures.some((s) => {
+            const cost = upgradeCost(theme, s);
+            return cost !== undefined && sim.canAfford(cost);
+          })
+        ) {
+          options.push({ ...base, bindings: {} });
+        }
+        break;
+      case 'paint':
+        if (state.structures.some((s) => theme.structure(s.defId)?.ground !== undefined)) {
+          options.push({ ...base, bindings: {} });
+        }
+        break;
     }
   }
   return options.length > 0 ? sim.rng.pick(options) : null;
@@ -748,7 +829,11 @@ function updateGoal(sim: Sim): void {
       (template.kind === 'feed' && e.type === 'fed' && speciesOf(e.homeUid) === goal.subject) ||
       (template.kind === 'orders' && e.type === 'orderUnderstood') ||
       (template.kind === 'questions' && e.type === 'questionAnswered' && e.correct) ||
-      (template.kind === 'furnish' && e.type === 'furnished');
+      (template.kind === 'furnish' && e.type === 'furnished') ||
+      (template.kind === 'academy' && e.type === 'academyDone' && e.good) ||
+      (template.kind === 'care' && e.type === 'cared') ||
+      (template.kind === 'upgrade' && e.type === 'upgraded') ||
+      (template.kind === 'paint' && e.type === 'painted');
     if (counts) goal.progress++;
   }
   if (template.kind === 'habitat') {
@@ -761,6 +846,7 @@ function updateGoal(sim: Sim): void {
   }
   if (goal.progress >= goal.required) {
     goal.done = true;
+    sim.count('goals');
     for (const [id, n] of Object.entries(template.reward)) sim.add(id, n);
     sim.events.push({
       type: 'goalCompleted',
@@ -802,13 +888,26 @@ function answerQuestion(sim: Sim, uid: string, language: LanguageOutcome): Actio
   const correct = language.severity !== 'major';
   const delta = language.severity === 'none' ? 3 : language.severity === 'minor' ? 1 : -2;
   sim.addRole('satisfaction', delta);
-  if (correct) sim.state.today.questions++;
+  if (correct) {
+    sim.state.today.questions++;
+    sim.count('questions');
+  }
   sim.events.push({ type: 'questionAnswered', uid, correct });
   return null;
 }
 
+/**
+ * After an Academy session: every right answer earns knowledge (spent on
+ * research); a good session (enough answers, mostly right) also makes the
+ * zoo a little more attractive.
+ */
 function academyReward(sim: Sim, accuracy: number, answers: number): void {
-  if (answers < 5 || accuracy < 0.7) return;
+  const knowledge = Math.round(answers * accuracy * sim.bal.knowledgePerAnswer);
+  if (knowledge > 0) sim.addRole('knowledge', knowledge);
+  const good = answers >= 5 && accuracy >= 0.7;
+  sim.count('academy');
+  sim.events.push({ type: 'academyDone', knowledge, good });
+  if (!good) return;
   const value = round2(
     Math.min(sim.bal.academyBuffCap, (sim.state.buffs.appeal ?? 0) + sim.bal.academyBuff),
   );
@@ -988,10 +1087,11 @@ function endOfDay(sim: Sim): void {
     return (
       sum +
       (sim.agentDef(a)?.stats.appeal ?? 0) *
+        (lifeStage(theme, a) === 'young' ? bal.youngAppeal : 1) *
         ((a.stats.happiness ?? 0) / 100) *
         (home?.quality ?? 1) *
         (0.5 + 0.5 * condition) *
-        (home ? habitatAppeal(state, theme, home) * reach(home) : 1)
+        (home ? habitatAppeal(state, theme, home) * reach(home) * levelFactor(home, bal) : 1)
     );
   }, 0);
   const built = state.structures.flatMap((s) => {
@@ -999,7 +1099,7 @@ function endOfDay(sim: Sim): void {
     return def ? [{ s, def, reach: reach(s) }] : [];
   });
   const attractionAppeal = built.reduce(
-    (sum, b) => sum + (b.def.stats.appeal ?? 0) * b.s.quality * b.reach,
+    (sum, b) => sum + (b.def.stats.appeal ?? 0) * b.s.quality * b.reach * levelFactor(b.s, bal),
     0,
   );
   const appeal = animalAppeal + attractionAppeal;
@@ -1013,10 +1113,34 @@ function endOfDay(sim: Sim): void {
             (1 + (state.buffs.appeal ?? 0)),
         );
   const shopIncome = built.reduce(
-    (sum, b) => sum + visitors * 0.5 * (b.def.stats.incomePerVisitor ?? 0) * b.reach,
+    (sum, b) =>
+      sum +
+      visitors *
+        0.5 *
+        (b.def.stats.incomePerVisitor ?? 0) *
+        b.reach *
+        levelFactor(b.s, bal) *
+        PRICE_EFFECT[b.s.price ?? 'normal'].income,
     0,
   );
-  const income = Math.round(visitors * bal.ticketPrice + shopIncome);
+  // Donations: happy visitors give more.
+  const donations = built.reduce(
+    (sum, b) =>
+      sum +
+      visitors *
+        (b.def.stats.donation ?? 0) *
+        (satisfaction / 100) ** 2 *
+        b.reach *
+        levelFactor(b.s, bal),
+    0,
+  );
+  const breakdown = {
+    tickets: Math.round(visitors * bal.ticketPrice),
+    shops: Math.round(shopIncome),
+    donations: Math.round(donations),
+    sponsors: Math.round(sponsorIncome(sim)),
+  };
+  const income = Object.values(breakdown).reduce((a, b) => a + b, 0);
   sim.addRole('money', income);
 
   // Satisfaction drifts toward what the zoo offers.
@@ -1027,7 +1151,15 @@ function endOfDay(sim: Sim): void {
         : residentList.reduce((sum, a) => sum + (a.stats.happiness ?? 0), 0) / residentList.length;
     const amenities = Math.min(
       20,
-      built.reduce((sum, b) => sum + (b.def.stats.satisfaction ?? 0) * 5 * b.reach, 0),
+      built.reduce(
+        (sum, b) =>
+          sum +
+          ((b.def.stats.satisfaction ?? 0) * levelFactor(b.s, bal) +
+            (b.s.price ? PRICE_EFFECT[b.s.price].satisfaction : 0)) *
+            5 *
+            b.reach,
+        0,
+      ),
     );
     // Nice paths (paved, boardwalks) make the visit more pleasant.
     const paths = built.filter((b) => b.def.category === 'path' && b.reach === 1);
@@ -1039,13 +1171,16 @@ function endOfDay(sim: Sim): void {
     sim.add(satisfactionDef.id, (target - satisfaction) * 0.2);
   }
 
-  // Occasional illness.
+  // Occasional illness; then the life cycle (age, deaths, young).
   for (const a of residentList) {
     if (sim.rng.next() < bal.sicknessChancePerDay)
       a.stats.health = clamp((a.stats.health ?? 0) - 45);
   }
+  lifeCycle(sim);
+  sim.count('visitors', visitors);
+  sim.count('earned', income);
 
-  const report = { day, visitors, income, expenses: round2(expenses) };
+  const report = { day, visitors, income, expenses: round2(expenses), breakdown };
   state.history.push(report);
   if (state.history.length > 30) state.history.shift();
   sim.events.push({ type: 'dayEnded', ...report });
@@ -1080,6 +1215,9 @@ export function applyAction(state: GameState, action: GameAction, ctx: SimContex
   if (error) return { ok: false, error };
   sim.checkUnlocks();
   updateGoal(sim);
+  checkAchievements(sim);
+  // Achievements may pay knowledge or money: that can unlock more.
+  sim.checkUnlocks();
   return { ok: true, state: sim.finish(), events: sim.events };
 }
 
@@ -1113,10 +1251,12 @@ export function applyCommand(
   }
   if (language.severity !== 'major') {
     sim.state.today.orders++;
+    sim.count('orders');
     sim.events.push({ type: 'orderUnderstood' });
   }
   sim.checkUnlocks();
   updateGoal(sim);
+  checkAchievements(sim);
   return { ok: true, state: sim.finish(), events: sim.events };
 }
 
@@ -1124,7 +1264,12 @@ export function applyCommand(
 export function initializeUnlocks(state: GameState, ctx: SimContext): GameState {
   const sim = new Sim(cloneState(state), ctx);
   const now = unlockedEntities(ctx.theme.pack, sim.unlockState());
-  sim.state.unlocked = { structures: [...now.structures], agents: [...now.agents] };
+  sim.state.unlocked = {
+    structures: [...now.structures],
+    agents: [...now.agents],
+    furnishings: [...now.furnishings],
+    skins: [...now.skins],
+  };
   return sim.finish();
 }
 

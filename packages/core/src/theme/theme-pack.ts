@@ -46,7 +46,8 @@ export type Asset = z.infer<typeof AssetSchema>;
 // Every entity is named by a learning item, so names are vocabulary too.
 
 /** What the simulation uses a resource for. At most one resource per role. */
-export const RESOURCE_ROLES = ['money', 'food', 'satisfaction'] as const;
+/** `knowledge`: earned by learning (Academy, achievements), spent on research. */
+export const RESOURCE_ROLES = ['money', 'food', 'satisfaction', 'knowledge'] as const;
 export type ResourceRole = (typeof RESOURCE_ROLES)[number];
 
 export const ResourceDefSchema = z.strictObject({
@@ -90,7 +91,8 @@ export const StructureDefSchema = z.strictObject({
    * `feedAssist` (> 0: residents of the zoo get hungry 30 % slower),
    * `incomePerVisitor` (shops), `satisfaction` (added to the satisfaction target),
    * `appeal` (attractions: draws visitors like animals do),
-   * `comfort` (paths: nicer paths make visitors more satisfied).
+   * `comfort` (paths: nicer paths make visitors more satisfied),
+   * `donation` (money per visitor, more when they are satisfied).
    * Everything but paths and food stands works fully only when a path connects it to the entrance.
    */
   stats: StatsSchema,
@@ -149,7 +151,11 @@ export const AgentDefSchema = z.strictObject({
   /** Learning items for what it consumes (e.g. food words). */
   consumes: z.array(ItemIdSchema),
   sprite: ContentIdSchema,
-  /** Read by name: `appeal` (residents: draws visitors), `carePerDay` (staff: care orders per day). */
+  /**
+   * Read by name: `appeal` (residents: draws visitors), `carePerDay` (staff: care
+   * orders per day); residents' life cycle in days: `adultAge`, `lifespan`,
+   * `breedChance` (daily, for a home with two grown-ups in good shape).
+   */
   stats: StatsSchema,
   /** Residents: what their habitat should offer. */
   needs: NeedsSchema.optional(),
@@ -242,10 +248,12 @@ export const UnlockConditionSchema = z.discriminatedUnion('kind', [
   }),
   /** The best zoo rating reached (stars). */
   z.strictObject({ kind: z.literal('rating'), min: z.number().int().min(1).max(5) }),
+  /** A research project done (bought with knowledge earned by learning). */
+  z.strictObject({ kind: z.literal('research'), id: ContentIdSchema }),
 ]);
 export type UnlockCondition = z.infer<typeof UnlockConditionSchema>;
 
-export const ENTITY_KINDS = ['structure', 'agent'] as const;
+export const ENTITY_KINDS = ['structure', 'agent', 'furnishing', 'skin'] as const;
 export type EntityKind = (typeof ENTITY_KINDS)[number];
 
 /** All conditions must hold. An entity is unlocked if any rule naming it holds; unnamed entities start unlocked. */
@@ -255,6 +263,49 @@ export const UnlockRuleSchema = z.strictObject({
   requires: z.array(UnlockConditionSchema).min(1),
 });
 export type UnlockRule = z.infer<typeof UnlockRuleSchema>;
+
+/**
+ * A research project: paid with resources (typically knowledge from the
+ * Academy), it unlocks entities, e.g. new species, furnishings or skins.
+ * `requires` must hold before it can be started.
+ */
+export const ResearchSchema = z.strictObject({
+  id: ContentIdSchema,
+  unlocks: z.array(z.strictObject({ kind: z.enum(ENTITY_KINDS), id: ContentIdSchema })).min(1),
+  cost: AmountsSchema,
+  requires: z.array(UnlockConditionSchema).default([]),
+});
+export type Research = z.infer<typeof ResearchSchema>;
+
+/** Another look for some structures (a fence, a roof), named by a word. */
+export const SkinSchema = z.strictObject({
+  id: ContentIdSchema,
+  itemId: ItemIdSchema,
+  /** Structure ids it can be used on. */
+  appliesTo: z.array(ContentIdSchema).min(1),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/u),
+  /** Second colour (fence posts, roof). */
+  accent: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/u)
+    .optional(),
+  cost: AmountsSchema.default({}),
+});
+export type Skin = z.infer<typeof SkinSchema>;
+
+/**
+ * A milestone with a target-language title: reached when `metric` ≥ `min`.
+ * Metrics: see `metricValue` (e.g. `species`, `stars`, `counter.births`).
+ */
+export const AchievementSchema = z.strictObject({
+  id: ContentIdSchema,
+  metric: z.string().regex(/^[a-z]+(\.[a-zA-Z0-9-]+)?$/u),
+  min: z.number(),
+  reward: AmountsSchema.default({}),
+  cefr: CefrSchema,
+  text: LocalizedSchema,
+});
+export type Achievement = z.infer<typeof AchievementSchema>;
 
 // ---------------------------------------------------------------- commands
 
@@ -354,10 +405,26 @@ export type ReportTemplate = z.infer<typeof ReportTemplateSchema>;
  * - `questions`: answer `count` visitor questions
  * - `habitat`: make a resident species' habitat good (score ≥ 0.8, `{target}`)
  * - `furnish`: put `count` furnishings into enclosures
+ * - `academy`: finish `count` Academy sessions well
+ * - `care`: give `count` care orders (water, cleaning, vet …)
+ * - `upgrade`: upgrade a building
+ * - `paint`: change the ground of an enclosure
  */
 export const GoalTemplateSchema = z.strictObject({
   id: ContentIdSchema,
-  kind: z.enum(['build', 'addAgent', 'feed', 'orders', 'questions', 'habitat', 'furnish']),
+  kind: z.enum([
+    'build',
+    'addAgent',
+    'feed',
+    'orders',
+    'questions',
+    'habitat',
+    'furnish',
+    'academy',
+    'care',
+    'upgrade',
+    'paint',
+  ]),
   target: ContentIdSchema.optional(),
   count: z.number().int().positive().default(1),
   reward: AmountsSchema,
@@ -416,6 +483,14 @@ export const ThemePackSchema = z.strictObject({
   reports: z.array(ReportTemplateSchema).default([]),
   goals: z.array(GoalTemplateSchema).default([]),
   directions: DirectionsSchema.optional(),
+  research: z.array(ResearchSchema).default([]),
+  skins: z.array(SkinSchema).default([]),
+  achievements: z.array(AchievementSchema).default([]),
+  /**
+   * Short target-language news with slot {animal}: keys `born`, `died`,
+   * `sold`, `sponsor`, `upgraded`. Shown when it happens, so even news is reading.
+   */
+  announcements: z.record(ContentIdSchema, LocalizedSchema).default({}),
   assets: z.record(ContentIdSchema, AssetSchema),
   /** Free-form tuning numbers read by the simulation. */
   balancing: z.record(z.string().min(1), z.number()),

@@ -45,6 +45,11 @@ describe('zoo theme pack', () => {
       'affe',
       'giraffe',
       'zebra',
+      'papagei',
+      'krokodil',
+      'tiger',
+      'baer',
+      'nashorn',
     ]);
     expect(theme.pack.structures.map((s) => s.id)).toEqual([
       'gehege',
@@ -60,13 +65,22 @@ describe('zoo theme pack', () => {
       'bank',
       'toilette',
       'wegweiser',
+      'spendenbox',
       'weg',
       'pflasterweg',
       'holzsteg',
     ]);
     expect(theme.pack.terrains.length).toBe(6);
     expect(theme.pack.furnishings.length).toBe(8);
-    expect(theme.pack.resources.map((r) => r.id)).toEqual(['geld', 'futter', 'zufriedenheit']);
+    expect(theme.pack.resources.map((r) => r.id)).toEqual([
+      'geld',
+      'wissen',
+      'futter',
+      'zufriedenheit',
+    ]);
+    expect(theme.pack.research.length).toBeGreaterThanOrEqual(10);
+    expect(theme.pack.skins.length).toBe(5);
+    expect(theme.pack.achievements.length).toBeGreaterThanOrEqual(15);
     expect(theme.pack.eventTemplates.length).toBeGreaterThanOrEqual(15);
     for (const set of theme.pack.vocabSets) {
       expect(set.itemIds.length, set.id).toBeGreaterThanOrEqual(10);

@@ -13,6 +13,7 @@ import { COMMAND_SLOT, commandTargets } from './commands.js';
 import { gapIssues, sentenceWords, splitGap, withoutGap } from './sentence.js';
 import {
   ThemePackSchema,
+  type EntityKind,
   type CommandTemplate,
   type Directions,
   type Drill,
@@ -587,17 +588,57 @@ class PackChecker {
   }
 
   private checkUnlocks(): void {
+    const pack = this.pack;
     this.unique(
       'unlock rule',
-      this.pack.unlockRules.map((r) => r.id),
+      pack.unlockRules.map((r) => r.id),
     );
-    for (const rule of this.pack.unlockRules) {
-      const where = `unlock rule "${rule.id}"`;
+    const research = this.unique(
+      'research',
+      pack.research.map((r) => r.id),
+    );
+    const skins = this.unique(
+      'skin',
+      pack.skins.map((s) => s.id),
+    );
+    const known: Record<EntityKind, ReadonlySet<string>> = {
+      structure: this.structures,
+      agent: this.agents,
+      furnishing: new Set(pack.furnishings.map((f) => f.id)),
+      skin: skins,
+    };
+    const amounts = (where: string, values: Readonly<Record<string, number>>): void => {
+      for (const key of Object.keys(values)) {
+        if (!this.resources.has(key)) this.issue(`${where} references unknown resource "${key}"`);
+      }
+    };
+    for (const s of pack.skins) {
+      const where = `skin "${s.id}"`;
+      if (!this.items.has(s.itemId)) this.issue(`${where} references unknown item "${s.itemId}"`);
+      for (const id of s.appliesTo) {
+        if (!this.structures.has(id)) this.issue(`${where} applies to unknown structure "${id}"`);
+      }
+      amounts(where, s.cost);
+    }
+    for (const a of pack.achievements) amounts(`achievement "${a.id}"`, a.reward);
+    this.unique(
+      'achievement',
+      pack.achievements.map((a) => a.id),
+    );
+    const rules = [
+      ...pack.unlockRules.map((r) => ({ where: `unlock rule "${r.id}"`, ...r })),
+      ...pack.research.map((r) => ({ where: `research "${r.id}"`, ...r })),
+    ];
+    for (const r of pack.research) amounts(`research "${r.id}"`, r.cost);
+    for (const rule of rules) {
+      const where = rule.where;
       for (const u of rule.unlocks) {
-        const known = u.kind === 'structure' ? this.structures : this.agents;
-        if (!known.has(u.id)) this.issue(`${where} unlocks unknown ${u.kind} "${u.id}"`);
+        if (!known[u.kind].has(u.id)) this.issue(`${where} unlocks unknown ${u.kind} "${u.id}"`);
       }
       for (const c of rule.requires) {
+        if (c.kind === 'research' && !research.has(c.id)) {
+          this.issue(`${where} requires unknown research "${c.id}"`);
+        }
         if (c.kind === 'vocabMastery' && !this.sets.has(c.set)) {
           this.issue(`${where} requires unknown vocab set "${c.set}"`);
         }

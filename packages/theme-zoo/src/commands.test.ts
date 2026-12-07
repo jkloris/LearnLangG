@@ -32,6 +32,7 @@ const builder = createSentenceBuilder();
 
 function zooWithLion(): GameState {
   let s = initializeUnlocks(createInitialState(theme, 3), ctx);
+  s = { ...s, resources: { ...s.resources, geld: 30000 } };
   for (const action of [
     { type: 'build', structure: 'gehege', x: 0, y: 0 },
     { type: 'addAgent', agent: 'loewe', homeUid: 's1' },

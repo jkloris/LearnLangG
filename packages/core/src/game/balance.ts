@@ -43,6 +43,29 @@ export interface Balance {
   readonly unconnectedFactor: number;
   /** Moving a structure costs this share of its building cost. */
   readonly moveShare: number;
+  /** Parents' mean happiness and health needed for young. */
+  readonly breedMinHappiness: number;
+  readonly breedMinHealth: number;
+  /** Daily chance of dying once older than the species' lifespan. */
+  readonly oldAgeDeathChance: number;
+  /** Satisfaction lost when a resident dies. */
+  readonly deathPenalty: number;
+  /** Young residents draw this much more interest from visitors. */
+  readonly youngAppeal: number;
+  /** Share of the purchase price paid for a resident: young, grown up, old. */
+  readonly saleYoung: number;
+  readonly saleAdult: number;
+  readonly saleOld: number;
+  /** Upgrades: cost = building cost × upgradeCost × current level; each level adds levelBonus to what it does. */
+  readonly upgradeCost: number;
+  readonly levelBonus: number;
+  readonly maxLevel: number;
+  /** Sponsors: a species whose home scores and who are happy enough brings money per appeal point daily. */
+  readonly sponsorHabitat: number;
+  readonly sponsorHappiness: number;
+  readonly sponsorPerAppeal: number;
+  /** Knowledge per right Academy answer. */
+  readonly knowledgePerAnswer: number;
   lowThreshold(resourceId: string): number;
   /** Money per unit, or undefined if the resource can't be bought. */
   price(resourceId: string): number | undefined;
@@ -83,6 +106,21 @@ export function balanceOf(pack: ThemePack): Balance {
     questionChancePerDay: n('question.chancePerDay', 2),
     questionLifetimeTicks: n('question.lifetimeTicks', 12),
     routineAfter: n('routine.after', 3),
+    breedMinHappiness: n('breed.minHappiness', 55),
+    breedMinHealth: n('breed.minHealth', 60),
+    oldAgeDeathChance: n('age.deathChance', 0.25),
+    deathPenalty: n('death.satisfactionPenalty', 5),
+    youngAppeal: n('young.appeal', 1.5),
+    saleYoung: n('sale.young', 0.8),
+    saleAdult: n('sale.adult', 0.5),
+    saleOld: n('sale.old', 0.15),
+    upgradeCost: n('upgrade.costFactor', 0.6),
+    levelBonus: n('upgrade.levelBonus', 0.25),
+    maxLevel: n('upgrade.maxLevel', 3),
+    sponsorHabitat: n('sponsor.minHabitat', 0.8),
+    sponsorHappiness: n('sponsor.minHappiness', 65),
+    sponsorPerAppeal: n('sponsor.perAppeal', 8),
+    knowledgePerAnswer: n('academy.knowledgePerAnswer', 1),
     lowThreshold: (id) => n(`resource.lowThreshold.${id}`, 0),
     price: (id) => b[`resource.price.${id}`],
   };

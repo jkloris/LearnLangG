@@ -51,6 +51,8 @@ function ok(r: ActionResult): GameState {
 
 function startedZoo(): GameState {
   let s = initializeUnlocks(createInitialState(theme, 11), ctx);
+  // a zoo some days in: more money than at the start
+  s = { ...s, resources: { ...s.resources, geld: 30000 } };
   const act = (a: GameAction): void => {
     s = ok(applyAction(s, a, ctx));
   };
@@ -524,7 +526,10 @@ function never(): never {
 }
 
 describe('needs and progress', () => {
-  const fresh = (): GameState => initializeUnlocks(createInitialState(theme, 4), ctx);
+  const fresh = (): GameState => {
+    const s = initializeUnlocks(createInitialState(theme, 4), ctx);
+    return { ...s, resources: { ...s.resources, geld: 30000 } };
+  };
   const lions = (): GameState => {
     let s = ok(applyAction(fresh(), { type: 'build', structure: 'gehege', x: 0, y: 0 }, ctx));
     s = ok(applyAction(s, { type: 'addAgent', agent: 'loewe', homeUid: 's1' }, ctx));

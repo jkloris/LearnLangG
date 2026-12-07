@@ -15,6 +15,9 @@ export const LanguageOutcomeSchema = z.strictObject({
 });
 export type LanguageOutcome = z.infer<typeof LanguageOutcomeSchema>;
 
+export const PRICE_LEVELS = ['low', 'normal', 'high'] as const;
+export type PriceLevel = (typeof PRICE_LEVELS)[number];
+
 export const StructureInstanceSchema = z.strictObject({
   uid: Uid,
   defId: z.string().min(1),
@@ -33,6 +36,12 @@ export const StructureInstanceSchema = z.strictObject({
   items: z
     .array(z.strictObject({ defId: z.string().min(1), x: NonNegInt, y: NonNegInt }))
     .optional(),
+  /** Upgrade level, 1 (as built) and up: everything it does works a bit better. */
+  level: Int.min(1).optional(),
+  /** Shops: price level (cheaper pleases visitors, dearer earns more). */
+  price: z.enum(PRICE_LEVELS).optional(),
+  /** Look chosen from the unlocked skins (else the default). */
+  skin: z.string().min(1).optional(),
 });
 export type StructureInstance = z.infer<typeof StructureInstanceSchema>;
 
@@ -42,6 +51,8 @@ export const AgentInstanceSchema = z.strictObject({
   defId: z.string().min(1),
   homeUid: Uid.nullable(),
   stats: z.record(z.string(), z.number()),
+  /** Age in days (residents). Missing in older saves: counted as just grown up. */
+  age: NonNegInt.optional(),
 });
 export type AgentInstance = z.infer<typeof AgentInstanceSchema>;
 
@@ -62,6 +73,8 @@ export const DayReportSchema = z.strictObject({
   visitors: NonNegInt,
   income: z.number(),
   expenses: z.number(),
+  /** Where the income came from, e.g. tickets, shops, donations, sponsors. */
+  breakdown: z.record(z.string(), z.number()).optional(),
 });
 export type DayReport = z.infer<typeof DayReportSchema>;
 
@@ -153,6 +166,19 @@ export const GameActionSchema = z.discriminatedUnion('type', [
   }),
   z.strictObject({ type: z.literal('unfurnish'), uid: Uid, x: NonNegInt, y: NonNegInt }),
   z.strictObject({ type: z.literal('demolish'), uid: Uid }),
+  /** Raises a structure's level (a quiz on its name first, like building). */
+  z.strictObject({
+    type: z.literal('upgrade'),
+    uid: Uid,
+    language: LanguageOutcomeSchema.optional(),
+  }),
+  z.strictObject({ type: z.literal('setPrice'), uid: Uid, price: z.enum(PRICE_LEVELS) }),
+  /** A new look for a structure (an unlocked skin), or back to the default (null). */
+  z.strictObject({ type: z.literal('setSkin'), uid: Uid, skin: z.string().min(1).nullable() }),
+  /** Starts (and finishes) a research project, paying its cost. */
+  z.strictObject({ type: z.literal('research'), id: z.string().min(1) }),
+  /** Sells a resident to another zoo (the price depends on age and health). */
+  z.strictObject({ type: z.literal('sell'), uid: Uid }),
   z.strictObject({
     type: z.literal('addAgent'),
     agent: z.string().min(1),
@@ -229,7 +255,12 @@ export const GameStateSchema = z.strictObject({
   events: z.array(ActiveEventSchema),
   /** Permanent bonuses, e.g. `appeal` from Academy training. */
   buffs: z.record(z.string(), z.number()),
-  unlocked: z.strictObject({ structures: z.array(z.string()), agents: z.array(z.string()) }),
+  unlocked: z.strictObject({
+    structures: z.array(z.string()),
+    agents: z.array(z.string()),
+    furnishings: z.array(z.string()).default([]),
+    skins: z.array(z.string()).default([]),
+  }),
   history: z.array(DayReportSchema),
   pending: z.array(PendingCommandSchema),
   // Added later; defaults keep older saves loadable.
@@ -250,6 +281,14 @@ export const GameStateSchema = z.strictObject({
   /** Zoo rating (1–5 stars), updated each evening, and the best ever reached (opens land). */
   stars: Int.min(1).max(5).default(1),
   bestStars: Int.min(1).max(5).default(1),
+  /** Running totals for achievements and statistics (births, visitors, sales…). */
+  counters: z.record(z.string(), z.number()).default({}),
+  /** Species with sponsors (they pay a little every day while their home is good). */
+  sponsored: z.array(z.string()).default([]),
+  /** Research projects done. */
+  researched: z.array(z.string()).default([]),
+  /** Achievements reached. */
+  achievements: z.array(z.string()).default([]),
 });
 export type GameState = z.infer<typeof GameStateSchema>;
 /** A state as stored (older saves may lack the newer fields). */
@@ -267,7 +306,7 @@ export function createInitialState(theme: LoadedTheme, seed: number): GameState 
     agents: [],
     events: [],
     buffs: {},
-    unlocked: { structures: [], agents: [] },
+    unlocked: { structures: [], agents: [], furnishings: [], skins: [] },
     history: [],
     pending: [],
     workToday: 0,
@@ -279,6 +318,10 @@ export function createInitialState(theme: LoadedTheme, seed: number): GameState 
     practice: {},
     stars: 1,
     bestStars: 1,
+    counters: {},
+    sponsored: [],
+    researched: [],
+    achievements: [],
   };
 }
 

@@ -87,14 +87,28 @@ export class Sim {
       resource: (id) => this.state.resources[id] ?? 0,
       structureCount: (id) => this.state.structures.filter((s) => s.defId === id).length,
       stars: () => this.state.bestStars,
+      researched: (id) => this.state.researched.includes(id),
     };
+  }
+
+  /** The state's list of unlocked entities of a kind. */
+  unlockedList(kind: EntityKind): string[] {
+    const u = this.state.unlocked;
+    return kind === 'structure'
+      ? u.structures
+      : kind === 'agent'
+        ? u.agents
+        : kind === 'furnishing'
+          ? u.furnishings
+          : u.skins;
   }
 
   /** Unlocks are permanent: forgetting words later doesn't take them away. */
   unlocked(kind: EntityKind, id: string): boolean {
-    const known =
-      kind === 'structure' ? this.state.unlocked.structures : this.state.unlocked.agents;
-    return known.includes(id) || isUnlocked(this.theme.pack, kind, id, this.unlockState());
+    return (
+      this.unlockedList(kind).includes(id) ||
+      isUnlocked(this.theme.pack, kind, id, this.unlockState())
+    );
   }
 
   /** Records newly unlocked gated entities (those named by an unlock rule). */
@@ -109,8 +123,10 @@ export class Sim {
         }
       }
     };
-    report('structure', now.structures, this.state.unlocked.structures);
-    report('agent', now.agents, this.state.unlocked.agents);
+    report('structure', now.structures, this.unlockedList('structure'));
+    report('agent', now.agents, this.unlockedList('agent'));
+    report('furnishing', now.furnishings, this.unlockedList('furnishing'));
+    report('skin', now.skins, this.unlockedList('skin'));
   }
 
   structureDef(s: StructureInstance): StructureDef | undefined {
@@ -119,6 +135,11 @@ export class Sim {
 
   agentDef(a: AgentInstance): AgentDef | undefined {
     return this.theme.agent(a.defId);
+  }
+
+  /** Adds to a running total (achievements, statistics). */
+  count(key: string, n = 1): void {
+    this.state.counters[key] = round2((this.state.counters[key] ?? 0) + n);
   }
 
   occupants(homeUid: string): AgentInstance[] {

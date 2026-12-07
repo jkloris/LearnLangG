@@ -426,6 +426,92 @@ export const visitors: ItemInput[] = [
   }),
 ];
 
+/** Running the zoo: research, looks (skins), money matters and new life. */
+export const zooLife: ItemInput[] = [
+  noun('wissen', 'Wissen', 'n', null, { sg: 'knowledge' }, 'building', {
+    cefr: 'A2',
+    genSg: 'Wissens',
+  }),
+  noun(
+    'forschung',
+    'Forschung',
+    'f',
+    'Forschungen',
+    { sg: 'research', pl: 'research' },
+    'building',
+    {
+      cefr: 'B1',
+    },
+  ),
+  noun(
+    'spendenbox',
+    'Spendenbox',
+    'f',
+    'Spendenboxen',
+    { sg: 'donation box', pl: 'donation boxes' },
+    'building',
+    { cefr: 'B1' },
+  ),
+  noun('hecke', 'Hecke', 'f', 'Hecken', { sg: 'hedge', pl: 'hedges' }, 'building', { cefr: 'A2' }),
+  noun(
+    'steinmauer',
+    'Steinmauer',
+    'f',
+    'Steinmauern',
+    { sg: 'stone wall', pl: 'stone walls' },
+    'building',
+    { cefr: 'A2' },
+  ),
+  noun(
+    'bambuszaun',
+    'Bambuszaun',
+    'm',
+    'Bambuszäune',
+    { sg: 'bamboo fence', pl: 'bamboo fences' },
+    'building',
+    { cefr: 'B1' },
+  ),
+  noun(
+    'strohdach',
+    'Strohdach',
+    'n',
+    'Strohdächer',
+    { sg: 'thatched roof', pl: 'thatched roofs' },
+    'building',
+    { cefr: 'B1', genSg: 'Strohdachs', also: ['the straw roof'] },
+  ),
+  noun(
+    'ziegeldach',
+    'Ziegeldach',
+    'n',
+    'Ziegeldächer',
+    { sg: 'tiled roof', pl: 'tiled roofs' },
+    'building',
+    { cefr: 'B1', genSg: 'Ziegeldachs', also: ['the tile roof'] },
+  ),
+  noun('nachwuchs', 'Nachwuchs', 'm', null, { sg: 'offspring' }, 'building', {
+    cefr: 'B1',
+    genSg: 'Nachwuchses',
+    also: ['the young', 'the babies'],
+  }),
+  noun(
+    'patenschaft',
+    'Patenschaft',
+    'f',
+    'Patenschaften',
+    { sg: 'sponsorship', pl: 'sponsorships' },
+    'building',
+    { cefr: 'B1' },
+  ),
+  noun('preis', 'Preis', 'm', 'Preise', { sg: 'price', pl: 'prices' }, 'building', {
+    genSg: 'Preises',
+  }),
+  noun('erfolg', 'Erfolg', 'm', 'Erfolge', { sg: 'success', pl: 'successes' }, 'building', {
+    cefr: 'A2',
+    genSg: 'Erfolgs',
+  }),
+];
+
 const ids = (items: readonly ItemInput[]): string[] => items.map((i) => i.id);
 
 export const items: ItemInput[] = [
@@ -438,6 +524,7 @@ export const items: ItemInput[] = [
   ...care,
   ...traits,
   ...visitors,
+  ...zooLife,
 ];
 
 export const vocabSets: ThemePackInput['vocabSets'] = [
@@ -470,4 +557,9 @@ export const vocabSets: ThemePackInput['vocabSets'] = [
     itemIds: ids(traits),
   },
   { id: 'visitors', name: { de: 'Besucher', en: 'Visitors' }, itemIds: ids(visitors) },
+  {
+    id: 'zoo-life',
+    name: { de: 'Zooleben', en: 'Running the zoo (research, looks, money)' },
+    itemIds: ids(zooLife),
+  },
 ];

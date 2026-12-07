@@ -164,6 +164,48 @@ export const goals: ThemePackInput['goals'] = [
       en: 'The enclosures are too empty. Put two new things into them today.',
     },
   },
+  {
+    id: 'study',
+    kind: 'academy',
+    reward: { geld: 300, wissen: 3 },
+    cefr: 'A2',
+    text: {
+      de: 'Lernen Sie heute in der Akademie. Wissen macht unseren Zoo besser.',
+      en: 'Study in the academy today. Knowledge makes our zoo better.',
+    },
+  },
+  {
+    id: 'care-three',
+    kind: 'care',
+    count: 3,
+    reward: { geld: 300, zufriedenheit: 2 },
+    cefr: 'A2',
+    text: {
+      de: 'Kümmern Sie sich heute dreimal um die Tiere: Wasser, Medizin oder Putzen.',
+      en: 'Look after the animals three times today: water, medicine or cleaning.',
+    },
+  },
+  {
+    id: 'upgrade-one',
+    kind: 'upgrade',
+    reward: { geld: 500 },
+    cefr: 'B1',
+    text: {
+      de: 'Ein Gebäude sollte größer und schöner werden. Bauen Sie heute etwas aus.',
+      en: 'A building should become bigger and nicer. Upgrade something today.',
+    },
+  },
+  {
+    id: 'new-ground',
+    kind: 'paint',
+    count: 2,
+    reward: { geld: 250 },
+    cefr: 'B1',
+    text: {
+      de: 'Der Boden in den Gehegen ist alt. Legen Sie heute zweimal neuen Boden.',
+      en: 'The ground in the enclosures is old. Lay new ground twice today.',
+    },
+  },
 ];
 
 /** Visitors ask the way; answers use two-way prepositions with the dative. */

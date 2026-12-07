@@ -10,9 +10,11 @@ import {
   balancing,
   furnishings,
   resources,
+  skins,
   structures,
   terrains,
 } from './content/entities.js';
+import { achievements, announcements, research } from './content/progress.js';
 import { placements } from './content/placements.js';
 import { eventTemplates } from './content/events.js';
 import { unlockRules } from './content/unlocks.js';
@@ -21,7 +23,7 @@ import { items, vocabSets } from './content/vocabulary.js';
 /** Raw zoo pack data (German for English speakers). Validate with `loadZooTheme`. */
 export const zooPack: ThemePackInput = {
   id: 'zoo',
-  version: '0.6.0',
+  version: '0.7.0',
   name: { de: 'Sprachzoo', en: 'Language Zoo' },
   languages: { target: 'de', base: 'en' },
   items,
@@ -40,6 +42,10 @@ export const zooPack: ThemePackInput = {
   reports,
   goals,
   directions,
+  research,
+  skins,
+  achievements,
+  announcements,
   assets,
   balancing,
 };

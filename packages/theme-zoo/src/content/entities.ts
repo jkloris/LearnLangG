@@ -1,7 +1,9 @@
 import type { ThemePackInput } from '@sprachzoo/core';
 
 export const resources: ThemePackInput['resources'] = [
-  { id: 'geld', itemId: 'geld', role: 'money', initial: 20000, sprite: 'res-geld' },
+  { id: 'geld', itemId: 'geld', role: 'money', initial: 8000, sprite: 'res-geld' },
+  // Earned in the academy, spent on research.
+  { id: 'wissen', itemId: 'wissen', role: 'knowledge', initial: 0, min: 0, sprite: 'res-wissen' },
   { id: 'futter', itemId: 'futter', role: 'food', initial: 200, min: 0, sprite: 'res-futter' },
   {
     id: 'zufriedenheit',
@@ -106,6 +108,8 @@ export const structures: ThemePackInput['structures'] = [
   visitorBuilding('bank', 'amenity', { w: 1, h: 1 }, 100, 0, { satisfaction: 1 }),
   visitorBuilding('toilette', 'amenity', { w: 1, h: 1 }, 600, 5, { satisfaction: 3 }),
   visitorBuilding('wegweiser', 'amenity', { w: 1, h: 1 }, 150, 0, { satisfaction: 1 }),
+  // Happy visitors drop coins in: worth more the more satisfied they are.
+  visitorBuilding('spendenbox', 'amenity', { w: 1, h: 1 }, 400, 0, { donation: 2 }),
   // Paths connect everything to the entrance (bottom middle); nicer ones please visitors.
   path('weg', 20, 0),
   path('pflasterweg', 40, 1),
@@ -142,6 +146,7 @@ const animal = (
   feedPerDay: number,
   consumes: string[],
   appeal: number,
+  life: readonly [adultAge: number, lifespan: number, breedChance: number],
   needs: Needs,
 ): ThemePackInput['agents'][number] => ({
   id,
@@ -152,7 +157,7 @@ const animal = (
   housedIn: ['gehege'],
   consumes,
   sprite: id,
-  stats: { appeal },
+  stats: { appeal, adultAge: life[0], lifespan: life[1], breedChance: life[2] },
   needs,
 });
 
@@ -161,7 +166,7 @@ const animal = (
  * per animal, shares of ground, and furnishings. They make the habitat score.
  */
 export const agents: ThemePackInput['agents'] = [
-  animal('loewe', 4000, 3, ['fleisch'], 9, {
+  animal('loewe', 4000, 3, ['fleisch'], 9, [8, 60, 0.12], {
     space: 6,
     ground: { sand: 0.4, gras: 0.3 },
     furnishings: { felsen: 1, baum: 1 },
@@ -170,7 +175,7 @@ export const agents: ThemePackInput['agents'] = [
       en: 'Lions need lots of space with sand and grass. They like lying on a rock or in the shade under a tree.',
     },
   }),
-  animal('elefant', 6000, 8, ['heu', 'obst', 'gemuese'], 10, {
+  animal('elefant', 6000, 8, ['heu', 'obst', 'gemuese'], 10, [15, 100, 0.05], {
     space: 10,
     ground: { erde: 0.4, wasser: 0.15 },
     furnishings: { baum: 2 },
@@ -179,7 +184,7 @@ export const agents: ThemePackInput['agents'] = [
       en: 'Elephants need a great deal of space and soil. They like bathing in water and eat the leaves from the trees.',
     },
   }),
-  animal('pinguin', 2500, 2, ['fisch'], 7, {
+  animal('pinguin', 2500, 2, ['fisch'], 7, [5, 40, 0.2], {
     space: 3,
     ground: { wasser: 0.4, schnee: 0.3 },
     furnishings: { felsen: 1 },
@@ -188,7 +193,7 @@ export const agents: ThemePackInput['agents'] = [
       en: 'Penguins swim all day long. They need lots of water, snow and a rock to rest on.',
     },
   }),
-  animal('affe', 2000, 2, ['obst', 'banane', 'blatt'], 8, {
+  animal('affe', 2000, 2, ['obst', 'banane', 'blatt'], 8, [6, 50, 0.15], {
     space: 4,
     ground: { gras: 0.5 },
     furnishings: { baum: 2, klettergeruest: 1 },
@@ -197,7 +202,7 @@ export const agents: ThemePackInput['agents'] = [
       en: 'Monkeys love climbing. They need trees, a climbing frame and grass.',
     },
   }),
-  animal('giraffe', 5000, 5, ['blatt', 'heu'], 9, {
+  animal('giraffe', 5000, 5, ['blatt', 'heu'], 9, [10, 70, 0.08], {
     space: 8,
     ground: { gras: 0.5, erde: 0.2 },
     furnishings: { baum: 2 },
@@ -206,13 +211,59 @@ export const agents: ThemePackInput['agents'] = [
       en: 'Giraffes are very tall and need lots of space. They eat the leaves from tall trees.',
     },
   }),
-  animal('zebra', 2500, 4, ['gras', 'heu'], 6, {
+  animal('zebra', 2500, 4, ['gras', 'heu'], 6, [6, 50, 0.15], {
     space: 6,
     ground: { gras: 0.6 },
     furnishings: { unterstand: 1 },
     text: {
       de: 'Zebras laufen gern über Gras. Wenn es regnet, stehen sie unter einem Unterstand.',
       en: 'Zebras like running over grass. When it rains, they stand under a shelter.',
+    },
+  }),
+  // Unlocked by research in the academy.
+  animal('papagei', 1500, 1, ['obst'], 6, [4, 45, 0.18], {
+    space: 2,
+    ground: { gras: 0.3 },
+    furnishings: { baum: 2, busch: 1 },
+    text: {
+      de: 'Papageien sind bunt und laut. Sie sitzen gern in Bäumen und verstecken sich im Busch.',
+      en: 'Parrots are colourful and loud. They like sitting in trees and hiding in the bush.',
+    },
+  }),
+  animal('krokodil', 3500, 3, ['fleisch', 'fisch'], 8, [10, 80, 0.06], {
+    space: 6,
+    ground: { wasser: 0.5, sand: 0.3 },
+    furnishings: { felsen: 1 },
+    text: {
+      de: 'Krokodile liegen still im Wasser oder in der Sonne auf dem Sand. Ein warmer Felsen ist ideal.',
+      en: 'Crocodiles lie still in the water or in the sun on the sand. A warm rock is ideal.',
+    },
+  }),
+  animal('tiger', 4500, 3, ['fleisch'], 10, [8, 55, 0.1], {
+    space: 7,
+    ground: { gras: 0.4, wasser: 0.1 },
+    furnishings: { baum: 1, hoehle: 1 },
+    text: {
+      de: 'Tiger schwimmen gern, anders als viele Katzen. Sie brauchen Gras, etwas Wasser und eine Höhle für den Tag.',
+      en: 'Tigers like swimming, unlike many cats. They need grass, some water and a cave for the day.',
+    },
+  }),
+  animal('baer', 4000, 4, ['fisch', 'obst', 'fleisch'], 9, [9, 70, 0.08], {
+    space: 7,
+    ground: { erde: 0.4, wasser: 0.1 },
+    furnishings: { hoehle: 1, baum: 1 },
+    text: {
+      de: 'Bären fressen fast alles. Im Winter schlafen sie in einer Höhle, im Sommer fangen sie Fische im Wasser.',
+      en: 'Bears eat almost anything. In winter they sleep in a cave, in summer they catch fish in the water.',
+    },
+  }),
+  animal('nashorn', 7000, 7, ['gras', 'heu'], 11, [14, 90, 0.05], {
+    space: 10,
+    ground: { erde: 0.4, wasser: 0.1 },
+    furnishings: { unterstand: 1 },
+    text: {
+      de: 'Nashörner sind schwer und stark. Sie wälzen sich gern im Schlamm aus Erde und Wasser.',
+      en: 'Rhinos are heavy and strong. They like rolling in mud made of soil and water.',
     },
   }),
   {
@@ -247,6 +298,11 @@ export const assets: ThemePackInput['assets'] = {
   affe: { kind: 'shape', shape: 'circle', color: '#8b5a2b', label: 'Af' },
   giraffe: { kind: 'shape', shape: 'circle', color: '#e8c35a', label: 'Gi' },
   zebra: { kind: 'shape', shape: 'circle', color: '#f2f2f2', label: 'Ze' },
+  papagei: { kind: 'shape', shape: 'circle', color: '#2fbf4a', label: 'Pa' },
+  krokodil: { kind: 'shape', shape: 'circle', color: '#4f6b2f', label: 'Kr' },
+  tiger: { kind: 'shape', shape: 'circle', color: '#e8772e', label: 'Ti' },
+  baer: { kind: 'shape', shape: 'circle', color: '#6b4226', label: 'Bä' },
+  nashorn: { kind: 'shape', shape: 'circle', color: '#9aa0a6', label: 'Na' },
   besucher: { kind: 'shape', shape: 'triangle', color: '#4a90d9', label: 'B' },
   tierpfleger: { kind: 'shape', shape: 'triangle', color: '#3c8d40', label: 'TP' },
   gehege: { kind: 'shape', shape: 'square', color: '#d8c38a' },
@@ -265,6 +321,7 @@ export const assets: ThemePackInput['assets'] = {
   bank: { kind: 'shape', shape: 'square', color: '#8b5a2b', label: 'B' },
   toilette: { kind: 'shape', shape: 'square', color: '#5fa8b8', label: 'WC' },
   wegweiser: { kind: 'shape', shape: 'diamond', color: '#d9b25a', label: 'W' },
+  spendenbox: { kind: 'shape', shape: 'hexagon', color: '#e0b000', label: '€' },
   'f-baum': { kind: 'shape', shape: 'circle', color: '#2f7d32' },
   'f-busch': { kind: 'shape', shape: 'circle', color: '#5aa84a' },
   'f-felsen': { kind: 'shape', shape: 'diamond', color: '#7d7d7d' },
@@ -276,7 +333,43 @@ export const assets: ThemePackInput['assets'] = {
   'res-geld': { kind: 'shape', shape: 'circle', color: '#e0b000', label: '€' },
   'res-futter': { kind: 'shape', shape: 'diamond', color: '#9b7b3a', label: 'F' },
   'res-zufriedenheit': { kind: 'shape', shape: 'star', color: '#f06aa0' },
+  'res-wissen': { kind: 'shape', shape: 'diamond', color: '#5b6ee1', label: 'W' },
 };
+
+/** Looks for enclosures (fence) and shops (roof), researched in the academy. */
+export const skins: ThemePackInput['skins'] = [
+  { id: 'hecke', itemId: 'hecke', appliesTo: ['gehege'], color: '#3f7f3a', cost: { geld: 300 } },
+  {
+    id: 'steinmauer',
+    itemId: 'steinmauer',
+    appliesTo: ['gehege'],
+    color: '#8d8a84',
+    accent: '#6d6a64',
+    cost: { geld: 600 },
+  },
+  {
+    id: 'bambuszaun',
+    itemId: 'bambuszaun',
+    appliesTo: ['gehege'],
+    color: '#c9b458',
+    accent: '#8a7a2c',
+    cost: { geld: 450 },
+  },
+  {
+    id: 'strohdach',
+    itemId: 'strohdach',
+    appliesTo: ['kiosk', 'cafe', 'eisstand', 'souvenirladen'],
+    color: '#d6b25e',
+    cost: { geld: 250 },
+  },
+  {
+    id: 'ziegeldach',
+    itemId: 'ziegeldach',
+    appliesTo: ['kiosk', 'cafe', 'eisstand', 'souvenirladen'],
+    color: '#b5482f',
+    cost: { geld: 400 },
+  },
+];
 
 export const balancing: ThemePackInput['balancing'] = {
   // A calmer day: 2.5 minutes at 1×, and one event or visitor at a time.
@@ -285,8 +378,8 @@ export const balancing: ThemePackInput['balancing'] = {
   // Land opens with the zoo rating: 18 columns at one star, 3 more per star.
   'land.baseWidth': 18,
   'land.perStar': 3,
-  'ticket.price': 15,
-  'visitors.basePerDay': 40,
+  'ticket.price': 12,
+  'visitors.basePerDay': 35,
   'minigame.qualityBonus': 0.2,
   'event.chancePerDay': 1.5,
   'agent.hungerPerDay': 30,
