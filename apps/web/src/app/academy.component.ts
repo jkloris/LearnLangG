@@ -73,7 +73,8 @@ import { ZooActions } from './zoo-actions.service';
         </p>
         <p>
           <strong>Grammar:</strong> eight sentences about your zoo — cases, prepositions, adjective
-          endings, verb forms and word order — chosen from what you get wrong most.
+          endings, verb forms and word order — chosen from what you get wrong most, with two tables
+          to fill in (articles, endings, pronouns, verb forms).
         </p>
         <div class="choices">
           <button type="button" (click)="start('words')">Vocabulary session</button>
@@ -107,7 +108,7 @@ import { ZooActions } from './zoo-actions.service';
           </div>
         }
         @if (opened(); as t) {
-          <app-topic-card [topic]="t" />
+          <app-topic-card [topic]="t" [practisable]="true" (practise)="practiseTable($event)" />
         }
       </section>
 
@@ -278,6 +279,18 @@ export class AcademyComponent {
         ? this.game.core.academySession(10, focus)
         : this.game.core.grammarSession(8),
     );
+  }
+
+  /** One table from the handbook, as a session of one. */
+  practiseTable(tableId: string): void {
+    const plan = this.game.core.tablePlan(tableId);
+    if (!plan) return;
+    this.known = 0;
+    this.practisingFor.set(undefined);
+    this.summary.set(undefined);
+    this.results.set([]);
+    this.index.set(0);
+    this.plans.set([plan]);
   }
 
   /** Words marked as mastered this session (they earn no knowledge unless answered). */

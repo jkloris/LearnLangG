@@ -19,6 +19,7 @@ export * from './exercises/sentence-builder.js';
 export * from './exercises/translate-word.js';
 export * from './exercises/word-choice.js';
 export * from './exercises/word-form.js';
+export * from './exercises/table-fill.js';
 
 // learner model
 export * from './learner/answer-log.js';

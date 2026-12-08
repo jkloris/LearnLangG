@@ -12,6 +12,7 @@ import {
   type OnDestroy,
 } from '@angular/core';
 import {
+  cellKey,
   localText,
   sameStrict,
   topicOf,
@@ -27,6 +28,7 @@ import {
   isArticlePicker,
   isGapFill,
   isSentenceBuilder,
+  isTableFill,
   isTranslateWord,
   isWordChoice,
   isWordForm,
@@ -133,6 +135,57 @@ import { TileBuilderComponent } from './tile-builder.component';
           </div>
         }
       }
+      @if (table(); as tf) {
+        <p class="prompt">
+          Fill in the table: <strong>{{ tf.prompt.title }}</strong>
+        </p>
+        <form (submit)="$event.preventDefault(); submit(cells())">
+          <table class="forms fill">
+            <thead>
+              <tr>
+                <th></th>
+                @for (c of tf.prompt.columns; track $index) {
+                  <th>{{ c }}</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of tf.prompt.rows; track $index; let r = $index) {
+                <tr>
+                  <th>{{ row.label }}</th>
+                  @for (cell of row.cells; track $index; let c = $index) {
+                    @if (cell !== null) {
+                      <td class="de">{{ cell }}</td>
+                    } @else if (grade()) {
+                      <td [class]="cellRight(r, c) ? 'cell-right' : 'cell-wrong'">
+                        <span class="de">{{ answerAt(r, c) }}</span>
+                        @if (!cellRight(r, c) && typedAt(r, c)) {
+                          <s class="typed">{{ typedAt(r, c) }}</s>
+                        }
+                      </td>
+                    } @else {
+                      <td>
+                        <input
+                          class="de cell"
+                          autocomplete="off"
+                          spellcheck="false"
+                          [attr.aria-label]="row.label + ', ' + tf.prompt.columns[c]"
+                          (input)="setCell(r, c, $any($event.target).value)"
+                        />
+                      </td>
+                    }
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+          @if (!grade()) {
+            <div class="toolbar">
+              <button type="submit">Check</button>
+            </div>
+          }
+        </form>
+      }
       @if (choice(); as wc) {
         <p class="prompt">
           @if (wc.prompt.direction === 'target') {
@@ -227,12 +280,12 @@ import { TileBuilderComponent } from './tile-builder.component';
       @if (grade(); as g) {
         <div class="feedback" [class]="g.verdict">
           <strong>{{ verdictText(g) }}</strong>
-          @if (g.verdict !== 'correct') {
+          @if (g.verdict !== 'correct' && !table()) {
             <span>
               Answer: <span class="de">{{ g.expected }}</span></span
             >
           }
-          <ul>
+          <ul [hidden]="!!table()">
             @for (e of g.errors; track $index) {
               <li>
                 {{ errorLabel(e.code) }}
@@ -300,6 +353,24 @@ export class ExerciseComponent implements OnDestroy {
     const e = this.plan().exercise;
     return isSentenceBuilder(e) ? e : undefined;
   });
+  readonly table = computed(() => {
+    const e = this.plan().exercise;
+    return isTableFill(e) ? e : undefined;
+  });
+  /** Typed table cells, keyed `<row>.<column>`. */
+  readonly cells = signal<Readonly<Record<string, string>>>({});
+  setCell(r: number, c: number, value: string): void {
+    this.cells.update((x) => ({ ...x, [cellKey(r, c)]: value }));
+  }
+  answerAt(r: number, c: number): string {
+    return this.table()?.solution.answers[cellKey(r, c)] ?? '';
+  }
+  typedAt(r: number, c: number): string {
+    return (this.cells()[cellKey(r, c)] ?? '').trim();
+  }
+  cellRight(r: number, c: number): boolean {
+    return sameStrict(this.game.theme.profile, this.typedAt(r, c), this.answerAt(r, c));
+  }
   /** What a word-form question asks ("The plural of der Löwe …"). */
   readonly cue = computed(() => {
     const e = this.plan().exercise;
@@ -324,13 +395,16 @@ export class ExerciseComponent implements OnDestroy {
     const profile = this.game.theme.profile;
     const gf = this.gap();
     const sb = this.tiles();
-    const practised = gf
-      ? [gf.solution.concept]
-      : sb
-        ? (sb.solution.concepts ?? [])
-        : this.articles()
-          ? [profile.concepts.gender]
-          : [];
+    const tf = this.table();
+    const practised = tf
+      ? [tf.solution.concept]
+      : gf
+        ? [gf.solution.concept]
+        : sb
+          ? (sb.solution.concepts ?? [])
+          : this.articles()
+            ? [profile.concepts.gender]
+            : [];
     const candidates = [...g.errors.flatMap((x) => x.concepts), ...practised];
     for (const c of candidates) {
       const t = topicOf(profile, c);
@@ -448,6 +522,7 @@ export class ExerciseComponent implements OnDestroy {
       this.hintsUsed.set(0);
       this.showChoices.set(false);
       this.showRule.set(false);
+      this.cells.set({});
       this.grade.set(undefined);
       this.submitting = false;
       this.marking = false;
@@ -460,7 +535,11 @@ export class ExerciseComponent implements OnDestroy {
           this.tickTimer();
         }, 100);
       }
-      setTimeout(() => this.field()?.nativeElement.focus());
+      setTimeout(() => {
+        const field = this.field()?.nativeElement;
+        if (field) field.focus();
+        else this.host.nativeElement.querySelector<HTMLInputElement>('input.cell')?.focus();
+      });
     });
     effect(() => {
       if (this.grade()) setTimeout(() => this.next()?.nativeElement.focus());
@@ -479,7 +558,9 @@ export class ExerciseComponent implements OnDestroy {
   private tickTimer(): void {
     const left = 1 - (performance.now() - this.started) / this.plan().timeLimitMs;
     this.timeLeftPct.set(Math.max(0, left * 100));
-    if (left <= 0) void this.submit(this.tiles() ? this.placed() : this.answer());
+    if (left <= 0) {
+      void this.submit(this.tiles() ? this.placed() : this.table() ? this.cells() : this.answer());
+    }
   }
 
   async submit(response: unknown): Promise<void> {
@@ -499,6 +580,13 @@ export class ExerciseComponent implements OnDestroy {
 
   verdictText(g: GradeResult): string {
     if (g.verdict === 'correct') return 'Correct!';
+    const tf = this.table();
+    if (tf) {
+      const total = Object.keys(tf.solution.answers).length;
+      const wrong = g.errors.filter((e) => e.severity === 'major').length;
+      const slips = g.errors.length - wrong;
+      return `${total - wrong - slips} of ${total} right${slips > 0 ? `, ${slips} with a small slip` : ''}.`;
+    }
     return g.verdict === 'partial' ? 'Almost — small mistakes.' : 'Not quite.';
   }
 

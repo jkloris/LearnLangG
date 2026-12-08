@@ -19,7 +19,10 @@ Understanding German makes you play better; it never blocks basic play.
 > forms, the Perfekt participle, haben or sein, and which case a verb takes ("ich helfe
 > [ihm]"). A wrong form gets a "Why not?" line naming the mistake,
 > and after any grammar answer "📖 The rule" opens a card with the rule, examples and
-> tables. The Academy's **grammar handbook** keeps every topic you have met. The Academy has vocabulary and **grammar** sessions
+> tables. The Academy's **grammar handbook** keeps every topic you have met.
+> Grammar sessions also bring **tables to fill in** (articles, kein, adjective endings,
+> pronouns, present tense, haben/sein, im/zum …): more blanks the better you know the
+> topic, each cell checked on its own. Any table can be practised from the handbook. The Academy has vocabulary and **grammar** sessions
 > (cases, articles, prepositions, adjective endings, verb forms, separable verbs, word
 > order), weighted towards your weak spots. Progress shows mastery, weak spots and
 > unlocks, and exports weak words as CSV. Content starts at A2/B1. Everything is saved in

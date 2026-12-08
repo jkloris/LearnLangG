@@ -523,6 +523,26 @@ table.forms tbody th {
   background: #f6f3e6;
 }
 
+table.forms.fill input.cell {
+  min-width: 0;
+  width: 7rem;
+  padding: 0.15rem 0.3rem;
+}
+
+table.forms td.cell-right {
+  background: #e3f1e4;
+}
+
+table.forms td.cell-wrong {
+  background: #f7e1dd;
+}
+
+table.forms td s.typed {
+  margin-left: 0.4rem;
+  color: var(--bad);
+  font-size: 0.85em;
+}
+
 .note.why {
   border-left-color: var(--bad);
 }

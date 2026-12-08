@@ -13,7 +13,7 @@ import {
   type SentenceBuilderExercise,
 } from '../exercises/sentence-builder.js';
 import { createTranslateWord } from '../exercises/translate-word.js';
-import type { Cefr } from '../language/items.js';
+import { cefrRank, type Cefr } from '../language/items.js';
 import { LanguageEngine, type SubmissionResult } from '../engine/language-engine.js';
 import type { AnswerLog } from '../learner/answer-log.js';
 import type { AnswerContext, AnswerRecord } from '../learner/answer-record.js';
@@ -36,6 +36,7 @@ import { sentenceWords } from '../theme/sentence.js';
 import { createGapFill, GAP_FILL } from '../exercises/gap-fill.js';
 import { createWordChoice, WORD_CHOICE } from '../exercises/word-choice.js';
 import { createWordForm, WORD_FORM } from '../exercises/word-form.js';
+import { createTableFill, tableFillExercise } from '../exercises/table-fill.js';
 import type { ExerciseTypeId } from '../language/ids.js';
 import type { GrammarTopic } from '../language/profile.js';
 import { splitGap } from '../theme/sentence.js';
@@ -146,7 +147,8 @@ export class Game {
       .register(createSentenceBuilder())
       .register(createGapFill())
       .register(createWordChoice())
-      .register(createWordForm());
+      .register(createWordForm())
+      .register(createTableFill());
     this.model = LearnerModel.replay(records, {
       items: theme.items,
       scheduler: createFsrsScheduler(),
@@ -532,9 +534,69 @@ export class Game {
 
   /**
    * A grammar session: drills at the learner's level, weighted towards the
-   * concepts with the highest error rates, no drill twice.
+   * concepts with the highest error rates, no drill twice, and `tables` form
+   * tables to fill in among them.
    */
-  grammarSession(count = 8): MinigamePlan[] {
+  grammarSession(count = 8, tables = 2): MinigamePlan[] {
+    const tablePlans = this.pickTables(tables);
+    const drills = this.drillPlans(count - tablePlans.length);
+    // Tables go between the sentences, not all at the start.
+    const out = [...drills];
+    tablePlans.forEach((p, i) => out.splice(Math.min(out.length, 2 + i * 3), 0, p));
+    return out;
+  }
+
+  /**
+   * A table exercise (e.g. the definite article by case and gender) with more
+   * blanks the better the learner does in its topic. Undefined if no topic has
+   * a table with that id.
+   */
+  tablePlan(tableId: string): MinigamePlan | undefined {
+    const topic = (this.theme.profile.topics ?? []).find((t) =>
+      t.tables?.some((x) => x.id === tableId),
+    );
+    const table = topic?.tables?.find((x) => x.id === tableId);
+    if (!topic || !table) return undefined;
+    const stats = this.grammarTopics().find((t) => t.topic === topic);
+    const known = stats && stats.attempts > 0 ? 1 - stats.errorRate : 0;
+    const difficulty = minigameDifficulty(known, this.minigameConfig);
+    const exercise = tableFillExercise(
+      table,
+      topic.concept,
+      this.theme.baseLang,
+      this.languageRng,
+      this.drillIds,
+      difficulty,
+    );
+    const blanks = Object.keys(exercise.solution.answers).length;
+    return { exercise, difficulty, timeLimitMs: blanks * 15_000 };
+  }
+
+  /** Tables from topics at or below the learner's level, weak topics more likely. */
+  private pickTables(count: number): MinigamePlan[] {
+    const level = this.learnerLevel();
+    let pool = this.grammarTopics().flatMap((t) =>
+      cefrRank(t.topic.level) <= cefrRank(level)
+        ? (t.topic.tables ?? []).map((table) => ({
+            id: table.id,
+            weight: 1 + 3 * (t.met ? t.errorRate : 0.3),
+          }))
+        : [],
+    );
+    const plans: MinigamePlan[] = [];
+    while (plans.length < count && pool.length > 0) {
+      const total = pool.reduce((s, x) => s + x.weight, 0);
+      let roll = this.languageRng.next() * total;
+      const pick = pool.find((x) => (roll -= x.weight) < 0) ?? pool[pool.length - 1];
+      if (!pick) break;
+      pool = pool.filter((x) => x !== pick);
+      const plan = this.tablePlan(pick.id);
+      if (plan) plans.push(plan);
+    }
+    return plans;
+  }
+
+  private drillPlans(count: number): MinigamePlan[] {
     const level = this.learnerLevel();
     const errorRate = new Map(
       this.weakness

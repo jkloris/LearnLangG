@@ -22,7 +22,8 @@ export const AnswerRecordSchema = z.strictObject({
   /** Epoch milliseconds. */
   timestamp: z.number().int().nonnegative(),
   exerciseTypeId: ExerciseTypeIdSchema,
-  itemIds: z.array(ItemIdSchema).min(1),
+  /** Empty for exercises about grammar alone (form tables): they count only for concepts. */
+  itemIds: z.array(ItemIdSchema),
   context: AnswerContextSchema,
   responseTimeMs: z.number().nonnegative(),
   hintsUsed: z.number().int().nonnegative(),

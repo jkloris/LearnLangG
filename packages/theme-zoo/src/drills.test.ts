@@ -13,6 +13,11 @@ import {
   tileExercise,
   WORD_CHOICE,
   WORD_FORM,
+  TABLE_FILL,
+  createTableFill,
+  tableFillExercise,
+  type ConceptId,
+  type TableFillExercise,
   type GapFillExercise,
   type WordFormExercise,
   type ItemId,
@@ -240,6 +245,58 @@ describe('Game: quizzes and grammar sessions', () => {
     const after = game.grammarTopics().find((t) => t.topic.concept === 'grammar.case');
     expect(after?.met).toBe(true);
     expect(after?.attempts).toBe(1);
+  });
+
+  it('mixes two tables into a grammar session, logged without items', async () => {
+    const game = await create();
+    const plans = game.grammarSession(8);
+    expect(plans).toHaveLength(8);
+    const tables = plans.filter((p) => p.exercise.typeId === TABLE_FILL);
+    expect(tables).toHaveLength(2);
+    const ex = tables[0]?.exercise as TableFillExercise;
+    const { grade, record } = await game.answer(ex, ex.solution.answers, 'academy', 20000);
+    expect(grade.verdict).toBe('correct');
+    expect(record.itemIds).toEqual([]);
+    expect(record.assessedConcepts).toEqual([ex.solution.concept]);
+  });
+
+  it('blanks more of a table at higher difficulty and gives partial credit', () => {
+    const table = theme.profile.topics
+      ?.flatMap((t) => t.tables ?? [])
+      .find((t) => t.id === 'articles-def');
+    if (!table) throw new Error('no table');
+    const blanks = (d: number): number =>
+      Object.keys(
+        tableFillExercise(
+          table,
+          'grammar.case' as ConceptId,
+          'en',
+          createRng(1),
+          sequentialIds('t'),
+          d,
+        ).solution.answers,
+      ).length;
+    expect(blanks(0)).toBe(3);
+    expect(blanks(1)).toBe(13);
+    const hard = tableFillExercise(
+      table,
+      'grammar.case' as ConceptId,
+      'en',
+      createRng(2),
+      sequentialIds('t'),
+      0.9,
+    );
+    const fullRow = hard.prompt.rows.some((r) => r.cells.every((c) => c === null));
+    expect(fullRow).toBe(true);
+    const keys = Object.keys(hard.solution.answers);
+    const response = Object.fromEntries(
+      keys.map((k, i) => [k, i === 0 ? 'xyz' : (hard.solution.answers[k] ?? '')]),
+    );
+    const g = createTableFill().grade(hard, response, env);
+    expect(g.verdict).toBe('partial');
+    expect(g.score).toBeCloseTo((keys.length - 1) / keys.length);
+    expect(g.errors).toHaveLength(1);
+    expect(g.errors[0]?.code).toBe('WRONG_ARTICLE');
   });
 
   it('skips quizzes for well-known words', async () => {

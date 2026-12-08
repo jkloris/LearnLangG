@@ -1,4 +1,4 @@
-import type { GrammarTopic, LocalText, TopicTable, WordItem } from '@sprachzoo/core';
+import type { ErrorCode, GrammarTopic, LocalText, TopicTable, WordItem } from '@sprachzoo/core';
 import { itemId } from '@sprachzoo/core';
 import { declineAdjective } from './adjectives.js';
 import { AUXILIARIES, conjugateVerb, PERSONS } from './conjugation.js';
@@ -40,10 +40,12 @@ function caseTable(
   id: string,
   title: string,
   cell: (c: (typeof CASES)[number], g: (typeof GENDERS)[number] | 'pl') => string,
+  code: ErrorCode = 'WRONG_CASE_ENDING',
 ): TopicTable {
   return {
     id,
     title: en(title),
+    code,
     columns: GENDER_COLUMNS,
     rows: CASES.map((c, i) => ({
       label: CASE_LABELS[i] ?? en(c),
@@ -58,9 +60,13 @@ const definiteTable = caseTable(
   'articles-def',
   'The definite article',
   (c, g) => DEFINITE_ARTICLES[g][c],
+  'WRONG_ARTICLE',
 );
-const keinTable = caseTable('articles-kein', 'ein / kein (plural: keine)', (c, g) =>
-  g === 'pl' ? KEIN_PLURAL[c] : `${INDEFINITE_ARTICLES[g][c]} / k${INDEFINITE_ARTICLES[g][c]}`,
+const keinTable = caseTable(
+  'articles-kein',
+  'kein (ein has the same endings, but no plural)',
+  (c, g) => (g === 'pl' ? KEIN_PLURAL[c] : `k${INDEFINITE_ARTICLES[g][c]}`),
+  'WRONG_ARTICLE',
 );
 
 const gross = declineAdjective(word('groß', 'adjective'));
@@ -86,6 +92,7 @@ const strongTable = caseTable('adjective-none', 'Adjective endings without an ar
 const nDeclensionTable: TopicTable = {
   id: 'n-declension',
   title: en('An n-noun: der Löwe'),
+  code: 'WRONG_CASE_ENDING',
   columns: [en('singular'), en('plural')],
   rows: CASES.map((c, i) => ({
     label: CASE_LABELS[i] ?? en(c),
@@ -98,12 +105,11 @@ const nDeclensionTable: TopicTable = {
 
 const spielen = conjugateVerb(word('spielen', 'verb'));
 const warten = conjugateVerb(word('warten', 'verb'));
-const fahren = conjugateVerb(
-  word('fahren', 'verb', { 'pres.2sg': 'fährst', 'pres.3sg': 'fährt' }),
-);
+const fahren = conjugateVerb(word('fahren', 'verb', { 'pres.2sg': 'fährst', 'pres.3sg': 'fährt' }));
 const presentTable: TopicTable = {
   id: 'present',
   title: en('Present tense'),
+  code: 'WRONG_CONJUGATION',
   columns: [en('spielen'), en('warten (-e- after t/d)'), en('fahren (a → ä)')],
   rows: PERSONS.map((p, i) => ({
     label: PERSON_LABELS[i] ?? en(p),
@@ -114,6 +120,7 @@ const presentTable: TopicTable = {
 const auxTable: TopicTable = {
   id: 'perfect-aux',
   title: en('haben and sein'),
+  code: 'WRONG_CONJUGATION',
   columns: [en('haben'), en('sein')],
   rows: PERSONS.map((p, i) => ({
     label: PERSON_LABELS[i] ?? en(p),
@@ -129,6 +136,7 @@ const PRONOUNS: Readonly<Record<'nom' | 'acc' | 'dat', readonly string[]>> = {
 export const pronounTable: TopicTable = {
   id: 'pronouns',
   title: en('Personal pronouns'),
+  code: 'WRONG_CASE_ENDING',
   columns: ['I', 'you', 'he', 'she', 'it', 'we', 'you (pl.)', 'they'].map(en),
   rows: (['nom', 'acc', 'dat'] as const).map((c, i) => ({
     label: CASE_LABELS[i] ?? en(c),
@@ -139,6 +147,7 @@ export const pronounTable: TopicTable = {
 const contractionsTable: TopicTable = {
   id: 'contractions',
   title: en('Preposition + article'),
+  code: 'WRONG_CASE_ENDING',
   columns: [en('short form')],
   rows: [
     ['in + dem', 'im'],
@@ -155,14 +164,15 @@ const contractionsTable: TopicTable = {
 const genderTable: TopicTable = {
   id: 'gender-endings',
   title: en('Endings that tell the gender'),
+  code: 'WRONG_ARTICLE',
   columns: [en('article')],
   rows: [
-    ['-ung, -heit, -keit, -schaft (die Forschung)', 'die'],
-    ['-ion, -tät, -ie (die Station)', 'die'],
-    ['-chen, -lein (das Häschen)', 'das'],
-    ['-ment, -um (das Aquarium)', 'das'],
-    ['-ling, -ich, -ig (der Schmetterling)', 'der'],
-    ['-er for people and tools (der Besucher)', 'der'],
+    ['-ung, -heit, -keit, -schaft (Forschung)', 'die'],
+    ['-ion, -tät, -ie (Station)', 'die'],
+    ['-chen, -lein (Häschen)', 'das'],
+    ['-ment, -um (Aquarium)', 'das'],
+    ['-ling, -ich, -ig (Schmetterling)', 'der'],
+    ['-er for people and tools (Besucher)', 'der'],
   ].map(([label = '', cell = '']) => ({ label: en(label), cells: [cell] })),
 };
 

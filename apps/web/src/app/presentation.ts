@@ -10,6 +10,8 @@ import {
   TRANSLATE_WORD,
   WORD_CHOICE,
   WORD_FORM,
+  TABLE_FILL,
+  type TableFillExercise,
   type WordFormExercise,
   type GapFillExercise,
   type SentenceBuilderExercise,
@@ -65,6 +67,7 @@ export const isArticlePicker = (e: Exercise): e is ArticlePickerExercise =>
 export const isGapFill = (e: Exercise): e is GapFillExercise =>
   e.typeId === GAP_FILL || e.typeId === WORD_FORM;
 export const isWordForm = (e: Exercise): e is WordFormExercise => e.typeId === WORD_FORM;
+export const isTableFill = (e: Exercise): e is TableFillExercise => e.typeId === TABLE_FILL;
 export const isWordChoice = (e: Exercise): e is WordChoiceExercise => e.typeId === WORD_CHOICE;
 export const isSentenceBuilder = (e: Exercise): e is SentenceBuilderExercise =>
   e.typeId === SENTENCE_BUILDER;

@@ -245,6 +245,8 @@ describe('LearnerModel', () => {
 
   it('answer records validate against the schema', () => {
     for (const r of history) expect(AnswerRecordSchema.parse(r)).toEqual(r);
-    expect(AnswerRecordSchema.safeParse({ ...history[0], itemIds: [] }).success).toBe(false);
+    // Grammar-only exercises (tables) have no items.
+    expect(AnswerRecordSchema.safeParse({ ...history[0], itemIds: [] }).success).toBe(true);
+    expect(AnswerRecordSchema.safeParse({ ...history[0], id: '' }).success).toBe(false);
   });
 });

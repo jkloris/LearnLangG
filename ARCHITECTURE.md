@@ -567,7 +567,7 @@ A one-line note per drill was all the learner got. Now there are three levels:
 
 - **Why not?** A wrong answer that was one of the offered choices says why it is
   wrong. Slot gaps get it generated: `LanguageProfile.explainForm(item, expected,
-  actual)` compares the two form keys ("dem Löwen is the dative; here the accusative is
+actual)` compares the two form keys ("dem Löwen is the dative; here the accusative is
   needed: den Löwen."; persons for verbs; the ending rule for adjectives). Fixed-choice
   gaps (`[im|ins|in den]`) carry it in the drill: `Drill.why`, per wrong choice. A test
   makes sure every wrong choice in the zoo's drills has one.
@@ -583,6 +583,29 @@ A one-line note per drill was all the learner got. Now there are three levels:
 - German concept ids moved to `lang-de/src/concepts.ts`, so the topic tables can be
   built at load time without an import cycle. Concept names in Progress come from the
   topics.
+
+### ADR-039 Table exercises
+
+Endings are learned as tables (der/den/dem/des), but the game only ever asked one
+form at a time. **`table-fill`** (core) is a topic table with blanks:
+
+- Built from any `TopicTable` (ADR-038); `TopicTable.code` says what a wrong cell is
+  (wrong article, case ending, verb form). The language package supplies the tables;
+  core only blanks and grades them.
+- Blanks grow with skill in the topic (1 − its error rate): a fifth of the cells for a
+  new topic, four fifths at the top; from difficulty 0.7 whole rows go (a row is
+  only taken whole while it fits the count).
+- Grading is per cell: right, a missing umlaut (minor, ¾ point) or wrong (major).
+  The score is the share of right cells; all right = correct, half or more = partial.
+  Wrong cells show the answer and what was typed.
+- Tables are about grammar, not words, so their answer records have no item ids:
+  `AnswerRecord.itemIds` may now be empty (it counts only for concepts).
+- Each grammar session has two tables among its sentences, from topics at or below
+  the learner's level, weak topics more likely (`Game.grammarSession(count, tables)`).
+  The handbook offers "Fill in" for every table of an open topic (`Game.tablePlan`).
+- German tables to fill: the definite article, kein, the three adjective tables,
+  an n-noun, present tense, haben/sein, personal pronouns, preposition + article
+  (im, zum …) and endings that tell the gender.
 
 ## Known limitations
 

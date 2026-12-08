@@ -98,6 +98,8 @@ export interface FormQuestion {
 export interface TopicTable {
   readonly id: string;
   readonly title: LocalText;
+  /** The mistake a wrong cell shows (default: UNKNOWN_WORD). */
+  readonly code?: ErrorCode;
   readonly columns: readonly LocalText[];
   readonly rows: readonly { readonly label: LocalText; readonly cells: readonly string[] }[];
 }

@@ -1,4 +1,4 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, input, output } from '@angular/core';
 import { localText, type GrammarTopic, type LocalText } from '@sprachzoo/core';
 
 /** A grammar rule card: the rule in plain words, examples and its tables. */
@@ -22,6 +22,11 @@ import { localText, type GrammarTopic, type LocalText } from '@sprachzoo/core';
         </ul>
       }
       @for (table of tables(); track table.id) {
+        @if (practisable()) {
+          <button type="button" class="small" (click)="practise.emit(table.id)">
+            ✏️ Fill in: {{ text(table.title) }}
+          </button>
+        }
         <table class="forms">
           <caption>
             {{
@@ -55,6 +60,10 @@ export class TopicCardComponent {
   readonly topic = input.required<GrammarTopic>();
   /** Show the tables (off where space is short). */
   readonly withTables = input(true);
+  /** Offer "Fill in" for each table (the Academy handbook). */
+  readonly practisable = input(false);
+  /** A table to practise was chosen (its id). */
+  readonly practise = output<string>();
   readonly tables = computed(() => (this.withTables() ? (this.topic().tables ?? []) : []));
 
   text(t: LocalText): string {
