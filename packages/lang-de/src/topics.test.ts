@@ -37,6 +37,15 @@ describe('grammar topics', () => {
     ]);
     const present = GERMAN_TOPICS.flatMap((t) => t.tables ?? []).find((x) => x.id === 'present');
     expect(present?.rows[2]?.cells).toEqual(['spielt', 'wartet', 'fährt']);
+    const mein = GERMAN_TOPICS.flatMap((t) => t.tables ?? []).find(
+      (x) => x.id === 'possessive-mein',
+    );
+    expect(mein?.rows[2]?.cells).toEqual(['meinem', 'meiner', 'meinem', 'meinen']);
+  });
+
+  it('give every table an error code, so a table exercise can grade it', () => {
+    for (const table of GERMAN_TOPICS.flatMap((t) => t.tables ?? []))
+      expect(table.code, table.id).toBeDefined();
   });
 });
 

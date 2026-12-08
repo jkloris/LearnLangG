@@ -59,6 +59,7 @@ export const SENTENCE_BUILDER_SEVERITY: SeverityPolicy = {
   SPELLING_MINOR: 'minor',
   CAPITALISATION: 'minor',
   WRONG_CONJUGATION: 'minor',
+  WRONG_FORM: 'minor',
   COMPREHENSION: 'major',
 };
 

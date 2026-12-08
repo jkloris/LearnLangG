@@ -56,6 +56,7 @@ export const ERROR_LABELS: Readonly<Record<ErrorCode, string>> = {
   SPELLING_MINOR: 'small spelling slip',
   CAPITALISATION: 'capitalisation',
   WRONG_CONJUGATION: 'wrong verb form',
+  WRONG_FORM: 'wrong form of the word',
   COMPREHENSION: 'misread the text',
 };
 

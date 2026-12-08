@@ -11,6 +11,8 @@ export const ERROR_CODES = [
   'SPELLING_MINOR',
   'CAPITALISATION',
   'WRONG_CONJUGATION',
+  /** Another wrong form of the word: comparative, tense, pronoun form. */
+  'WRONG_FORM',
   /** Misunderstood a text (reading comprehension). */
   'COMPREHENSION',
 ] as const;

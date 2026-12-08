@@ -40,6 +40,7 @@ export const ARTICLE_PICKER_SEVERITY: SeverityPolicy = {
   SPELLING_MINOR: 'minor',
   CAPITALISATION: 'minor',
   WRONG_CONJUGATION: 'major',
+  WRONG_FORM: 'major',
   COMPREHENSION: 'major',
 };
 

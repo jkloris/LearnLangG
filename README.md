@@ -23,8 +23,9 @@ Understanding German makes you play better; it never blocks basic play.
 > Grammar sessions also bring **tables to fill in** (articles, kein, adjective endings,
 > pronouns, present tense, haben/sein, im/zum …): more blanks the better you know the
 > topic, each cell checked on its own. Any table can be practised from the handbook. The Academy has vocabulary and **grammar** sessions
-> (cases, articles, prepositions, adjective endings, verb forms, separable verbs, word
-> order), weighted towards your weak spots. Progress shows mastery, weak spots and
+> (cases, articles, prepositions, wo/wohin, adjective endings, verb forms, separable
+> verbs, Perfekt, Präteritum of sein/haben/modals, future, pronouns, possessives,
+> reflexive verbs, comparison, kein/nicht, word order), weighted towards your weak spots. Progress shows mastery, weak spots and
 > unlocks, and exports weak words as CSV. Content starts at A2/B1. Everything is saved in
 > the browser.
 >

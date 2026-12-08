@@ -607,6 +607,23 @@ form at a time. **`table-fill`** (core) is a topic table with blanks:
   an n-noun, present tense, haben/sein, personal pronouns, preposition + article
   (im, zum …) and endings that tell the gender.
 
+### ADR-040 More grammar topics
+
+The Academy covered cases and the present tense; A2–B1 needs more. New German
+concepts, each with a handbook topic (rule, examples, a table) and fixed-choice zoo
+drills whose every wrong choice says why:
+
+- Perfekt (participles: regular, irregular, -ieren, separable; haben or sein),
+  Präteritum of sein, haben and the modals, the future with werden.
+- Personal pronouns (ihn/ihm/ihnen), possessives (sein/ihr + kein endings),
+  two-way prepositions (wo? dative / wohin? accusative), reflexive verbs,
+  comparison (größer als, am größten), kein/nicht.
+- A generic error code `WRONG_FORM` (core) for a wrong form that is neither a case
+  nor a person: comparatives, kein vs nicht.
+- Präteritum, werden and the reflexive pronouns are table data in the topics, not
+  verb inflections: adding them to `inflect` would make them wrong choices in every
+  verb gap.
+
 ## Known limitations
 
 - Masculine/neuter genitive singular exists only where stored (animals have it). A
@@ -616,6 +633,7 @@ form at a time. **`table-fill`** (core) is a topic table with blanks:
   are flavour plus comprehension practice.
 - Translate-word supports word items only. Orders, replies and directions are built from
   word tiles; there is no free typing of whole sentences.
-- Verb conjugation covers the present, imperative and participle; there is no past tense
-  (Präteritum) or subjunctive yet.
+- Verb conjugation covers the present, imperative and participle; the Präteritum is
+  taught only for sein, haben and the modals (as tables and drills), and there is no
+  subjunctive yet.
 - Directions know four relations (left/right/behind/front of the nearest landmark).

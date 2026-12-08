@@ -144,6 +144,105 @@ export const pronounTable: TopicTable = {
   })),
 };
 
+/** A person table from one list of six forms per column. */
+function personTable(
+  id: string,
+  title: string,
+  columns: Readonly<Record<string, readonly string[]>>,
+  code: ErrorCode = 'WRONG_CONJUGATION',
+): TopicTable {
+  const cols = Object.entries(columns);
+  return {
+    id,
+    title: en(title),
+    code,
+    columns: cols.map(([name]) => en(name)),
+    rows: PERSONS.map((p, i) => ({
+      label: PERSON_LABELS[i] ?? en(p),
+      cells: cols.map(([, forms]) => forms[i] ?? ''),
+    })),
+  };
+}
+
+const preteriteTable = personTable('preterite', 'Präteritum of sein, haben and the modals', {
+  sein: ['war', 'warst', 'war', 'waren', 'wart', 'waren'],
+  haben: ['hatte', 'hattest', 'hatte', 'hatten', 'hattet', 'hatten'],
+  können: ['konnte', 'konntest', 'konnte', 'konnten', 'konntet', 'konnten'],
+  müssen: ['musste', 'musstest', 'musste', 'mussten', 'musstet', 'mussten'],
+});
+
+const futureTable = personTable('future', 'werden', {
+  werden: ['werde', 'wirst', 'wird', 'werden', 'werdet', 'werden'],
+});
+
+const reflexiveTable = personTable(
+  'reflexive',
+  'Reflexive pronouns',
+  {
+    accusative: ['mich', 'dich', 'sich', 'uns', 'euch', 'sich'],
+    dative: ['mir', 'dir', 'sich', 'uns', 'euch', 'sich'],
+  },
+  'WRONG_CASE_ENDING',
+);
+
+const possessiveStemTable: TopicTable = {
+  id: 'possessive-stems',
+  title: en('Whose? The possessive words'),
+  code: 'WRONG_ARTICLE',
+  columns: [en('possessive')],
+  rows: [
+    ['ich', 'mein'],
+    ['du', 'dein'],
+    ['er / es', 'sein'],
+    ['sie (she)', 'ihr'],
+    ['wir', 'unser'],
+    ['ihr', 'euer'],
+    ['sie (they)', 'ihr'],
+    ['Sie', 'Ihr'],
+  ].map(([label = '', cell = '']) => ({ label: en(label), cells: [cell] })),
+};
+const possessiveTable = caseTable(
+  'possessive-mein',
+  'mein (same endings as kein)',
+  (c, g) => (g === 'pl' ? `m${KEIN_PLURAL[c].slice(1)}` : `m${INDEFINITE_ARTICLES[g][c]}`),
+  'WRONG_ARTICLE',
+);
+
+const comparisonTable: TopicTable = {
+  id: 'comparison',
+  title: en('Comparing'),
+  code: 'WRONG_FORM',
+  columns: [en('comparative'), en('superlative')],
+  rows: [
+    ['klein', 'kleiner', 'am kleinsten'],
+    ['schnell', 'schneller', 'am schnellsten'],
+    ['groß', 'größer', 'am größten'],
+    ['alt', 'älter', 'am ältesten'],
+    ['jung', 'jünger', 'am jüngsten'],
+    ['hoch', 'höher', 'am höchsten'],
+    ['gut', 'besser', 'am besten'],
+    ['viel', 'mehr', 'am meisten'],
+    ['gern', 'lieber', 'am liebsten'],
+  ].map(([label = '', ...cells]) => ({ label: en(label), cells })),
+};
+
+const twoWayTable: TopicTable = {
+  id: 'two-way',
+  title: en('Where (dative) or where to (accusative)?'),
+  code: 'WRONG_CASE_ENDING',
+  columns: [en('wo? (dative)'), en('wohin? (accusative)')],
+  rows: [
+    ['in', 'im Gehege', 'ins Gehege'],
+    ['auf', 'auf dem Baum', 'auf den Baum'],
+    ['an', 'am Wasser', 'ans Wasser'],
+    ['unter', 'unter der Brücke', 'unter die Brücke'],
+    ['hinter', 'hinter dem Zaun', 'hinter den Zaun'],
+    ['neben', 'neben der Hütte', 'neben die Hütte'],
+    ['vor', 'vor dem Tor', 'vor das Tor'],
+    ['zwischen', 'zwischen den Felsen', 'zwischen die Felsen'],
+  ].map(([label = '', ...cells]) => ({ label: en(label), cells })),
+};
+
 const contractionsTable: TopicTable = {
   id: 'contractions',
   title: en('Preposition + article'),
@@ -360,6 +459,122 @@ export const GERMAN_TOPICS: readonly GrammarTopic[] = [
       { text: 'Wir warten auf den Tierarzt.', meaning: en('We are waiting for the vet.') },
     ],
     tables: [pronounTable],
+  },
+  {
+    concept: GERMAN_GRAMMAR.pronouns,
+    name: en('Pronouns (ihn, ihm, ihnen)'),
+    level: 'A2',
+    rule: en(
+      'Pronouns change with the case just like articles: der Löwe → er (nominative), ihn (accusative), ihm (dative). Look at the article: den → ihn, dem → ihm, die → sie, der (dative) → ihr, den (dative plural) → ihnen. A pronoun stands for a noun of the same gender, so a thing can be er or sie too: Der Zaun ist kaputt. Wir reparieren ihn.',
+    ),
+    examples: [
+      {
+        text: 'Der Löwe hat Hunger. Wir füttern ihn.',
+        meaning: en('The lion is hungry. We feed it.'),
+      },
+      {
+        text: 'Die Affen spielen. Ich gebe ihnen Bananen.',
+        meaning: en('The monkeys are playing. I give them bananas.'),
+      },
+    ],
+    tables: [pronounTable],
+  },
+  {
+    concept: GERMAN_GRAMMAR.possessives,
+    name: en('Possessives (mein, sein, ihr)'),
+    level: 'A2',
+    rule: en(
+      'mein, dein, sein, ihr, unser, euer, Ihr say whose something is. The stem follows the owner (sein for er/es, ihr for sie); the ending follows the noun owned and its case, exactly like kein: mein Löwe, meine Giraffe, meinen Löwen, mit meinem Löwen. euer drops its e before an ending: eure Tiere.',
+    ),
+    examples: [
+      {
+        text: 'Der Affe spielt mit seinem Ball.',
+        meaning: en('The monkey is playing with its ball.'),
+      },
+      { text: 'Die Pflegerin füttert ihre Tiere.', meaning: en('The keeper feeds her animals.') },
+    ],
+    tables: [possessiveStemTable, possessiveTable],
+  },
+  {
+    concept: GERMAN_GRAMMAR.twoWayPrepositions,
+    name: en('Where or where to? (in dem / in das)'),
+    level: 'A2',
+    rule: en(
+      'an, auf, hinter, in, neben, über, unter, vor, zwischen take two cases. Ask wo? (where is it?) → dative: Der Affe sitzt auf dem Baum. Ask wohin? (where does it go?) → accusative: Der Affe klettert auf den Baum. Verbs of position (sitzen, liegen, stehen, schlafen, sein) take the dative; verbs of moving or putting (gehen, laufen, klettern, legen, stellen, bringen) take the accusative.',
+    ),
+    examples: [
+      { text: 'Das Futter liegt im Stall.', meaning: en('The feed is in the barn. (wo?)') },
+      {
+        text: 'Wir bringen das Futter in den Stall.',
+        meaning: en('We take the feed into the barn. (wohin?)'),
+      },
+    ],
+    tables: [twoWayTable],
+  },
+  {
+    concept: GERMAN_GRAMMAR.preterite,
+    name: en('Präteritum (war, hatte, konnte)'),
+    level: 'A2',
+    rule: en(
+      'In speech the past is mostly the Perfekt, but sein, haben and the modal verbs use the Präteritum: war, hatte, konnte, musste, wollte, durfte, sollte. ich and er have the same form without an ending (ich war, er war); the others add -st, -en, -t, -en. Modal verbs lose their umlaut: können → konnte, müssen → musste.',
+    ),
+    examples: [
+      { text: 'Gestern war der Löwe krank.', meaning: en('Yesterday the lion was sick.') },
+      { text: 'Wir mussten den Tierarzt rufen.', meaning: en('We had to call the vet.') },
+      { text: 'Die Affen hatten Hunger.', meaning: en('The monkeys were hungry.') },
+    ],
+    tables: [preteriteTable],
+  },
+  {
+    concept: GERMAN_GRAMMAR.future,
+    name: en('Future (wird … bauen)'),
+    level: 'A2',
+    rule: en(
+      'werden (second) + infinitive (at the end) talks about the future or a firm plan: Wir werden ein Aquarium bauen. With a time word the present tense is enough and more common: Morgen bauen wir ein Aquarium. werden changes its vowel: du wirst, er wird.',
+    ),
+    examples: [
+      { text: 'Der Zoo wird bald größer werden.', meaning: en('The zoo will soon get bigger.') },
+      {
+        text: 'Nächste Woche kommt ein neuer Elefant.',
+        meaning: en('A new elephant is coming next week.'),
+      },
+    ],
+    tables: [futureTable],
+  },
+  {
+    concept: GERMAN_GRAMMAR.reflexive,
+    name: en('Reflexive verbs (sich freuen)'),
+    level: 'B1',
+    rule: en(
+      'Some verbs come with a pronoun that points back to the subject: sich freuen, sich waschen, sich ausruhen, sich interessieren für. Only er/sie/es and sie/Sie use sich; the others use mich, dich, uns, euch. If the verb already has an accusative object, the pronoun goes into the dative: Ich wasche mich, but Ich wasche mir die Hände.',
+    ),
+    examples: [
+      {
+        text: 'Die Kinder freuen sich auf die Fütterung.',
+        meaning: en('The children are looking forward to feeding time.'),
+      },
+      { text: 'Ich interessiere mich für Pinguine.', meaning: en('I am interested in penguins.') },
+    ],
+    tables: [reflexiveTable],
+  },
+  {
+    concept: GERMAN_GRAMMAR.comparison,
+    name: en('Comparing (größer als, am größten)'),
+    level: 'A2',
+    rule: en(
+      'Comparative: adjective + -er, with als for the other side: Der Elefant ist größer als das Nashorn. Superlative: am + adjective + -sten: Die Giraffe ist am größten. Short adjectives with a, o, u usually take an umlaut (alt → älter, groß → größer, jung → jünger). Irregular: gut → besser, viel → mehr, gern → lieber. The same: so groß wie.',
+    ),
+    examples: [
+      {
+        text: 'Der Gepard ist schneller als der Löwe.',
+        meaning: en('The cheetah is faster than the lion.'),
+      },
+      {
+        text: 'Die Giraffe ist fast so hoch wie das Haus.',
+        meaning: en('The giraffe is almost as tall as the house.'),
+      },
+    ],
+    tables: [comparisonTable],
   },
   {
     concept: GERMAN_CONCEPTS.wordOrder,

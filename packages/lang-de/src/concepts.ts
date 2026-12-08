@@ -27,4 +27,11 @@ export const GERMAN_GRAMMAR = {
   modalVerbs: conceptId('syntax.modal-verbs'),
   perfect: conceptId('grammar.perfect'),
   verbCases: conceptId('grammar.verb-cases'),
+  preterite: conceptId('grammar.preterite'),
+  future: conceptId('grammar.future'),
+  pronouns: conceptId('grammar.pronouns'),
+  possessives: conceptId('grammar.possessives'),
+  reflexive: conceptId('grammar.reflexive-verbs'),
+  comparison: conceptId('grammar.comparison'),
+  twoWayPrepositions: conceptId('grammar.two-way-prepositions'),
 } as const;
