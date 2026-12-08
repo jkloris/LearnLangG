@@ -561,6 +561,29 @@ forms. A new exercise type asks them once the meaning is known:
 - Two conjugation fixes came out of it: simple verbs on -ieren (frieren) take ge-, and
   ge- at the start (geben) is not treated as an inseparable prefix.
 
+### ADR-038 Explanations: why not, the rule, the handbook
+
+A one-line note per drill was all the learner got. Now there are three levels:
+
+- **Why not?** A wrong answer that was one of the offered choices says why it is
+  wrong. Slot gaps get it generated: `LanguageProfile.explainForm(item, expected,
+  actual)` compares the two form keys ("dem Löwen is the dative; here the accusative is
+  needed: den Löwen."; persons for verbs; the ending rule for adjectives). Fixed-choice
+  gaps (`[im|ins|in den]`) carry it in the drill: `Drill.why`, per wrong choice. A test
+  makes sure every wrong choice in the zoo's drills has one.
+- **The rule.** `LanguageProfile.topics` lists one `GrammarTopic` per concept: name,
+  level, the rule in plain words, examples and tables (`TopicTable`: rows × columns of
+  forms). After answering, the exercise offers the rule card of the mistake's concept
+  (or what it practises). German tables are generated from the declension and
+  conjugation code (articles, kein, the three adjective tables, n-nouns, present tense,
+  haben/sein, personal pronouns), so they cannot drift from what the game grades.
+- **Grammar handbook** in the Academy: the topics by level. A topic opens once an
+  exercise has assessed it (`Game.grammarTopics()`, from the weakness statistics), and
+  shows how many answers and how many right.
+- German concept ids moved to `lang-de/src/concepts.ts`, so the topic tables can be
+  built at load time without an import cycle. Concept names in Progress come from the
+  topics.
+
 ## Known limitations
 
 - Masculine/neuter genitive singular exists only where stored (animals have it). A

@@ -1,11 +1,9 @@
 import {
   articleFor,
-  conceptId,
   sameStrict,
   stripDiacritics,
   type AlternateForm,
   type ConceptId,
-  type ConceptSlot,
   type ErrorCode,
   type LanguageProfile,
   type LearningItem,
@@ -14,7 +12,10 @@ import {
 } from '@sprachzoo/core';
 import { declineAdjective, STORABLE_ADJECTIVE_FORMS } from './adjectives.js';
 import { conjugateVerb, GOVERNS, STORABLE_VERB_FORMS } from './conjugation.js';
+import { GERMAN_CONCEPTS, GERMAN_GRAMMAR } from './concepts.js';
+import { explainGermanForm } from './explain.js';
 import { germanFormQuestions } from './form-questions.js';
+import { GERMAN_TOPICS } from './topics.js';
 import {
   CASES,
   declineNoun,
@@ -27,34 +28,7 @@ import {
   type NounFeatures,
 } from './declension.js';
 
-export const GERMAN_CONCEPTS = {
-  vocabulary: conceptId('vocabulary'),
-  gender: conceptId('grammar.gender'),
-  casing: conceptId('orthography.noun-capitalisation'),
-  diacritics: conceptId('orthography.umlaut'),
-  spelling: conceptId('orthography.spelling'),
-  plural: conceptId('morphology.plural'),
-  wordOrder: conceptId('syntax.word-order'),
-  inflection: conceptId('grammar.case'),
-  conjugation: conceptId('grammar.conjugation'),
-} as const satisfies Readonly<Record<ConceptSlot, ConceptId>>;
-
-/** Further German concepts used by grading and content tags. */
-export const GERMAN_GRAMMAR = {
-  case: conceptId('grammar.case'),
-  nDeclension: conceptId('grammar.n-declension'),
-  verbSecond: conceptId('syntax.verb-second'),
-  questions: conceptId('syntax.questions'),
-  negation: conceptId('syntax.negation'),
-  articles: conceptId('grammar.articles'),
-  adjectiveEndings: conceptId('grammar.adjective-endings'),
-  separableVerbs: conceptId('grammar.separable-verbs'),
-  prepositions: conceptId('grammar.prepositions'),
-  subordinateClauses: conceptId('syntax.subordinate-clauses'),
-  modalVerbs: conceptId('syntax.modal-verbs'),
-  perfect: conceptId('grammar.perfect'),
-  verbCases: conceptId('grammar.verb-cases'),
-} as const;
+export { GERMAN_CONCEPTS, GERMAN_GRAMMAR };
 
 export const GERMAN_ARTICLES = { m: 'der', f: 'die', n: 'das' } as const;
 
@@ -253,6 +227,10 @@ export const germanProfile: LanguageProfile = {
   formError: germanFormError,
 
   formQuestions: germanFormQuestions,
+
+  explainForm: explainGermanForm,
+
+  topics: GERMAN_TOPICS,
 
   validateItem: validateGermanItem,
 };

@@ -1,6 +1,6 @@
 import type { ErrorCode } from './grading.js';
 import type { ConceptId, LangCode } from './ids.js';
-import type { LearningItem, WordItem } from './items.js';
+import type { Cefr, LearningItem, WordItem } from './items.js';
 
 /**
  * Two comparison keys for a piece of text. Both are case-insensitive.
@@ -92,6 +92,32 @@ export interface FormQuestion {
 }
 
 /**
+ * A table of forms, e.g. the definite article by case (rows) and gender
+ * (columns). Labels are for the learner; cells are target-language text.
+ */
+export interface TopicTable {
+  readonly id: string;
+  readonly title: LocalText;
+  readonly columns: readonly LocalText[];
+  readonly rows: readonly { readonly label: LocalText; readonly cells: readonly string[] }[];
+}
+
+/**
+ * A grammar topic, e.g. "Cases" or "Perfekt": its name, level, the rule in
+ * plain words, examples, and its tables. One per concept id; the Academy shows
+ * them as rule cards and builds table exercises from the tables.
+ */
+export interface GrammarTopic {
+  readonly concept: ConceptId;
+  readonly name: LocalText;
+  readonly level: Cefr;
+  readonly rule: LocalText;
+  /** Target-language examples with their meaning. */
+  readonly examples: readonly { readonly text: string; readonly meaning: LocalText }[];
+  readonly tables?: readonly TopicTable[];
+}
+
+/**
  * Everything language-specific the generic engine needs. Implemented by
  * language packages (e.g. `@sprachzoo/lang-de`); core never knows German.
  */
@@ -129,8 +155,20 @@ export interface LanguageProfile {
    * verb takes), for learners who already know its meaning.
    */
   formQuestions?(item: WordItem): readonly FormQuestion[];
+  /**
+   * Why the form `actual` is wrong where `expected` was needed (form keys of
+   * `item`, as `formError` takes them), e.g. "dem Löwen is the dative; here
+   * the accusative is needed: den Löwen."
+   */
+  explainForm?(item: WordItem, expected: string, actual: string): LocalText | undefined;
+  /** The language's grammar topics, by concept (rule cards, tables). */
+  readonly topics?: readonly GrammarTopic[];
   /** Language-specific content checks; returns human-readable issues (empty = valid). */
   validateItem(item: LearningItem): readonly string[];
+}
+
+export function topicOf(profile: LanguageProfile, concept: string): GrammarTopic | undefined {
+  return profile.topics?.find((t) => t.concept === concept);
 }
 
 export function genderOf(item: WordItem, profile: LanguageProfile): string | undefined {

@@ -12,12 +12,15 @@ import {
   type OnDestroy,
 } from '@angular/core';
 import {
+  localText,
   sameStrict,
+  topicOf,
   type AnswerContext,
   type GradeResult,
   type MinigamePlan,
 } from '@sprachzoo/core';
 import { GameService } from './game.service';
+import { TopicCardComponent } from './topic-card.component';
 import { altLetter, digitIndex, digitLabel, enterOnButton, shortcutKey } from './keys';
 import {
   ERROR_LABELS,
@@ -34,7 +37,7 @@ import { TileBuilderComponent } from './tile-builder.component';
 /** One exercise: prompt, optional timer and hints, then feedback. */
 @Component({
   selector: 'app-exercise',
-  imports: [TileBuilderComponent],
+  imports: [TileBuilderComponent, TopicCardComponent],
   template: `
     @let ex = plan().exercise;
     <div class="exercise">
@@ -246,6 +249,15 @@ import { TileBuilderComponent } from './tile-builder.component';
           @if (gap()?.solution?.note; as note) {
             <p class="note">{{ note }}</p>
           }
+          @if (topic(); as t) {
+            @if (showRule()) {
+              <app-topic-card [topic]="t" />
+            } @else {
+              <button type="button" class="link" (click)="showRule.set(true)">
+                📖 The rule: {{ topicName() }}
+              </button>
+            }
+          }
           <button type="button" (click)="done.emit(g)" #next>Continue</button>
         </div>
       }
@@ -302,6 +314,35 @@ export class ExerciseComponent implements OnDestroy {
     return gf.solution.distractors.find((d) => sameStrict(profile, d.text, g.normalizedResponse))
       ?.why;
   });
+  /**
+   * The grammar topic behind the exercise, for the rule card: the concept of
+   * the mistake if it has a topic, else what the exercise practises.
+   */
+  readonly topic = computed(() => {
+    const g = this.grade();
+    if (!g) return undefined;
+    const profile = this.game.theme.profile;
+    const gf = this.gap();
+    const sb = this.tiles();
+    const practised = gf
+      ? [gf.solution.concept]
+      : sb
+        ? (sb.solution.concepts ?? [])
+        : this.articles()
+          ? [profile.concepts.gender]
+          : [];
+    const candidates = [...g.errors.flatMap((x) => x.concepts), ...practised];
+    for (const c of candidates) {
+      const t = topicOf(profile, c);
+      if (t) return t;
+    }
+    return undefined;
+  });
+  readonly topicName = computed(() => {
+    const t = this.topic();
+    return t ? (localText(t.name, 'en') ?? '') : '';
+  });
+  readonly showRule = signal(false);
   /** Words placed so far (sentence exercises). */
   readonly placed = signal<readonly string[]>([]);
   /** Gap fills are typed; the choices are shown only on request (it counts as a hint). */
@@ -406,6 +447,7 @@ export class ExerciseComponent implements OnDestroy {
       this.placed.set([]);
       this.hintsUsed.set(0);
       this.showChoices.set(false);
+      this.showRule.set(false);
       this.grade.set(undefined);
       this.submitting = false;
       this.marking = false;

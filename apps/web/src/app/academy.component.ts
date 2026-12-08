@@ -1,6 +1,13 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
-import type { GradeResult, ItemId, MinigamePlan } from '@sprachzoo/core';
+import {
+  localText,
+  topicOf,
+  type GradeResult,
+  type ItemId,
+  type MinigamePlan,
+} from '@sprachzoo/core';
 import { ExerciseComponent } from './exercise.component';
+import { TopicCardComponent } from './topic-card.component';
 import { GameService } from './game.service';
 import { conditionText } from './conditions';
 import { MapUi } from './map-ui.service';
@@ -21,7 +28,7 @@ import { ZooActions } from './zoo-actions.service';
  */
 @Component({
   selector: 'app-academy',
-  imports: [ExerciseComponent],
+  imports: [ExerciseComponent, TopicCardComponent],
   template: `
     <section>
       <h2>Academy</h2>
@@ -76,6 +83,34 @@ import { ZooActions } from './zoo-actions.service';
     </section>
 
     @if (!current()) {
+      <section>
+        <h2>Grammar handbook</h2>
+        <p class="muted small">
+          The rule, examples and tables of every topic you have met in an exercise.
+        </p>
+        @for (group of handbook(); track group.level) {
+          <h3>{{ group.level }}</h3>
+          <div class="handbook">
+            @for (t of group.topics; track t.concept) {
+              <button
+                type="button"
+                class="small"
+                [class.closed]="!t.met"
+                [class.on]="openTopic() === t.concept"
+                [disabled]="!t.met"
+                [title]="t.met ? t.stats : 'Meet this topic in an exercise to open it'"
+                (click)="openTopic.set(openTopic() === t.concept ? undefined : t.concept)"
+              >
+                {{ t.met ? '📖' : '🔒' }} {{ t.name }}
+              </button>
+            }
+          </div>
+        }
+        @if (opened(); as t) {
+          <app-topic-card [topic]="t" />
+        }
+      </section>
+
       <section>
         <h2>
           Research
@@ -190,6 +225,28 @@ export class AcademyComponent {
         };
       })
       .sort((a, b) => a.order - b.order);
+  });
+  /** Grammar topics by level; a topic opens once an exercise has assessed it. */
+  readonly handbook = computed(() => {
+    this.game.learnerVersion();
+    const topics = this.game.core.grammarTopics();
+    const levels = [...new Set(topics.map((t) => t.topic.level))].sort();
+    return levels.map((level) => ({
+      level,
+      topics: topics
+        .filter((t) => t.topic.level === level)
+        .map((t) => ({
+          concept: t.topic.concept,
+          name: localText(t.topic.name, 'en') ?? t.topic.concept,
+          met: t.met,
+          stats: `${t.attempts} answers, ${percent(1 - t.errorRate)} right`,
+        })),
+    }));
+  });
+  readonly openTopic = signal<string | undefined>(undefined);
+  readonly opened = computed(() => {
+    const id = this.openTopic();
+    return id === undefined ? undefined : topicOf(this.game.theme.profile, id);
   });
   readonly current = computed(() => this.plans()[this.index()]);
   readonly percent = percent;

@@ -214,6 +214,34 @@ describe('Game: quizzes and grammar sessions', () => {
     expect(d.why?.length ?? 0).toBeGreaterThan(0);
   });
 
+  it('explains every wrong choice in grammar gaps', () => {
+    for (const drill of theme.pack.drills) {
+      const { gap } = splitGap(drill.text.de ?? '');
+      if (gap === undefined) continue;
+      if (!gap.includes('{')) {
+        const wrong = gap.split('|').slice(1);
+        expect(Object.keys(drill.why ?? {}).sort(), drill.id).toEqual(wrong.sort());
+        continue;
+      }
+      const ex = drillExercise(drill.id, 5);
+      if (!isGap(ex)) throw new Error('expected a gap');
+      for (const d of ex.solution.distractors)
+        expect(d.why, `${drill.id}: ${d.text}`).toBeDefined();
+    }
+  });
+
+  it('opens a grammar topic once an exercise assessed it', async () => {
+    const game = await create();
+    const before = game.grammarTopics().find((t) => t.topic.concept === 'grammar.case');
+    expect(before?.met).toBe(false);
+    const ex = drillExercise('acc-feed', 1, { animal: 'loewe' });
+    if (!isGap(ex)) throw new Error('expected a gap');
+    await game.answer(ex, 'dem Löwen', 'academy', 3000);
+    const after = game.grammarTopics().find((t) => t.topic.concept === 'grammar.case');
+    expect(after?.met).toBe(true);
+    expect(after?.attempts).toBe(1);
+  });
+
   it('skips quizzes for well-known words', async () => {
     const game = await create();
     expect(game.quizNeeded('loewe' as ItemId)).toBe(true);

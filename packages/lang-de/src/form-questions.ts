@@ -6,7 +6,8 @@ import {
   NounFeaturesSchema,
   type NounFeatures,
 } from './declension.js';
-import { GERMAN_CONCEPTS, GERMAN_GRAMMAR, normalizeGerman } from './german-profile.js';
+import { GERMAN_CONCEPTS, GERMAN_GRAMMAR } from './concepts.js';
+import { normalizeGerman } from './german-profile.js';
 
 /**
  * Questions about the forms of a known word, each a short phrase with a gap:

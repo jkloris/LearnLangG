@@ -401,7 +401,7 @@ export type CommandTemplate = z.infer<typeof CommandTemplateSchema>;
  * other forms of the word), `[im|ins|in den]` offers fixed choices, the first
  * one right. Without a gap the player builds the whole sentence from word
  * tiles (word order). `code` classifies wrong fixed choices; `note` explains
- * the rule after answering.
+ * the rule after answering; `why` says, per wrong fixed choice, why it is wrong.
  */
 export const DrillSchema = z.strictObject({
   id: ContentIdSchema,
@@ -411,6 +411,7 @@ export const DrillSchema = z.strictObject({
   slots: SlotsSchema.default({}),
   code: ErrorCodeSchema.optional(),
   note: LocalizedSchema.optional(),
+  why: z.record(z.string(), LocalizedSchema).optional(),
 });
 export type Drill = z.infer<typeof DrillSchema>;
 

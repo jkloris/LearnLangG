@@ -308,7 +308,7 @@ export class ProgressComponent {
     this.game.learnerVersion();
     return this.game.core.weakness.getWeakestConcepts(6, { kinds: ['concept'] }).map((c) => ({
       key: c.key,
-      label: conceptLabel(c.concept ?? c.key),
+      label: conceptLabel(c.concept ?? c.key, this.game.theme),
       errorRate: c.errorRate,
       trend:
         c.trend === null

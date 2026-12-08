@@ -10,7 +10,7 @@ import {
 import type { ErrorCode } from '../language/grading.js';
 import type { ConceptId, ItemId } from '../language/ids.js';
 import type { LearningItem } from '../language/items.js';
-import { sameStrict, type LanguageProfile } from '../language/profile.js';
+import { localText, sameStrict, type LanguageProfile } from '../language/profile.js';
 import type { LoadedTheme } from '../theme/loaded-theme.js';
 import {
   renderPieces,
@@ -83,6 +83,7 @@ export function formDistractors(
   piece: SentencePiece,
   count: number,
   rng: Rng,
+  lang = 'en',
 ): GapDistractor[] {
   const { item, formKey } = piece;
   if (!item || formKey === undefined) return [];
@@ -112,7 +113,14 @@ export function formDistractors(
       code: 'UNKNOWN_WORD' as const,
       concept: profile.concepts.vocabulary,
     };
-    out.push({ text: shown, code: kind.code, concept: kind.concept });
+    const why =
+      item.kind === 'word' ? localText(profile.explainForm?.(item, formKey, key), lang) : undefined;
+    out.push({
+      text: shown,
+      code: kind.code,
+      concept: kind.concept,
+      ...(why !== undefined ? { why } : {}),
+    });
     if (out.length >= count) break;
   }
   return out;
@@ -127,6 +135,8 @@ export interface GapFillSource {
   /** Error code for fixed-choice gaps. */
   readonly code?: ErrorCode;
   readonly note?: string;
+  /** Why each wrong fixed choice is wrong, by choice text. */
+  readonly why?: Readonly<Record<string, string>>;
 }
 
 /** A gap-fill exercise from a template with one [gap] and its slot bindings. */
@@ -154,7 +164,7 @@ export function gapFillExercise(
     const piece = renderPieces(gap, bound, theme.profile, theme.targetLang)[0];
     if (!piece?.item) throw new Error(`gap "${gap}" holds no slot`);
     answer = piece.text;
-    distractors = formDistractors(theme.profile, piece, count, rng);
+    distractors = formDistractors(theme.profile, piece, count, rng, theme.baseLang);
     gapItems = [piece.item.id];
   } else {
     const [right = '', ...wrong] = gap.split('|').map((c) => c.trim());
@@ -163,7 +173,10 @@ export function gapFillExercise(
     distractors = rng
       .shuffle(wrong)
       .slice(0, count)
-      .map((text) => ({ text, code, concept: source.concept }));
+      .map((text) => {
+        const why = source.why?.[text];
+        return { text, code, concept: source.concept, ...(why !== undefined ? { why } : {}) };
+      });
     gapItems = Object.values(bound).map((i) => i.id);
   }
   const allItems = [...new Set(Object.values(bound).map((i) => i.id))];

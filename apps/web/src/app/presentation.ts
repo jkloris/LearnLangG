@@ -2,6 +2,8 @@ import {
   achievementLine,
   announcement,
   goalView,
+  localText,
+  topicOf,
   ARTICLE_PICKER,
   GAP_FILL,
   SENTENCE_BUILDER,
@@ -493,7 +495,10 @@ const CONCEPT_NAMES: Readonly<Record<string, string>> = {
 };
 
 /** A readable name for a concept id, e.g. "grammar.case" → "Cases (den / dem / des)". */
-export function conceptLabel(concept: string): string {
+export function conceptLabel(concept: string, theme?: LoadedTheme): string {
+  const topic = theme ? topicOf(theme.profile, concept) : undefined;
+  const named = topic ? localText(topic.name, 'en') : undefined;
+  if (named !== undefined) return named;
   const known = CONCEPT_NAMES[concept];
   if (known !== undefined) return known;
   const dot = concept.indexOf('.');

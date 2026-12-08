@@ -27,7 +27,11 @@ export const drill = (
   concept: string,
   de: string,
   en: string,
-  extra: Partial<Pick<DrillInput, 'slots' | 'code'>> & { note?: string } = {},
+  extra: Partial<Pick<DrillInput, 'slots' | 'code'>> & {
+    note?: string;
+    /** Why each wrong fixed choice is wrong (English), by choice. */
+    why?: Readonly<Record<string, string>>;
+  } = {},
 ): DrillInput => ({
   id,
   cefr,
@@ -36,6 +40,11 @@ export const drill = (
   ...(extra.slots ? { slots: extra.slots } : {}),
   ...(extra.code ? { code: extra.code } : {}),
   ...(extra.note !== undefined ? { note: { en: extra.note } } : {}),
+  ...(extra.why
+    ? {
+        why: Object.fromEntries(Object.entries(extra.why).map(([k, v]) => [k, { en: v }])),
+      }
+    : {}),
 });
 
 /**
@@ -118,7 +127,15 @@ export const drills: DrillInput[] = [
     PREP,
     'Der Affe klettert [auf den|auf dem|auf das] Baum.',
     'The monkey climbs onto the tree.',
-    { code: 'WRONG_CASE_ENDING', note: 'Movement to a place (wohin?): auf + accusative.' },
+    {
+      code: 'WRONG_CASE_ENDING',
+      note: 'Movement to a place (wohin?): auf + accusative.',
+      why: {
+        'auf dem':
+          'auf dem (dative) says where something is; klettern is movement to a place (wohin?): accusative.',
+        'auf das': 'Baum is masculine: der Baum, so the accusative is den.',
+      },
+    },
   ),
   drill(
     'prep-auf-dat',
@@ -126,7 +143,14 @@ export const drills: DrillInput[] = [
     PREP,
     'Der Affe sitzt [auf dem|auf den|auf der] Baum.',
     'The monkey is sitting in the tree.',
-    { code: 'WRONG_CASE_ENDING', note: 'Location (wo?): auf + dative.' },
+    {
+      code: 'WRONG_CASE_ENDING',
+      note: 'Location (wo?): auf + dative.',
+      why: {
+        'auf den': 'auf den (accusative) is for movement to a place; sitzen says where: dative.',
+        'auf der': 'der is the feminine dative; Baum is masculine: dem.',
+      },
+    },
   ),
   drill(
     'prep-ins',
@@ -134,7 +158,14 @@ export const drills: DrillInput[] = [
     PREP,
     'Der Tierpfleger geht [ins|im|in die] Gehege.',
     'The keeper goes into the enclosure.',
-    { code: 'WRONG_CASE_ENDING', note: 'in + das (accusative, direction) = ins.' },
+    {
+      code: 'WRONG_CASE_ENDING',
+      note: 'in + das (accusative, direction) = ins.',
+      why: {
+        im: 'im (in dem) says where someone is; gehen into it is a direction: ins.',
+        'in die': 'die is feminine or plural; Gehege is neuter: in das = ins.',
+      },
+    },
   ),
   drill(
     'prep-im',
@@ -146,6 +177,10 @@ export const drills: DrillInput[] = [
       slots: { animal: animals },
       code: 'WRONG_CASE_ENDING',
       note: 'in + dem (dative, location) = im.',
+      why: {
+        ins: 'ins (in das) is a direction; schlafen says where: in dem = im.',
+        'in den': 'den is masculine accusative or dative plural; Gehege is neuter singular: im.',
+      },
     },
   ),
   drill(
@@ -154,7 +189,14 @@ export const drills: DrillInput[] = [
     PREP,
     'Die Besucher warten [vor dem|vor den|vor das] Tor.',
     'The visitors are waiting in front of the gate.',
-    { code: 'WRONG_CASE_ENDING', note: 'Location (wo?): vor + dative.' },
+    {
+      code: 'WRONG_CASE_ENDING',
+      note: 'Location (wo?): vor + dative.',
+      why: {
+        'vor den': 'den is accusative masculine or dative plural; das Tor is neuter singular: dem.',
+        'vor das': 'vor das (accusative) is for moving somewhere; warten says where: dative.',
+      },
+    },
   ),
   drill(
     'prep-mit',
@@ -162,7 +204,14 @@ export const drills: DrillInput[] = [
     PREP,
     'Die Pflegerin spricht [mit dem|mit den|mit der] Tierarzt.',
     'The keeper is talking to the vet.',
-    { code: 'WRONG_CASE_ENDING', note: 'mit always takes the dative.' },
+    {
+      code: 'WRONG_CASE_ENDING',
+      note: 'mit always takes the dative.',
+      why: {
+        'mit den': 'den is the accusative; mit always takes the dative: dem.',
+        'mit der': 'der is the feminine dative; der Tierarzt is masculine: dem.',
+      },
+    },
   ),
   drill(
     'prep-um',
@@ -170,7 +219,14 @@ export const drills: DrillInput[] = [
     PREP,
     'Wir bauen einen Zaun [um das|um dem|um des] Gehege.',
     'We are building a fence around the enclosure.',
-    { code: 'WRONG_CASE_ENDING', note: 'um always takes the accusative.' },
+    {
+      code: 'WRONG_CASE_ENDING',
+      note: 'um always takes the accusative.',
+      why: {
+        'um dem': 'dem is the dative; um always takes the accusative: das.',
+        'um des': 'des is the genitive; um always takes the accusative: das.',
+      },
+    },
   ),
   drill(
     'prep-zum',
@@ -178,7 +234,14 @@ export const drills: DrillInput[] = [
     PREP,
     'Die Kinder laufen [zum|zur|zu den] Kiosk.',
     'The children run to the kiosk.',
-    { code: 'WRONG_CASE_ENDING', note: 'zu + dem (masculine, dative) = zum; zu + der = zur.' },
+    {
+      code: 'WRONG_CASE_ENDING',
+      note: 'zu + dem (masculine, dative) = zum; zu + der = zur.',
+      why: {
+        zur: 'zur is zu + der (feminine); der Kiosk is masculine: zu dem = zum.',
+        'zu den': 'zu den is the dative plural; one kiosk: zum.',
+      },
+    },
   ),
 
   // ------------------------------------------------------------ adjective endings
@@ -283,7 +346,14 @@ export const drills: DrillInput[] = [
     MODAL,
     'Der Löwe [muss|müsst|musst] heute zum Tierarzt.',
     'The lion has to go to the vet today.',
-    { code: 'WRONG_CONJUGATION', note: 'Modal verbs: ich/er muss — no -t for er.' },
+    {
+      code: 'WRONG_CONJUGATION',
+      note: 'Modal verbs: ich/er muss — no -t for er.',
+      why: {
+        müsst: 'müsst is the ihr form; er muss.',
+        musst: 'musst is the du form; modal verbs take no ending with er: er muss.',
+      },
+    },
   ),
 
   // ------------------------------------------------------------ separable verbs
@@ -296,6 +366,11 @@ export const drills: DrillInput[] = [
     {
       code: 'WRONG_CONJUGATION',
       note: 'In a main clause the prefix goes to the end: räumt … auf.',
+      why: {
+        aufräumt:
+          'The prefix stays on only at the end of a subordinate clause; here it is already at the end: räumt … auf.',
+        räumen: 'räumen is the wir/sie form; die Pflegerin is er/sie: räumt.',
+      },
     },
   ),
   drill(
@@ -307,6 +382,11 @@ export const drills: DrillInput[] = [
     {
       code: 'WRONG_CONJUGATION',
       note: 'With a modal verb the infinitive stays together at the end.',
+      why: {
+        'füllen auf': 'After a modal verb the infinitive stays in one piece: auffüllen.',
+        auffüllt:
+          'müssen is already the conjugated verb; the other verb is an infinitive: auffüllen.',
+      },
     },
   ),
 

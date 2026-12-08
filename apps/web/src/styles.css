@@ -473,6 +473,70 @@ li.done {
   font-weight: 600;
 }
 
+.topic-card {
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+}
+
+.topic-card h3 {
+  margin-top: 0;
+}
+
+.topic-card p {
+  margin: 0.3rem 0;
+}
+
+.topic-card .examples {
+  margin: 0.3rem 0;
+  padding-left: 1.2rem;
+}
+
+.topic-card .examples small {
+  margin-left: 0.5rem;
+}
+
+table.forms {
+  margin: 0.5rem 0;
+  font-size: 0.9rem;
+}
+
+table.forms caption {
+  text-align: left;
+  font-weight: 600;
+  padding-bottom: 0.2rem;
+}
+
+table.forms th,
+table.forms td {
+  border: 1px solid var(--line);
+  padding: 0.15rem 0.5rem;
+  text-align: left;
+}
+
+table.forms thead th,
+table.forms tbody th {
+  font-weight: normal;
+  color: var(--muted);
+  background: #f6f3e6;
+}
+
+.note.why {
+  border-left-color: var(--bad);
+}
+
+.handbook {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.handbook button.closed {
+  opacity: 0.55;
+}
+
 .note {
   margin: 0.4rem 0;
   padding: 0.4rem 0.6rem;

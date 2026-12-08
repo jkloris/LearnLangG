@@ -37,6 +37,7 @@ import { createGapFill, GAP_FILL } from '../exercises/gap-fill.js';
 import { createWordChoice, WORD_CHOICE } from '../exercises/word-choice.js';
 import { createWordForm, WORD_FORM } from '../exercises/word-form.js';
 import type { ExerciseTypeId } from '../language/ids.js';
+import type { GrammarTopic } from '../language/profile.js';
 import { splitGap } from '../theme/sentence.js';
 import { parseTemplate } from '../theme/template.js';
 import type { Drill } from '../theme/theme-pack.js';
@@ -469,6 +470,14 @@ export class Game {
     const target = drill.text[this.theme.targetLang] ?? '';
     const base = drill.text[this.theme.baseLang];
     const note = drill.note?.[this.theme.baseLang];
+    const why = drill.why
+      ? Object.fromEntries(
+          Object.entries(drill.why).flatMap(([choice, text]) => {
+            const t = text[this.theme.baseLang];
+            return t === undefined ? [] : [[choice, t]];
+          }),
+        )
+      : undefined;
     if (splitGap(target).gap !== undefined) {
       return gapFillExercise(
         this.theme,
@@ -478,6 +487,7 @@ export class Game {
           concept: drill.concept,
           ...(drill.code ? { code: drill.code } : {}),
           ...(note !== undefined ? { note } : {}),
+          ...(why !== undefined ? { why } : {}),
         },
         bindings,
         this.languageRng,
@@ -551,6 +561,32 @@ export class Game {
       });
     }
     return plans;
+  }
+
+  /**
+   * The language's grammar topics with how often each was assessed and its
+   * error rate (smoothed; 0.2-ish before any data). `met` once assessed at all.
+   */
+  grammarTopics(): {
+    readonly topic: GrammarTopic;
+    readonly attempts: number;
+    readonly errorRate: number;
+    readonly met: boolean;
+  }[] {
+    const stats = new Map(
+      this.weakness
+        .getWeakestConcepts(500, { kinds: ['concept'], minAttempts: 1 })
+        .map((c) => [c.concept ?? c.key, c]),
+    );
+    return (this.theme.profile.topics ?? []).map((topic) => {
+      const s = stats.get(topic.concept);
+      return {
+        topic,
+        attempts: s?.attempts ?? 0,
+        errorRate: s?.errorRate ?? 0,
+        met: (s?.attempts ?? 0) > 0,
+      };
+    });
   }
 
   // ---------------------------------------------------------------- commands

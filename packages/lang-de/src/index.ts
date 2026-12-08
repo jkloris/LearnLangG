@@ -31,6 +31,8 @@ export {
   type Person,
 } from './conjugation.js';
 export { germanFormQuestions, pluralPattern, umlaut } from './form-questions.js';
+export { explainGermanForm } from './explain.js';
+export { GERMAN_TOPICS, pronounTable } from './topics.js';
 export {
   GERMAN_ARTICLES,
   GERMAN_CONCEPTS,
