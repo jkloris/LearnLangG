@@ -122,7 +122,9 @@ for (const rule of theme.pack.unlockRules) {
           ? `${c.resource} ≥ ${c.min}`
           : c.kind === 'rating'
             ? `rating ≥ ${c.min}★`
-            : `${c.structure} × ${c.min}`,
+            : c.kind === 'grammar'
+              ? `grammar(${c.concept}) ≥ ${c.min}`
+              : `${c.structure} × ${c.min}`,
     )
     .join(' and ');
   lines.push(`- ${what}: ${needs}`);

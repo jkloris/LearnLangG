@@ -645,6 +645,10 @@ class PackChecker {
         if (c.kind === 'research' && !research.has(c.id)) {
           this.issue(`${where} requires unknown research "${c.id}"`);
         }
+        // A grammar condition must name a topic, so the player can read and practise it.
+        if (c.kind === 'grammar' && !this.profile.topics?.some((t) => t.concept === c.concept)) {
+          this.issue(`${where} requires grammar "${c.concept}", which has no topic`);
+        }
         if (c.kind === 'vocabMastery' && !this.sets.has(c.set)) {
           this.issue(`${where} requires unknown vocab set "${c.set}"`);
         }

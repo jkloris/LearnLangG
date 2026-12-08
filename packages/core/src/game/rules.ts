@@ -66,6 +66,8 @@ export interface SimContext {
   vocabMastery(setId: string): number;
   /** Mean mastery (0..1) of particular words; unlocks needing words stay shut without it. */
   wordMastery?(ids: readonly ItemId[]): number;
+  /** Grammar skill (0..1) in a concept; unlocks needing grammar stay shut without it. */
+  grammarSkill?(concept: string): number;
   /** Chooses an item for an event slot; the Game prefers the learner's weak items. */
   readonly chooseItem: ItemChooser;
   /** Optional weight multiplier for event templates (adaptive difficulty). */

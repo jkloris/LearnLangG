@@ -267,6 +267,12 @@ export const UnlockConditionSchema = z.discriminatedUnion('kind', [
     items: z.array(ItemIdSchema).min(1),
     min: z.number().min(0).max(1),
   }),
+  /** Skill in a grammar concept (share of right answers, needing enough of them). */
+  z.strictObject({
+    kind: z.literal('grammar'),
+    concept: ConceptIdSchema,
+    min: z.number().min(0).max(1),
+  }),
   z.strictObject({ kind: z.literal('resource'), resource: ContentIdSchema, min: z.number() }),
   z.strictObject({
     kind: z.literal('structureCount'),

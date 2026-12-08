@@ -67,6 +67,17 @@ import { ZooActions } from './zoo-actions.service';
           <button type="button" (click)="start('grammar')">Grammar session</button>
         </div>
       } @else {
+        @if (weakSpot(); as w) {
+          <div class="weak-spot">
+            <span>
+              🎯 Your weak spot: <strong>{{ w.name }}</strong>
+              <small class="muted">({{ w.wrong }} wrong)</small>
+            </span>
+            <button type="button" class="small" (click)="practiseTopic(w.concept)">
+              Practise it
+            </button>
+          </div>
+        }
         <p>
           <strong>Vocabulary:</strong> ten quick questions on words you are about to forget, words
           you often get wrong, and some new ones.
@@ -109,6 +120,11 @@ import { ZooActions } from './zoo-actions.service';
         }
         @if (opened(); as t) {
           <app-topic-card [topic]="t" [practisable]="true" (practise)="practiseTable($event)" />
+          @if (game.core.canPractise(t.concept)) {
+            <button type="button" class="small" (click)="practiseTopic(t.concept)">
+              🎯 Practise this topic
+            </button>
+          }
         }
       </section>
 
@@ -138,6 +154,11 @@ import { ZooActions } from './zoo-actions.service';
                     🎓 Practise
                   </button>
                 }
+                @if (r.grammar; as g) {
+                  <button type="button" class="small" (click)="practiseTopic(g)">
+                    🎯 Practise the grammar
+                  </button>
+                }
               } @else {
                 <button
                   type="button"
@@ -158,7 +179,7 @@ import { ZooActions } from './zoo-actions.service';
   `,
 })
 export class AcademyComponent {
-  private readonly game = inject(GameService);
+  readonly game = inject(GameService);
   readonly ui = inject(MapUi);
   readonly actions = inject(ZooActions);
   readonly knowledgeName = resourceName(this.game.theme, knowledgeId(this.game.theme) ?? '');
@@ -218,6 +239,10 @@ export class AcademyComponent {
           words: x.status.conditions.flatMap((c) =>
             c.condition.kind === 'words' && !c.met ? c.condition.items : [],
           ),
+          // The first grammar topic still short of its mark.
+          grammar: x.status.conditions.flatMap((c) =>
+            c.condition.kind === 'grammar' && !c.met ? [c.condition.concept] : [],
+          )[0],
           needs: x.status.conditions
             .filter((c) => !c.met)
             .map((c) => conditionText(theme, c.condition))
@@ -281,16 +306,38 @@ export class AcademyComponent {
     );
   }
 
+  /** The topic gone wrong most, if any is clearly weak. */
+  readonly weakSpot = computed(() => {
+    this.game.learnerVersion();
+    const w = this.game.core.weakSpot();
+    return w === undefined
+      ? undefined
+      : {
+          concept: w.topic.concept,
+          name: localText(w.topic.name, 'en') ?? w.topic.concept,
+          wrong: percent(w.errorRate),
+        };
+  });
+
   /** One table from the handbook, as a session of one. */
   practiseTable(tableId: string): void {
-    const plan = this.game.core.tablePlan(tableId);
-    if (!plan) return;
+    const plan = this.game.core.tablePlan(tableId, this.openTopic());
+    if (plan) this.run([plan]);
+  }
+
+  /** A short session on one grammar topic: its drills and a table. */
+  practiseTopic(concept: string): void {
+    const plans = this.game.core.focusSession(concept);
+    if (plans.length > 0) this.run(plans);
+  }
+
+  private run(plans: readonly MinigamePlan[]): void {
     this.known = 0;
     this.practisingFor.set(undefined);
     this.summary.set(undefined);
     this.results.set([]);
     this.index.set(0);
-    this.plans.set([plan]);
+    this.plans.set(plans);
   }
 
   /** Words marked as mastered this session (they earn no knowledge unless answered). */

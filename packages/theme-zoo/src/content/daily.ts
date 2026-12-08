@@ -12,7 +12,20 @@ export const reports: ThemePackInput['reports'] = [
     when: 'agent',
     stat: 'hunger',
     min: 60,
+    max: 84,
     text: { de: '{^animal:nom.pl.def} sind hungrig.', en: 'The {animal:pl} are hungry.' },
+  },
+  // Worse cases use the past and comparisons (Perfekt, Präteritum, -er als).
+  {
+    id: 'starving',
+    cefr: 'B1',
+    when: 'agent',
+    stat: 'hunger',
+    min: 85,
+    text: {
+      de: '{^animal:nom.pl.def} haben seit gestern nichts gefressen!',
+      en: 'The {animal:pl} have not eaten anything since yesterday!',
+    },
   },
   {
     id: 'thirsty',
@@ -27,10 +40,22 @@ export const reports: ThemePackInput['reports'] = [
     cefr: 'B1',
     when: 'agent',
     stat: 'health',
+    min: 41,
     max: 75,
     text: {
       de: '{^animal:dat.pl.def} geht es nicht gut.',
       en: 'The {animal:pl} are not doing well.',
+    },
+  },
+  {
+    id: 'very-sick',
+    cefr: 'B1',
+    when: 'agent',
+    stat: 'health',
+    max: 40,
+    text: {
+      de: 'Gestern ging es {animal:dat.pl.def} schon schlecht, heute geht es ihnen noch schlechter.',
+      en: 'Yesterday the {animal:pl} were already unwell; today they are even worse.',
     },
   },
   {
@@ -56,10 +81,21 @@ export const reports: ThemePackInput['reports'] = [
     id: 'dirty',
     cefr: 'A2',
     when: 'structure',
+    min: 41,
     max: 75,
     text: {
       de: 'Das Gehege {animal:gen.pl.def} ist schmutzig.',
       en: 'The enclosure of the {animal:pl} is dirty.',
+    },
+  },
+  {
+    id: 'very-dirty',
+    cefr: 'B1',
+    when: 'structure',
+    max: 40,
+    text: {
+      de: 'Niemand hat das Gehege {animal:gen.pl.def} geputzt. Es ist schmutziger als gestern.',
+      en: 'Nobody has cleaned the enclosure of the {animal:pl}. It is dirtier than yesterday.',
     },
   },
   {
@@ -75,8 +111,20 @@ export const reports: ThemePackInput['reports'] = [
     cefr: 'B1',
     when: 'resource',
     resource: 'geld',
+    min: 501,
     max: 1500,
     text: { de: 'Die Kasse ist fast leer.', en: 'The till is almost empty.' },
+  },
+  {
+    id: 'money-empty',
+    cefr: 'B1',
+    when: 'resource',
+    resource: 'geld',
+    max: 500,
+    text: {
+      de: 'Wir hatten mehr Ausgaben als Einnahmen. Die Kasse ist leer.',
+      en: 'We had more expenses than income. The till is empty.',
+    },
   },
   {
     id: 'calm',
@@ -204,6 +252,48 @@ export const goals: ThemePackInput['goals'] = [
     text: {
       de: 'Der Boden in den Gehegen ist alt. Legen Sie heute zweimal neuen Boden.',
       en: 'The ground in the enclosures is old. Lay new ground twice today.',
+    },
+  },
+  // The past, the future and comparisons in the director's requests.
+  {
+    id: 'new-animal-future',
+    kind: 'addAgent',
+    reward: { geld: 800 },
+    cefr: 'A2',
+    text: {
+      de: 'Nächste Woche werden viele Familien kommen. Kaufen Sie bitte {target:acc.sg.indef}.',
+      en: 'Many families will come next week. Please buy a {target:sg}.',
+    },
+  },
+  {
+    id: 'build-compare',
+    kind: 'build',
+    reward: { geld: 600, zufriedenheit: 2 },
+    cefr: 'B1',
+    text: {
+      de: 'Der Zoo in der Stadt ist größer als unser Zoo. Bauen Sie heute {target:acc.sg.indef}!',
+      en: 'The zoo in town is bigger than ours. Build a {target:sg} today!',
+    },
+  },
+  {
+    id: 'study-perfect',
+    kind: 'academy',
+    reward: { geld: 300, wissen: 3 },
+    cefr: 'A2',
+    text: {
+      de: 'Haben Sie heute schon in der Akademie gelernt? Gute Pfleger lernen jeden Tag.',
+      en: 'Have you studied at the academy today yet? Good keepers learn every day.',
+    },
+  },
+  {
+    id: 'care-past',
+    kind: 'care',
+    count: 3,
+    reward: { geld: 300, zufriedenheit: 2 },
+    cefr: 'B1',
+    text: {
+      de: 'Die Tiere hatten gestern zu wenig Pflege. Kümmern Sie sich heute dreimal um sie.',
+      en: 'The animals got too little care yesterday. Look after them three times today.',
     },
   },
 ];

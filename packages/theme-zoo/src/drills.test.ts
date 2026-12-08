@@ -247,6 +247,52 @@ describe('Game: quizzes and grammar sessions', () => {
     expect(after?.attempts).toBe(1);
   });
 
+  it('finds the weak spot, practises it, and measures grammar skill', async () => {
+    const game = await create();
+    expect(game.weakSpot()).toBeUndefined();
+    expect(game.grammarSkill('grammar.pronouns')).toBe(0);
+    for (const [drillId, wrong] of [
+      ['pron-acc', 'ihm'],
+      ['pron-dat', 'sie'],
+      ['pron-thing', 'es'],
+      ['pron-dat-pl', 'sie'],
+    ] as const) {
+      const ex = drillExercise(drillId, 1);
+      if (!isGap(ex)) throw new Error('expected a gap');
+      await game.answer(ex, wrong, 'academy', 3000);
+    }
+    expect(game.weakSpot()?.topic.concept).toBe('grammar.pronouns');
+
+    const plans = game.focusSession('grammar.pronouns');
+    expect(plans).toHaveLength(5); // four drills and the pronoun table
+    expect(plans.filter((p) => p.exercise.typeId === TABLE_FILL)).toHaveLength(1);
+    for (const p of plans) {
+      const concept =
+        p.exercise.typeId === TABLE_FILL
+          ? (p.exercise as TableFillExercise).solution.concept
+          : (p.exercise as GapFillExercise).solution.concept;
+      expect(concept).toBe('grammar.pronouns');
+    }
+    expect(game.canPractise('grammar.pronouns')).toBe(true);
+
+    // Right answers raise the skill, but few answers count for less.
+    const skillAfterWrong = game.grammarSkill('grammar.pronouns');
+    for (const p of plans.filter((x) => isGap(x.exercise))) {
+      const ex = p.exercise as GapFillExercise;
+      await game.answer(ex, ex.solution.answer, 'academy', 3000);
+    }
+    expect(game.grammarSkill('grammar.pronouns')).toBeGreaterThan(skillAfterWrong);
+  });
+
+  it('gates areas on a grammar topic (the grammar map)', () => {
+    const aquarium = theme.pack.research.find((r) => r.id === 'aquarium');
+    expect(aquarium?.requires).toContainEqual({
+      kind: 'grammar',
+      concept: 'grammar.perfect',
+      min: 0.6,
+    });
+  });
+
   it('mixes two tables into a grammar session, logged without items', async () => {
     const game = await create();
     const plans = game.grammarSession(8);

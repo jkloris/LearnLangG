@@ -25,7 +25,9 @@ Understanding German makes you play better; it never blocks basic play.
 > topic, each cell checked on its own. Any table can be practised from the handbook. The Academy has vocabulary and **grammar** sessions
 > (cases, articles, prepositions, wo/wohin, adjective endings, verb forms, separable
 > verbs, Perfekt, Präteritum of sein/haben/modals, future, pronouns, possessives,
-> reflexive verbs, comparison, kein/nicht, word order), weighted towards your weak spots. Progress shows mastery, weak spots and
+> reflexive verbs, comparison, kein/nicht, word order), weighted towards your weak spots.
+> The Academy names your **weak spot** ("Pronouns, 40 % wrong") with a short session on it,
+> and each new area also needs a grammar topic (the aquarium needs the Perfekt). Progress shows mastery, weak spots and
 > unlocks, and exports weak words as CSV. Content starts at A2/B1. Everything is saved in
 > the browser.
 >

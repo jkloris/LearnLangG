@@ -38,7 +38,7 @@ import { createWordChoice, WORD_CHOICE } from '../exercises/word-choice.js';
 import { createWordForm, WORD_FORM } from '../exercises/word-form.js';
 import { createTableFill, tableFillExercise } from '../exercises/table-fill.js';
 import type { ExerciseTypeId } from '../language/ids.js';
-import type { GrammarTopic } from '../language/profile.js';
+import { topicOf, type GrammarTopic } from '../language/profile.js';
 import { splitGap } from '../theme/sentence.js';
 import { parseTemplate } from '../theme/template.js';
 import type { Drill } from '../theme/theme-pack.js';
@@ -232,6 +232,7 @@ export class Game {
       theme: this.theme,
       vocabMastery: (set) => this.vocabMastery(set),
       wordMastery: (ids) => this.wordMastery(ids),
+      grammarSkill: (concept) => this.grammarSkill(concept),
       chooseItem: this.chooseItem,
       templateWeight: (t) => levelWeight(t.cefr, this.learnerLevel()),
     };
@@ -267,6 +268,19 @@ export class Game {
   /** Mean mastery (0..1) of these words; unseen ones count as 0. */
   wordMastery(ids: readonly ItemId[]): number {
     return this.model.masteryOf(ids, this.options.clock.now());
+  }
+
+  /**
+   * Skill (0..1) in a grammar concept: the share of right answers, scaled
+   * down until there are `GRAMMAR_SKILL_ANSWERS` of them, so a lucky answer or
+   * two does not count as knowing it.
+   */
+  grammarSkill(concept: string): number {
+    const s = this.weakness
+      .getWeakestConcepts(500, { kinds: ['concept'], minAttempts: 1 })
+      .find((c) => (c.concept ?? c.key) === concept);
+    if (!s) return 0;
+    return (1 - s.errorRate) * Math.min(1, s.attempts / GRAMMAR_SKILL_ANSWERS);
   }
 
   unlockProgress(): RuleStatus[] {
@@ -325,6 +339,7 @@ export class Game {
     return {
       vocabMastery: (set) => this.vocabMastery(set),
       wordMastery: (ids) => this.wordMastery(ids),
+      grammarSkill: (concept) => this.grammarSkill(concept),
       resource: (id) => state.resources[id] ?? 0,
       structureCount: (id) => state.structures.filter((s) => s.defId === id).length,
       stars: () => state.bestStars,
@@ -551,9 +566,11 @@ export class Game {
    * blanks the better the learner does in its topic. Undefined if no topic has
    * a table with that id.
    */
-  tablePlan(tableId: string): MinigamePlan | undefined {
-    const topic = (this.theme.profile.topics ?? []).find((t) =>
-      t.tables?.some((x) => x.id === tableId),
+  tablePlan(tableId: string, concept?: string): MinigamePlan | undefined {
+    // A table can serve several topics (pronouns); concept says which one.
+    const topic = (this.theme.profile.topics ?? []).find(
+      (t) =>
+        (concept === undefined || t.concept === concept) && t.tables?.some((x) => x.id === tableId),
     );
     const table = topic?.tables?.find((x) => x.id === tableId);
     if (!topic || !table) return undefined;
@@ -572,6 +589,62 @@ export class Game {
     return { exercise, difficulty, timeLimitMs: blanks * 15_000 };
   }
 
+  /**
+   * The grammar topic the learner gets wrong most and can practise (it has
+   * drills or tables): at least `minAttempts` answers and `minErrorRate` wrong.
+   */
+  weakSpot(
+    minAttempts = 4,
+    minErrorRate = 0.25,
+  ):
+    | { readonly topic: GrammarTopic; readonly attempts: number; readonly errorRate: number }
+    | undefined {
+    return this.grammarTopics()
+      .filter(
+        (t) =>
+          t.attempts >= minAttempts &&
+          t.errorRate >= minErrorRate &&
+          this.canPractise(t.topic.concept),
+      )
+      .sort((a, b) => b.errorRate - a.errorRate)[0];
+  }
+
+  /** Whether a concept has drills or tables to practise it with. */
+  canPractise(concept: string): boolean {
+    return (
+      this.theme.pack.drills.some((d) => d.concept === concept) ||
+      (topicOf(this.theme.profile, concept)?.tables?.length ?? 0) > 0
+    );
+  }
+
+  /**
+   * A session on one grammar concept: its drills (each once, any level) and
+   * one of its tables, the table in the middle. Empty if there is nothing to
+   * practise it with.
+   */
+  focusSession(concept: string, count = 6): MinigamePlan[] {
+    const tables = topicOf(this.theme.profile, concept)?.tables ?? [];
+    const drills = this.languageRng.shuffle(
+      this.theme.pack.drills.filter((d) => d.concept === concept),
+    );
+    const tableCount = Math.min(tables.length, drills.length === 0 ? 2 : 1);
+    const plans: MinigamePlan[] = drills.slice(0, count - tableCount).map((drill) => {
+      const exercise = this.drillExercise(drill);
+      return {
+        exercise,
+        difficulty: exercise.difficulty,
+        timeLimitMs:
+          (exercise.typeId === GAP_FILL ? 1 : 2) *
+          minigameTimeLimit(exercise.difficulty, this.minigameConfig),
+      };
+    });
+    for (const table of this.languageRng.shuffle([...tables]).slice(0, tableCount)) {
+      const plan = this.tablePlan(table.id, concept);
+      if (plan) plans.splice(Math.ceil(plans.length / 2), 0, plan);
+    }
+    return plans;
+  }
+
   /** Tables from topics at or below the learner's level, weak topics more likely. */
   private pickTables(count: number): MinigamePlan[] {
     const level = this.learnerLevel();
@@ -579,6 +652,7 @@ export class Game {
       cefrRank(t.topic.level) <= cefrRank(level)
         ? (t.topic.tables ?? []).map((table) => ({
             id: table.id,
+            concept: t.topic.concept,
             weight: 1 + 3 * (t.met ? t.errorRate : 0.3),
           }))
         : [],
@@ -589,8 +663,9 @@ export class Game {
       let roll = this.languageRng.next() * total;
       const pick = pool.find((x) => (roll -= x.weight) < 0) ?? pool[pool.length - 1];
       if (!pick) break;
-      pool = pool.filter((x) => x !== pick);
-      const plan = this.tablePlan(pick.id);
+      // The same table under two topics is still one table.
+      pool = pool.filter((x) => x.id !== pick.id);
+      const plan = this.tablePlan(pick.id, pick.concept);
       if (plan) plans.push(plan);
     }
     return plans;
@@ -853,6 +928,9 @@ export class Game {
     return { submission, action, instance };
   }
 }
+
+/** Answers in a grammar concept before its skill counts in full (`Game.grammarSkill`). */
+const GRAMMAR_SKILL_ANSWERS = 6;
 
 const CEFR_ORDER: readonly Cefr[] = ['A1', 'A2', 'B1', 'B2'];
 

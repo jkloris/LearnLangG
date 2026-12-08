@@ -38,6 +38,8 @@ const ctx = {
   theme,
   vocabMastery: () => mastery,
   wordMastery: () => mastery,
+  // Share right in grammar: some from the start, growing with practice.
+  grammarSkill: () => Math.min(1, 0.4 + mastery),
   chooseItem: (candidates, r) => r.pick([...candidates].sort()),
 };
 

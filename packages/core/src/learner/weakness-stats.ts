@@ -69,6 +69,16 @@ export function observe(record: AnswerRecord, item: LearningItem): Observation[]
   return [...out].map(([key, failed]) => ({ key, failed }));
 }
 
+/**
+ * What an answer without items (a grammar table, a fixed-choice sentence)
+ * says: each assessed or erred concept, failed if an error names it.
+ */
+export function observeConcepts(record: AnswerRecord): Observation[] {
+  const errorConcepts = new Set(record.errors.flatMap((e) => e.concepts));
+  const concepts = new Set<ConceptId>([...record.assessedConcepts, ...errorConcepts]);
+  return [...concepts].map((c) => ({ key: conceptKey(c), failed: errorConcepts.has(c) }));
+}
+
 /** day index → [attempts, errors] */
 export type DayBuckets = ReadonlyMap<number, readonly [number, number]>;
 

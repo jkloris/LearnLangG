@@ -7,6 +7,8 @@ export interface UnlockState {
   vocabMastery(setId: string): number;
   /** 0..1 mean mastery of these words; 0 if not given. */
   wordMastery?(ids: readonly ItemId[]): number;
+  /** 0..1 grammar skill in a concept (share right, scaled down until enough answers); 0 if not given. */
+  grammarSkill?(concept: string): number;
   resource(id: string): number;
   structureCount(id: string): number;
   /** Best zoo rating reached (1–5 stars); 1 if not given. */
@@ -38,6 +40,8 @@ export function conditionStatus(condition: UnlockCondition, state: UnlockState):
       return status(condition, state.vocabMastery(condition.set), condition.min);
     case 'words':
       return status(condition, state.wordMastery?.(condition.items) ?? 0, condition.min);
+    case 'grammar':
+      return status(condition, state.grammarSkill?.(condition.concept) ?? 0, condition.min);
     case 'resource':
       return status(condition, state.resource(condition.resource), condition.min);
     case 'structureCount':

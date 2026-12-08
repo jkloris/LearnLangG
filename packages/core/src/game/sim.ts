@@ -85,6 +85,7 @@ export class Sim {
     return {
       vocabMastery: (set) => this.ctx.vocabMastery(set),
       wordMastery: (ids) => this.ctx.wordMastery?.(ids) ?? 0,
+      grammarSkill: (concept) => this.ctx.grammarSkill?.(concept) ?? 0,
       resource: (id) => this.state.resources[id] ?? 0,
       structureCount: (id) => this.state.structures.filter((s) => s.defId === id).length,
       stars: () => this.state.bestStars,

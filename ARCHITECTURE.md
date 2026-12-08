@@ -624,6 +624,29 @@ drills whose every wrong choice says why:
   verb inflections: adding them to `inflect` would make them wrong choices in every
   verb gap.
 
+### ADR-041 Weak spots, the grammar map, grammar in the news
+
+- **Weak spot:** `Game.weakSpot()` is the topic with the highest error rate (at least
+  4 answers and 25 % wrong) that has drills or tables. The Academy shows it first
+  with "Practise it"; `Game.focusSession(concept)` gives that concept's drills plus
+  one of its tables. Every open handbook topic can be practised this way too.
+- **Grammar-only answers count:** answers without items (tables, fixed-choice drills)
+  used to update no statistics, because concept stats were kept per item. The
+  learner model now records their concepts directly (`observeConcepts`).
+- A table can belong to several topics (pronouns), so `tablePlan(id, concept)` says
+  which topic it is practised for.
+- **Grammar map:** a new unlock condition `{kind: 'grammar', concept, min}` holds
+  `Game.grammarSkill(concept)`: the share right, scaled down until 6 answers.
+  The validator requires a topic for the concept. Areas need a topic at 60 %:
+  farm → articles, polar world → cases, tropical house → wo/wohin, aquarium →
+  Perfekt. Research held back by grammar offers "Practise the grammar". The
+  balance bot models grammar skill as 0.4 + word mastery; with it the areas open
+  on the same days as before.
+- **News in the new grammar:** worse cases in the morning report use the Perfekt,
+  Präteritum and comparisons (seit gestern nichts gefressen, schmutziger als
+  gestern); report ranges no longer overlap. Four director's requests use the
+  future, the Perfekt, the Präteritum and comparisons.
+
 ## Known limitations
 
 - Masculine/neuter genitive singular exists only where stored (animals have it). A

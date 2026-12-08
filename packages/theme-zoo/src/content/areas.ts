@@ -466,6 +466,8 @@ export const areaAgents: ThemePackInput['agents'] = [
 ];
 
 const words = (items: string[], min: number) => ({ kind: 'words' as const, items, min });
+/** Grammar map: each area also needs a grammar topic at about 60 % right. */
+const grammar = (concept: string) => ({ kind: 'grammar' as const, concept, min: 0.6 });
 
 /** Opening an area: knowledge and money, stars, and the area's first words. */
 export const areaResearch: NonNullable<ThemePackInput['research']> = [
@@ -479,6 +481,7 @@ export const areaResearch: NonNullable<ThemePackInput['research']> = [
     requires: [
       { kind: 'rating', min: 2 },
       words(['bauernhof', 'stall', 'kuh', 'huhn', 'milch', 'ei'], TIER.first),
+      grammar('grammar.articles'),
     ],
   },
   {
@@ -491,6 +494,7 @@ export const areaResearch: NonNullable<ThemePackInput['research']> = [
     requires: [
       { kind: 'rating', min: 3 },
       words(['polarwelt', 'eisscholle', 'eis', 'schnee', 'kaelte', 'frieren'], TIER.second),
+      grammar('grammar.case'),
     ],
   },
   {
@@ -503,6 +507,7 @@ export const areaResearch: NonNullable<ThemePackInput['research']> = [
     requires: [
       { kind: 'rating', min: 4 },
       words(['tropenhaus', 'liane', 'feucht', 'heiss', 'regen', 'warm'], TIER.known),
+      grammar('grammar.two-way-prepositions'),
     ],
   },
   {
@@ -515,6 +520,7 @@ export const areaResearch: NonNullable<ThemePackInput['research']> = [
     requires: [
       { kind: 'rating', min: 5 },
       words(['aquarium', 'koralle', 'meer', 'tauchen', 'glas', 'wasser'], TIER.known),
+      grammar('grammar.perfect'),
     ],
   },
 ];

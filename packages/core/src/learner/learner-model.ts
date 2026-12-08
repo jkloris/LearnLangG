@@ -7,7 +7,7 @@ import type { AnswerRecord } from './answer-record.js';
 import { errorsForItem } from './answer-record.js';
 import { DEFAULT_RATING_POLICY, rateItem, type RatingPolicy } from './rating.js';
 import { CardStateSchema, ItemRatingSchema, type CardState, type Scheduler } from './scheduler.js';
-import { observe, type DayBuckets } from './weakness-stats.js';
+import { observe, observeConcepts, type DayBuckets } from './weakness-stats.js';
 
 export const ItemProgressSchema = z.strictObject({
   card: CardStateSchema,
@@ -109,6 +109,10 @@ export class LearnerModel {
       });
 
       for (const { key, failed } of observe(record, item)) this.bump(key, day, failed);
+    }
+    // Grammar-only answers (tables, fixed-choice sentences) still count for their concepts.
+    if (record.itemIds.length === 0 && record.declared !== true) {
+      for (const { key, failed } of observeConcepts(record)) this.bump(key, day, failed);
     }
 
     this.recordCount++;

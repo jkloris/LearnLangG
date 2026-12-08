@@ -557,6 +557,17 @@ table.forms td s.typed {
   opacity: 0.55;
 }
 
+.weak-spot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin: 0.4rem 0 0.8rem;
+  padding: 0.5rem 0.7rem;
+  border-left: 3px solid var(--bad);
+  background: #f6f3e6;
+}
+
 .note {
   margin: 0.4rem 0;
   padding: 0.4rem 0.6rem;

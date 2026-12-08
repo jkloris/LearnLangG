@@ -523,7 +523,10 @@ Template: `Ein Kind gibt {animal:dat.sg.def} eine Banane, obwohl Füttern verbot
 | modal-bracket | B1 | `Wir müssen {animal:acc.pl.def} heute noch füttern.` | We still have to feed the {animal:pl} today. |
 | perfect | B1 | `Die Pflegerin hat {animal:acc.pl.def} schon gefüttert.` | The keeper has already fed the {animal:pl}. |
 | future-bracket | B1 | `Morgen werden wir das neue Gehege eröffnen.` | Tomorrow we will open the new enclosure. |
-| perfect-part | A2 | `Heute hat der Tierpfleger das Gehege schon [{verb:part}].` | Today the keeper has already {verb:part} the enclosure. |
+| perfect-part | A2 | `Heute hat der Tierpfleger das Gehege schon [geputzt\|geputzen\|putzt].` | Today the keeper has already cleaned the enclosure. |
+| perfect-part-strong | B1 | `Der Löwe hat das ganze Fleisch [gefressen\|gefresst\|frisst].` | The lion has eaten all the meat. |
+| perfect-part-ieren | B1 | `Der Pfleger hat den Zaun schon [repariert\|gerepariert\|reparierte].` | The keeper has already repaired the fence. |
+| perfect-part-separable | B1 | `Wir haben das Gehege schon [aufgeräumt\|geaufräumt\|aufräumt].` | We have already tidied up the enclosure. |
 | perfect-sein | A2 | `Der Affe [ist\|hat\|sind] auf den Baum geklettert.` | The monkey climbed the tree. |
 | perfect-haben | A2 | `Die Kinder [haben\|sind\|hat] die Pinguine gefüttert.` | The children fed the penguins. |
 | pret-war | A2 | `Gestern [war\|ist\|waren] der Löwe krank.` | Yesterday the lion was sick. |
@@ -574,13 +577,17 @@ Template: `Ein Kind gibt {animal:dat.sg.def} eine Banane, obwohl Füttern verbot
 | Id | CEFR | German | English |
 | --- | --- | --- | --- |
 | hungry | A1 | `{^animal:nom.pl.def} sind hungrig.` | The {animal:pl} are hungry. |
+| starving | B1 | `{^animal:nom.pl.def} haben seit gestern nichts gefressen!` | The {animal:pl} have not eaten anything since yesterday! |
 | thirsty | A2 | `{^animal:nom.pl.def} haben Durst.` | The {animal:pl} are thirsty. |
 | sick | B1 | `{^animal:dat.pl.def} geht es nicht gut.` | The {animal:pl} are not doing well. |
+| very-sick | B1 | `Gestern ging es {animal:dat.pl.def} schon schlecht, heute geht es ihnen noch schlechter.` | Yesterday the {animal:pl} were already unwell; today they are even worse. |
 | bored | B1 | `{^animal:nom.pl.def} langweilen sich.` | The {animal:pl} are bored. |
 | stressed | B1 | `{^animal:nom.pl.def} sind nervös, weil es so laut ist.` | The {animal:pl} are nervous because it is so loud. |
 | dirty | A2 | `Das Gehege {animal:gen.pl.def} ist schmutzig.` | The enclosure of the {animal:pl} is dirty. |
+| very-dirty | B1 | `Niemand hat das Gehege {animal:gen.pl.def} geputzt. Es ist schmutziger als gestern.` | Nobody has cleaned the enclosure of the {animal:pl}. It is dirtier than yesterday. |
 | feed-low | A2 | `Wir haben nur noch wenig Futter.` | We only have a little feed left. |
 | money-low | B1 | `Die Kasse ist fast leer.` | The till is almost empty. |
+| money-empty | B1 | `Wir hatten mehr Ausgaben als Einnahmen. Die Kasse ist leer.` | We had more expenses than income. The till is empty. |
 | calm | A1 | `Alles ist ruhig. Die Tiere sind zufrieden.` | All is quiet. The animals are content. |
 
 ## Director’s goals
@@ -598,6 +605,10 @@ Template: `Ein Kind gibt {animal:dat.sg.def} eine Banane, obwohl Füttern verbot
 | care-three | A2 | `Kümmern Sie sich heute dreimal um die Tiere: Wasser, Medizin oder Putzen.` | Look after the animals three times today: water, medicine or cleaning. |
 | upgrade-one | B1 | `Ein Gebäude sollte größer und schöner werden. Bauen Sie heute etwas aus.` | A building should become bigger and nicer. Upgrade something today. |
 | new-ground | B1 | `Der Boden in den Gehegen ist alt. Legen Sie heute zweimal neuen Boden.` | The ground in the enclosures is old. Lay new ground twice today. |
+| new-animal-future | A2 | `Nächste Woche werden viele Familien kommen. Kaufen Sie bitte {target:acc.sg.indef}.` | Many families will come next week. Please buy a {target:sg}. |
+| build-compare | B1 | `Der Zoo in der Stadt ist größer als unser Zoo. Bauen Sie heute {target:acc.sg.indef}!` | The zoo in town is bigger than ours. Build a {target:sg} today! |
+| study-perfect | A2 | `Haben Sie heute schon in der Akademie gelernt? Gute Pfleger lernen jeden Tag.` | Have you studied at the academy today yet? Good keepers learn every day. |
+| care-past | B1 | `Die Tiere hatten gestern zu wenig Pflege. Kümmern Sie sich heute dreimal um sie.` | The animals got too little care yesterday. Look after them three times today. |
 
 ## Directions (visitor questions)
 

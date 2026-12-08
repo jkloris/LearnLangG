@@ -377,7 +377,9 @@ export class ZooPanelComponent {
           ? 'words'
           : c.kind === 'research'
             ? 'research'
-            : 'more',
+            : c.kind === 'grammar'
+              ? 'grammar'
+              : 'more',
     );
     return `🔒 ${[...new Set(parts)].join(' + ') || 'soon'}`;
   }

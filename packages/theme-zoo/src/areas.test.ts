@@ -17,6 +17,7 @@ const ctx: SimContext = {
   theme,
   vocabMastery: () => mastery,
   wordMastery: () => mastery,
+  grammarSkill: () => mastery,
   chooseItem: (candidates: readonly ItemId[], rng) => rng.pick([...candidates].sort()),
 };
 const GOOD = { score: 1, severity: 'none' } as const;
