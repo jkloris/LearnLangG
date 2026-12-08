@@ -35,6 +35,7 @@ import {
 import { sentenceWords } from '../theme/sentence.js';
 import { createGapFill, GAP_FILL } from '../exercises/gap-fill.js';
 import { createWordChoice, WORD_CHOICE } from '../exercises/word-choice.js';
+import { createWordForm, WORD_FORM } from '../exercises/word-form.js';
 import type { ExerciseTypeId } from '../language/ids.js';
 import { splitGap } from '../theme/sentence.js';
 import { parseTemplate } from '../theme/template.js';
@@ -143,7 +144,8 @@ export class Game {
       .register(createReadingComprehension())
       .register(createSentenceBuilder())
       .register(createGapFill())
-      .register(createWordChoice());
+      .register(createWordChoice())
+      .register(createWordForm());
     this.model = LearnerModel.replay(records, {
       items: theme.items,
       scheduler: createFsrsScheduler(),
@@ -380,11 +382,19 @@ export class Game {
       const exercise = this.drillExercise(drill, { [slot]: itemId }, difficulty);
       return plan(exercise, exercise.typeId === GAP_FILL ? 1 : 2);
     }
-    // Known words are produced (typed), not picked from a list.
-    const known = this.itemMastery(itemId) >= config.recognitionBelow;
-    const weights = known
-      ? { ...config, typeWeights: { ...config.typeWeights, [WORD_CHOICE]: 0 } }
-      : config;
+    // Known words are produced (typed), not picked from a list, and their
+    // forms (plural, cases, verb forms) are asked; well-known words mostly forms.
+    const mastery = this.itemMastery(itemId);
+    const known = mastery >= config.recognitionBelow;
+    const formWeight = config.typeWeights[WORD_FORM] ?? 0;
+    const weights = {
+      ...config,
+      typeWeights: {
+        ...config.typeWeights,
+        ...(known ? { [WORD_CHOICE]: 0 } : { [WORD_FORM]: 0 }),
+        ...(mastery >= config.skipMastery ? { [WORD_FORM]: 3 * formWeight } : {}),
+      },
+    };
     const type = chooseExerciseType(
       itemId,
       this.env,

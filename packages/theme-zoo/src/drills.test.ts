@@ -12,7 +12,9 @@ import {
   splitGap,
   tileExercise,
   WORD_CHOICE,
+  WORD_FORM,
   type GapFillExercise,
+  type WordFormExercise,
   type ItemId,
   type SentenceBuilderExercise,
 } from '@sprachzoo/core';
@@ -177,6 +179,39 @@ describe('Game: quizzes and grammar sessions', () => {
     expect(kinds).toContain(WORD_CHOICE);
     expect(kinds).toContain(GAP_FILL);
     expect(kinds.size).toBeGreaterThanOrEqual(3);
+  });
+
+  it('asks word forms only once the meaning is known, mostly for well-known words', async () => {
+    const game = await create();
+    const kinds = (mastery: number): string[] => {
+      const spy = Object.create(game) as Game;
+      Object.defineProperty(spy, 'itemMastery', { value: () => mastery });
+      return Array.from(
+        { length: 40 },
+        () => spy.planMinigame('loewe' as ItemId)?.exercise.typeId ?? '',
+      );
+    };
+    expect(kinds(0)).not.toContain(WORD_FORM);
+    const known = kinds(0.8).filter((k) => k === WORD_FORM).length;
+    expect(known).toBeGreaterThan(10);
+  });
+
+  it('grades a word form and says why a wrong form is wrong', async () => {
+    const game = await create();
+    const ex = game.registry.require(WORD_FORM).generate(theme.items.require('loewe' as ItemId), {
+      env,
+      rng: createRng(3),
+      difficulty: 1,
+      newId: sequentialIds('t'),
+    }) as WordFormExercise;
+    expect(ex.prompt.cue.length).toBeGreaterThan(0);
+    const right = await game.answer(ex, ex.solution.answer, 'academy', 3000);
+    expect(right.grade.verdict).toBe('correct');
+    const d = ex.solution.distractors[0];
+    if (!d) throw new Error('no distractor');
+    const wrong = await game.answer(ex, d.text, 'academy', 3000);
+    expect(wrong.grade.verdict).toBe('incorrect');
+    expect(d.why?.length ?? 0).toBeGreaterThan(0);
   });
 
   it('skips quizzes for well-known words', async () => {

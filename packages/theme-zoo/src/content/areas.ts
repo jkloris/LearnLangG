@@ -88,6 +88,7 @@ const polar: Area = {
     ),
     verb('schwimmen', 'schwimmen', { inf: 'swim', s: 'swims', past: 'swum' }, 'polar', {
       forms: { part: 'geschwommen' },
+      sein: true,
     }),
     verb('frieren', 'frieren', { inf: 'freeze', s: 'freezes', past: 'frozen' }, 'polar', {
       cefr: 'A2',
@@ -189,6 +190,7 @@ const sea: Area = {
     }),
     verb('tauchen', 'tauchen', { inf: 'dive', s: 'dives', past: 'dived' }, 'sea', {
       cefr: 'A2',
+      sein: true,
     }),
     noun('welle', 'Welle', 'f', 'Wellen', { sg: 'wave', pl: 'waves' }, 'sea', { cefr: 'A2' }),
     noun('muschel', 'Muschel', 'f', 'Muscheln', { sg: 'shell', pl: 'shells' }, 'sea', {

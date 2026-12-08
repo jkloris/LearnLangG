@@ -18,6 +18,7 @@ export * from './exercises/reading-comprehension.js';
 export * from './exercises/sentence-builder.js';
 export * from './exercises/translate-word.js';
 export * from './exercises/word-choice.js';
+export * from './exercises/word-form.js';
 
 // learner model
 export * from './learner/answer-log.js';

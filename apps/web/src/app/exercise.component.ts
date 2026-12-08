@@ -11,7 +11,12 @@ import {
   viewChild,
   type OnDestroy,
 } from '@angular/core';
-import type { AnswerContext, GradeResult, MinigamePlan } from '@sprachzoo/core';
+import {
+  sameStrict,
+  type AnswerContext,
+  type GradeResult,
+  type MinigamePlan,
+} from '@sprachzoo/core';
 import { GameService } from './game.service';
 import { altLetter, digitIndex, digitLabel, enterOnButton, shortcutKey } from './keys';
 import {
@@ -21,6 +26,7 @@ import {
   isSentenceBuilder,
   isTranslateWord,
   isWordChoice,
+  isWordForm,
   targetName,
 } from './presentation';
 import { TileBuilderComponent } from './tile-builder.component';
@@ -72,7 +78,11 @@ import { TileBuilderComponent } from './tile-builder.component';
         </div>
       }
       @if (gap(); as gf) {
-        <p class="prompt">Fill the gap:</p>
+        @if (cue(); as c) {
+          <p class="prompt">{{ c }}</p>
+        } @else {
+          <p class="prompt">Fill the gap:</p>
+        }
         <p class="gap-sentence de">
           {{ gf.prompt.before
           }}<span class="gap" [class.filled]="!!grade()">{{
@@ -80,7 +90,9 @@ import { TileBuilderComponent } from './tile-builder.component';
           }}</span
           >{{ gf.prompt.after }}
         </p>
-        <p class="muted">{{ gf.prompt.translation }}</p>
+        @if (gf.prompt.translation) {
+          <p class="muted">{{ gf.prompt.translation }}</p>
+        }
         @if (!showChoices() && !grade()) {
           <form class="toolbar" (submit)="$event.preventDefault(); submit(answer())">
             <input
@@ -228,6 +240,9 @@ import { TileBuilderComponent } from './tile-builder.component';
               </li>
             }
           </ul>
+          @if (why(); as w) {
+            <p class="note why"><strong>Why not?</strong> {{ w }}</p>
+          }
           @if (gap()?.solution?.note; as note) {
             <p class="note">{{ note }}</p>
           }
@@ -272,6 +287,20 @@ export class ExerciseComponent implements OnDestroy {
   readonly tiles = computed(() => {
     const e = this.plan().exercise;
     return isSentenceBuilder(e) ? e : undefined;
+  });
+  /** What a word-form question asks ("The plural of der Löwe …"). */
+  readonly cue = computed(() => {
+    const e = this.plan().exercise;
+    return isWordForm(e) ? e.prompt.cue : undefined;
+  });
+  /** Why the given wrong answer is wrong, when the exercise knows that answer. */
+  readonly why = computed(() => {
+    const g = this.grade();
+    const gf = this.gap();
+    if (!g || !gf || g.verdict === 'correct') return undefined;
+    const profile = this.game.theme.profile;
+    return gf.solution.distractors.find((d) => sameStrict(profile, d.text, g.normalizedResponse))
+      ?.why;
   });
   /** Words placed so far (sentence exercises). */
   readonly placed = signal<readonly string[]>([]);

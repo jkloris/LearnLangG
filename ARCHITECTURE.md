@@ -536,6 +536,31 @@ nothing new to say. Three command actions were added, plus one staff member:
   lives, not only homes where it lives alone, and mood and food words bind to that
   species.
 
+### ADR-037 Word forms for known words
+
+Word quizzes asked what a word means and its article, never its plural, cases or verb
+forms. A new exercise type asks them once the meaning is known:
+
+- **`LanguageProfile.formQuestions(item)`** returns questions, each a short phrase with a
+  gap (`before` [answer] `after`), a cue in the learner's language (`LocalText`, e.g.
+  `{ en: '…' }`), likely wrong answers and the rule as a note. Each wrong answer can say
+  why it is wrong (`FormDistractor.why`). Core knows nothing German.
+- **`word-form`** (core) picks one question, keeps the most instructive wrong answer and
+  a few more, and grades like a gap fill (typed first, choices on request).
+- German questions: nouns: plural, dative singular (mit …), accusative of masculine
+  nouns, dative plural, genitive (wegen …); verbs: du and er forms, past participle,
+  haben or sein, and the case the verb takes, asked with er → ihn/ihm.
+- Verbs gained two features: `aux: 'sein'` (Perfekt with sein; haben otherwise) and
+  `governs` (`acc`, `dat`, `dat+acc` or `<preposition>+acc|dat`). Four verbs were added
+  for this: helfen (dative), warten (auf + accusative), laufen and klettern (sein).
+- **When:** below `recognitionBelow` mastery a word gets no form questions (the meaning
+  comes first); from `skipMastery` on they are three times as likely, so practice moves
+  from meaning to forms.
+- `GapDistractor.why` carries the explanation into gap fills too; the web shows it as
+  "Why not?" when the given answer was that distractor.
+- Two conjugation fixes came out of it: simple verbs on -ieren (frieren) take ge-, and
+  ge- at the start (geben) is not treated as an inseparable prefix.
+
 ## Known limitations
 
 - Masculine/neuter genitive singular exists only where stored (animals have it). A

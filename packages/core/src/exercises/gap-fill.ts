@@ -31,6 +31,8 @@ export interface GapDistractor {
   readonly text: string;
   readonly code: ErrorCode;
   readonly concept: ConceptId;
+  /** Why this choice is wrong, in the base language (shown when it was picked or typed). */
+  readonly why?: string;
 }
 
 export interface GapFillSolution {

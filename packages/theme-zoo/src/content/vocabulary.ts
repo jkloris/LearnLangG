@@ -283,9 +283,11 @@ export const care: ItemInput[] = [
   verb('fuettern', 'füttern', { inf: 'feed', s: 'feeds', past: 'fed' }, 'care'),
   verb('geben', 'geben', { inf: 'give', s: 'gives', past: 'given' }, 'care', {
     forms: { 'pres.2sg': 'gibst', 'pres.3sg': 'gibt', 'imp.sg': 'gib', part: 'gegeben' },
+    governs: 'dat+acc',
   }),
   verb('bringen', 'bringen', { inf: 'bring', s: 'brings', past: 'brought' }, 'care', {
     forms: { part: 'gebracht' },
+    governs: 'dat+acc',
   }),
   verb('bauen', 'bauen', { inf: 'build', s: 'builds', past: 'built' }, 'care'),
   verb('kaufen', 'kaufen', { inf: 'buy', s: 'buys', past: 'bought' }, 'care'),
@@ -321,7 +323,9 @@ export const care: ItemInput[] = [
   verb('schlafen', 'schlafen', { inf: 'sleep', s: 'sleeps', past: 'slept' }, 'care', {
     forms: { 'pres.2sg': 'schläfst', 'pres.3sg': 'schläft', part: 'geschlafen' },
   }),
-  verb('spielen', 'spielen', { inf: 'play', s: 'plays', past: 'played' }, 'care'),
+  verb('spielen', 'spielen', { inf: 'play', s: 'plays', past: 'played' }, 'care', {
+    governs: 'mit+dat',
+  }),
   verb('untersuchen', 'untersuchen', { inf: 'examine', s: 'examines', past: 'examined' }, 'care', {
     cefr: 'B1',
     forms: { part: 'untersucht' },
@@ -336,6 +340,23 @@ export const care: ItemInput[] = [
     cefr: 'B1',
     prefix: 'ein',
     also: ['to employ'],
+  }),
+  verb('helfen', 'helfen', { inf: 'help', s: 'helps', past: 'helped' }, 'care', {
+    forms: { 'pres.2sg': 'hilfst', 'pres.3sg': 'hilft', 'imp.sg': 'hilf', part: 'geholfen' },
+    governs: 'dat',
+  }),
+  verb('warten', 'warten', { inf: 'wait', s: 'waits', past: 'waited' }, 'care', {
+    governs: 'auf+acc',
+    also: ['to wait for'],
+  }),
+  verb('laufen', 'laufen', { inf: 'run', s: 'runs', past: 'run' }, 'care', {
+    forms: { 'pres.2sg': 'läufst', 'pres.3sg': 'läuft', part: 'gelaufen' },
+    sein: true,
+    also: ['to walk'],
+  }),
+  verb('klettern', 'klettern', { inf: 'climb', s: 'climbs', past: 'climbed' }, 'care', {
+    cefr: 'A2',
+    sein: true,
   }),
   verb('muessen', 'müssen', { inf: 'have to', s: 'has to', past: 'had to' }, 'care', {
     cefr: 'A2',

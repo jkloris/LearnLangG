@@ -13,7 +13,8 @@ import {
   type WordItem,
 } from '@sprachzoo/core';
 import { declineAdjective, STORABLE_ADJECTIVE_FORMS } from './adjectives.js';
-import { conjugateVerb, STORABLE_VERB_FORMS } from './conjugation.js';
+import { conjugateVerb, GOVERNS, STORABLE_VERB_FORMS } from './conjugation.js';
+import { germanFormQuestions } from './form-questions.js';
 import {
   CASES,
   declineNoun,
@@ -51,6 +52,8 @@ export const GERMAN_GRAMMAR = {
   prepositions: conceptId('grammar.prepositions'),
   subordinateClauses: conceptId('syntax.subordinate-clauses'),
   modalVerbs: conceptId('syntax.modal-verbs'),
+  perfect: conceptId('grammar.perfect'),
+  verbCases: conceptId('grammar.verb-cases'),
 } as const;
 
 export const GERMAN_ARTICLES = { m: 'der', f: 'die', n: 'das' } as const;
@@ -115,7 +118,7 @@ function validateGermanItem(item: LearningItem): string[] {
   const allowed: Partial<
     Record<string, { features: readonly string[]; forms: readonly string[] }>
   > = {
-    verb: { features: ['prefix'], forms: STORABLE_VERB_FORMS },
+    verb: { features: ['prefix', 'aux', 'governs'], forms: STORABLE_VERB_FORMS },
     adjective: { features: [], forms: STORABLE_ADJECTIVE_FORMS },
   };
   const rules = allowed[pos] ?? { features: [], forms: [] };
@@ -129,6 +132,14 @@ function validateGermanItem(item: LearningItem): string[] {
   const prefix = item.features.prefix;
   if (pos === 'verb' && prefix != null && !item.lemma.startsWith(prefix)) {
     issues.push(`${where}: separable prefix "${prefix}" is not at the start of "${item.lemma}"`);
+  }
+  const aux = item.features.aux;
+  if (pos === 'verb' && aux != null && aux !== 'sein' && aux !== 'haben') {
+    issues.push(`${where}: aux must be "haben" or "sein" ("${aux}")`);
+  }
+  const governs = item.features.governs;
+  if (pos === 'verb' && governs != null && !GOVERNS.test(governs)) {
+    issues.push(`${where}: governs must be acc, dat, dat+acc or <preposition>+acc|dat`);
   }
   if (pos === 'verb' && !item.lemma.endsWith('n')) {
     issues.push(`${where}: German infinitives end in -n ("${item.lemma}")`);
@@ -240,6 +251,8 @@ export const germanProfile: LanguageProfile = {
   agreement: (item: WordItem) => nounFeatures(item)?.gender,
 
   formError: germanFormError,
+
+  formQuestions: germanFormQuestions,
 
   validateItem: validateGermanItem,
 };

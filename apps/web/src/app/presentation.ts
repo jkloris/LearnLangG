@@ -7,6 +7,8 @@ import {
   SENTENCE_BUILDER,
   TRANSLATE_WORD,
   WORD_CHOICE,
+  WORD_FORM,
+  type WordFormExercise,
   type GapFillExercise,
   type SentenceBuilderExercise,
   type WordChoiceExercise,
@@ -57,7 +59,10 @@ export const isTranslateWord = (e: Exercise): e is TranslateWordExercise =>
   e.typeId === TRANSLATE_WORD;
 export const isArticlePicker = (e: Exercise): e is ArticlePickerExercise =>
   e.typeId === ARTICLE_PICKER;
-export const isGapFill = (e: Exercise): e is GapFillExercise => e.typeId === GAP_FILL;
+/** A gap to fill: a grammar sentence, or a word form ("mit [dem Löwen]"). */
+export const isGapFill = (e: Exercise): e is GapFillExercise =>
+  e.typeId === GAP_FILL || e.typeId === WORD_FORM;
+export const isWordForm = (e: Exercise): e is WordFormExercise => e.typeId === WORD_FORM;
 export const isWordChoice = (e: Exercise): e is WordChoiceExercise => e.typeId === WORD_CHOICE;
 export const isSentenceBuilder = (e: Exercise): e is SentenceBuilderExercise =>
   e.typeId === SENTENCE_BUILDER;
@@ -473,6 +478,8 @@ const CONCEPT_NAMES: Readonly<Record<string, string>> = {
   'grammar.conjugation': 'Verb forms',
   'grammar.separable-verbs': 'Separable verbs (räumt … auf)',
   'grammar.prepositions': 'Prepositions (im / ins, mit + dative)',
+  'grammar.perfect': 'Perfekt (hat gefüttert, ist gelaufen)',
+  'grammar.verb-cases': 'Which case a verb takes (helfen + dative)',
   'syntax.word-order': 'Word order',
   'syntax.verb-second': 'Verb in second place',
   'syntax.subordinate-clauses': 'Verb at the end (weil, dass, wenn)',

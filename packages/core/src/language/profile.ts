@@ -51,6 +51,47 @@ export interface AlternateForm {
 }
 
 /**
+ * Text for the learner, by base language (`{ en: '…' }`). Language packages
+ * write explanations this way; `localText` picks the learner's language.
+ */
+export type LocalText = Readonly<Record<string, string>>;
+
+/** The text in `lang`, else English, else any; undefined for no text. */
+export function localText(text: LocalText | undefined, lang: LangCode): string | undefined {
+  if (!text) return undefined;
+  return text[lang] ?? text.en ?? Object.values(text)[0];
+}
+
+/** A wrong answer to a form question and the mistake it shows. */
+export interface FormDistractor {
+  readonly text: string;
+  readonly code: ErrorCode;
+  readonly concept: ConceptId;
+  /** Why this answer is wrong, shown when it was given. */
+  readonly why?: LocalText;
+}
+
+/**
+ * A question about one form of a word, asked as a short phrase with a gap:
+ * "mit [dem Löwen]", "die [Löwen]", "du [schläfst]", "er [ist] gelaufen".
+ */
+export interface FormQuestion {
+  /** Which form is asked, e.g. `plural`, `dat.sg`, `pres.2sg`, `aux`. */
+  readonly key: string;
+  /** What to do, in the learner's language: "The plural of der Löwe (the lion)". */
+  readonly cue: LocalText;
+  /** Target-language text before and after the gap. */
+  readonly before: string;
+  readonly after: string;
+  readonly answer: string;
+  /** Likely wrong answers, most instructive first. */
+  readonly distractors: readonly FormDistractor[];
+  readonly concept: ConceptId;
+  /** The rule behind the answer, shown after answering. */
+  readonly note?: LocalText;
+}
+
+/**
  * Everything language-specific the generic engine needs. Implemented by
  * language packages (e.g. `@sprachzoo/lang-de`); core never knows German.
  */
@@ -83,6 +124,11 @@ export interface LanguageProfile {
    * (both form keys of the same word), e.g. `acc.sg.def` vs `dat.sg.def` → wrong case.
    */
   formError?(expected: string, actual: string): { code: ErrorCode; concept: ConceptId };
+  /**
+   * Questions about the word's forms (plural, cases, verb forms, which case a
+   * verb takes), for learners who already know its meaning.
+   */
+  formQuestions?(item: WordItem): readonly FormQuestion[];
   /** Language-specific content checks; returns human-readable issues (empty = valid). */
   validateItem(item: LearningItem): readonly string[];
 }

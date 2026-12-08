@@ -73,6 +73,10 @@ interface VerbOptions extends CommonOptions {
   readonly prefix?: string;
   /** Irregular forms: pres.2sg, pres.3sg, imp.sg, part (without prefix), … */
   readonly forms?: Readonly<Record<string, string>>;
+  /** Perfekt with sein (er ist gelaufen); haben otherwise. */
+  readonly sein?: boolean;
+  /** What the object is: acc, dat, dat+acc, or a preposition and its case (auf+acc). */
+  readonly governs?: string;
 }
 
 /**
@@ -101,7 +105,11 @@ export function verb(
       ],
     },
     lemma,
-    features: options.prefix ? { prefix: options.prefix } : {},
+    features: {
+      ...(options.prefix ? { prefix: options.prefix } : {}),
+      ...(options.sein ? { aux: 'sein' } : {}),
+      ...(options.governs ? { governs: options.governs } : {}),
+    },
     ...(options.forms ? { forms: { ...options.forms } } : {}),
     translations: { en: [`to ${en.inf}`, ...(options.also ?? [])] },
     translationForms: { en: enForms },

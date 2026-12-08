@@ -7,6 +7,10 @@ import type { WordItem } from '@sprachzoo/core';
  * - `sub.<person>`: present in a subordinate clause, prefix attached (aufräumt)
  * - `imp.sg` / `imp.pl` / `imp.formal`: imperative, prefix split off (räum / räumt / räumen)
  * - `part`: past participle (aufgeräumt); a stored `part` leaves out the prefix (gerufen)
+ *
+ * Features: `prefix` (separable prefix), `aux` (`sein` for verbs that take
+ * sein in the Perfekt; haben otherwise), `governs` (what the verb's object
+ * is: `acc`, `dat`, `dat+acc`, or a preposition with its case, `auf+acc`).
  */
 export const PERSONS = ['1sg', '2sg', '3sg', '1pl', '2pl', '3pl'] as const;
 export type Person = (typeof PERSONS)[number];
@@ -19,8 +23,14 @@ export const STORABLE_VERB_FORMS = [
   'part',
 ] as const;
 
-/** Prefixes that never take "ge-" in the participle and never split off. */
-const INSEPARABLE = /^(be|emp|ent|er|ge|miss|ver|zer)/u;
+/**
+ * Prefixes that never take "ge-" in the participle and never split off.
+ * Not ge- (geben, gehen are simple verbs): gehören, gefallen … store `part`.
+ */
+const INSEPARABLE = /^(be|emp|ent|er|miss|ver|zer)/u;
+
+/** Foreign verbs on -ieren (reparieren), not simple ones (frieren, zieren). */
+const IEREN = /[aeiouäöü][^aeiouäöü]*ieren$/u;
 
 /**
  * Stem that needs a linking "e" before -st/-t: ends in d/t, or in m/n after a
@@ -63,9 +73,32 @@ export function conjugateVerb(item: WordItem): Record<string, string> {
   forms['imp.formal'] = base;
 
   const regularPart =
-    base.endsWith('ieren') || INSEPARABLE.test(base)
-      ? `${stem}${linking}t`
-      : `ge${stem}${linking}t`;
+    IEREN.test(base) || INSEPARABLE.test(base) ? `${stem}${linking}t` : `ge${stem}${linking}t`;
   forms.part = prefix + (stored.part ?? regularPart);
   return forms;
+}
+
+export const AUXILIARIES: Readonly<Record<'haben' | 'sein', Readonly<Record<Person, string>>>> = {
+  haben: {
+    '1sg': 'habe',
+    '2sg': 'hast',
+    '3sg': 'hat',
+    '1pl': 'haben',
+    '2pl': 'habt',
+    '3pl': 'haben',
+  },
+  sein: { '1sg': 'bin', '2sg': 'bist', '3sg': 'ist', '1pl': 'sind', '2pl': 'seid', '3pl': 'sind' },
+};
+
+/** The Perfekt helper verb: sein if the verb says so, else haben. */
+export function auxOf(item: WordItem): 'haben' | 'sein' {
+  return item.features.aux === 'sein' ? 'sein' : 'haben';
+}
+
+/** Valid `governs` values: acc, dat, dat+acc, or <preposition>+acc|dat. */
+export const GOVERNS = /^(acc|dat|dat\+acc|[a-zäöüß]+\+(acc|dat))$/u;
+
+/** The regular forms, ignoring stored irregular ones: the learner's likely over-regularisation. */
+export function regularVerbForms(item: WordItem): Record<string, string> {
+  return conjugateVerb({ ...item, forms: {} });
 }

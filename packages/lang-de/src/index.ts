@@ -20,7 +20,17 @@ export {
   STORABLE_ADJECTIVE_FORMS,
   type Determiner,
 } from './adjectives.js';
-export { conjugateVerb, PERSONS, STORABLE_VERB_FORMS, type Person } from './conjugation.js';
+export {
+  AUXILIARIES,
+  auxOf,
+  conjugateVerb,
+  GOVERNS,
+  PERSONS,
+  regularVerbForms,
+  STORABLE_VERB_FORMS,
+  type Person,
+} from './conjugation.js';
+export { germanFormQuestions, pluralPattern, umlaut } from './form-questions.js';
 export {
   GERMAN_ARTICLES,
   GERMAN_CONCEPTS,
