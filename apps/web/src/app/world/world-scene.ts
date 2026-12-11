@@ -157,7 +157,7 @@ function segmentDistance(
  * Draws the zoo from `GameState`: land and parcels for sale, entrance,
  * structures with their ground and furnishings, ground and natural things on
  * the open land, unfinished fences, wandering animals, keepers and visitors.
- * The camera pans (drag, arrow keys) and zooms (wheel). Purely a view: the
+ * The camera pans (drag, arrow keys, two fingers) and zooms (wheel, pinch). Purely a view: the
  * simulation decides everything; it talks back only through `WorldCallbacks`.
  */
 export class WorldScene extends Phaser.Scene {
@@ -190,6 +190,10 @@ export class WorldScene extends Phaser.Scene {
   private dragLast: Cell | undefined;
   private dragCells: Cell[] = [];
   private pan: Pan | undefined;
+  /** Two fingers on the screen: pinch zooms, moving both pans. */
+  private pinch: { dist: number; x: number; y: number } | undefined;
+  /** A pinch ended but a finger is still down: its lift must not count as a tap. */
+  private afterPinch = false;
   /** Fence posts of the outline being drawn. */
   private posts: Cell[] = [];
   private hoverCell: Cell = { x: 0, y: 0 };
@@ -240,6 +244,8 @@ export class WorldScene extends Phaser.Scene {
     cam.setBounds(-MARGIN, -MARGIN, this.mapW * TILE + 2 * MARGIN, this.mapH * TILE + 2 * MARGIN);
 
     this.input.mouse?.disableContextMenu();
+    // A second touch pointer, for pinching.
+    this.input.addPointer(1);
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
       this.pointerDown(p);
     });
@@ -1088,7 +1094,42 @@ export class WorldScene extends Phaser.Scene {
     };
   }
 
+  /** The touch pointers that are down. */
+  private fingers(): Phaser.Input.Pointer[] {
+    return this.input.manager.pointers.filter((q) => q.isDown && q.wasTouch);
+  }
+
+  private startPinch(a: Phaser.Input.Pointer, b: Phaser.Input.Pointer): void {
+    // Whatever the first finger started (a pan, a drawn path) is dropped.
+    this.pan = undefined;
+    if (this.dragStart) this.cancelDrag();
+    this.pinch = {
+      dist: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+      x: (a.x + b.x) / 2,
+      y: (a.y + b.y) / 2,
+    };
+  }
+
+  private movePinch(a: Phaser.Input.Pointer, b: Phaser.Input.Pointer): void {
+    const pinch = this.pinch;
+    if (!pinch) return;
+    const dist = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+    const x = (a.x + b.x) / 2;
+    const y = (a.y + b.y) / 2;
+    const cam = this.cameras.main;
+    cam.setScroll(cam.scrollX - (x - pinch.x) / cam.zoom, cam.scrollY - (y - pinch.y) / cam.zoom);
+    this.zoomAt(x, y, dist / pinch.dist);
+    this.pinch = { dist, x, y };
+  }
+
   private pointerDown(p: Phaser.Input.Pointer): void {
+    const fingers = this.fingers();
+    const [a, b] = fingers;
+    if (a && b) {
+      this.startPinch(a, b);
+      return;
+    }
+    if (this.pinch || this.afterPinch) return;
     const button = p.rightButtonDown() ? 'right' : p.middleButtonDown() ? 'middle' : 'left';
     // Right and middle drags pan the map; so does a left drag with no tool or while drawing a fence.
     if (button !== 'left' || !this.tool || this.tool.kind === 'outline') {
@@ -1107,6 +1148,12 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private pointerMove(p: Phaser.Input.Pointer): void {
+    if (this.pinch) {
+      const [a, b] = this.fingers();
+      if (a && b) this.movePinch(a, b);
+      return;
+    }
+    if (this.afterPinch) return;
     const pan = this.pan;
     if (pan) {
       const dx = p.x - pan.x;
@@ -1122,6 +1169,12 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private pointerUp(p: Phaser.Input.Pointer): void {
+    if (this.pinch || this.afterPinch) {
+      // Ignore lifts until every finger is off the screen.
+      this.pinch = undefined;
+      this.afterPinch = this.fingers().length > 0;
+      return;
+    }
     const pan = this.pan;
     if (pan) {
       this.pan = undefined;

@@ -78,13 +78,29 @@ Understanding German makes you play better; it never blocks basic play.
 > coming up for a while, and a wrong answer later brings it back.
 >
 > **backup** in the top bar downloads the zoo and the whole answer history as one JSON
-> file; **restore** loads such a file (checked first, then it replaces both).
+> file; **restore** loads such a file (checked first, then it replaces both). On
+> smaller screens these sit in the **☰** menu.
+
+**On a phone or tablet** the menu becomes a tab bar at the bottom (an icon column
+when the phone is held sideways), panels open as full-width sheets, and the map pans
+and zooms with two fingers. **full screen** in the ☰ menu hides the browser bars; on
+an iPhone, which can't do that for web pages, add the game to the home screen
+instead (Share → Add to Home Screen): it then opens without browser bars, as it does
+when installed from Chrome on Android.
 
 ## Play
 
 ```
 npm install
 npm start          # builds the packages, then serves the app on http://localhost:4200
+```
+
+To play on another device in the same network, serve on all interfaces and open
+`http://<this computer's IP>:4200` there (Windows Firewall may need to allow Node.js
+for private networks):
+
+```
+npx tsc -b && npm start -w apps/web -- --host 0.0.0.0
 ```
 
 ## Layout

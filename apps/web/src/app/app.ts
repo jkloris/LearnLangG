@@ -6,6 +6,7 @@ import { CelebrationsComponent } from './celebration.component';
 import { CommandsComponent } from './commands.component';
 import { EventsPanelComponent } from './events-panel.component';
 import { ExerciseComponent } from './exercise.component';
+import { Fullscreen } from './fullscreen';
 import { GameService } from './game.service';
 import { MapUi, type PanelId } from './map-ui.service';
 import { clockLabel, languageOutcomeOf, resourceName, stars } from './presentation';
@@ -36,42 +37,66 @@ const WIDE: ReadonlySet<PanelId> = new Set(['events', 'academy', 'progress']);
 
         <header class="topbar">
           <h1>{{ title }}</h1>
-          @for (r of resources(); track r.id) {
-            <span class="resource" [title]="r.id"
-              ><span class="de">{{ r.name }}</span> {{ r.value }}</span
-            >
-          }
+          <span class="resources">
+            @for (r of resources(); track r.id) {
+              <span class="resource" [title]="r.id"
+                ><span class="de">{{ r.name }}</span> {{ r.value }}</span
+              >
+            }
+          </span>
           <span class="spacer"></span>
           <span class="stars" [title]="ratingTitle()">{{ starsLabel() }}</span>
           <span class="work" title="Jobs your keepers can still do today"
-            >keepers {{ work().used }}/{{ work().capacity }}</span
+            ><span class="word">keepers</span> {{ work().used }}/{{ work().capacity }}</span
           >
           <span class="clock">{{ clock() }}</span>
-          <button type="button" class="link" (click)="save()" [title]="savedLabel()">save</button>
           <button
             type="button"
-            class="link"
-            (click)="backup()"
-            title="Download your zoo and learning history as a file"
+            class="more-toggle"
+            [class.on]="moreOpen()"
+            [attr.aria-expanded]="moreOpen()"
+            title="Save, backup, new zoo, full screen"
+            (click)="moreOpen.set(!moreOpen())"
           >
-            backup
+            ☰
           </button>
-          <button
-            type="button"
-            class="link"
-            (click)="restoreFile.click()"
-            title="Load a backup file (replaces the current zoo and history)"
-          >
-            restore
-          </button>
-          <input
-            #restoreFile
-            type="file"
-            accept=".json,application/json"
-            hidden
-            (change)="restore(restoreFile)"
-          />
-          <button type="button" class="link" (click)="newGame()">new zoo</button>
+          <span class="actions" [class.open]="moreOpen()" (click)="closeMore($event)">
+            <button type="button" class="link" (click)="save()" [title]="savedLabel()">save</button>
+            <button
+              type="button"
+              class="link"
+              (click)="backup()"
+              title="Download your zoo and learning history as a file"
+            >
+              backup
+            </button>
+            <button
+              type="button"
+              class="link"
+              (click)="restoreFile.click()"
+              title="Load a backup file (replaces the current zoo and history)"
+            >
+              restore
+            </button>
+            <input
+              #restoreFile
+              type="file"
+              accept=".json,application/json"
+              hidden
+              (change)="restore(restoreFile)"
+            />
+            <button type="button" class="link" (click)="newGame()">new zoo</button>
+            @if (fullscreen.touch && !fullscreen.installed) {
+              <button
+                type="button"
+                class="link"
+                (click)="toggleFullscreen()"
+                [title]="fullscreen.active() ? 'Leave full screen' : 'Hide the browser bars'"
+              >
+                {{ fullscreen.active() ? 'exit full screen' : 'full screen' }}
+              </button>
+            }
+          </span>
           <span class="speed">
             @for (sp of speeds; track sp) {
               <button type="button" [class.on]="game.speed() === sp" (click)="game.speed.set(sp)">
@@ -89,7 +114,8 @@ const WIDE: ReadonlySet<PanelId> = new Set(['events', 'academy', 'progress']);
               [attr.aria-expanded]="ui.panel() === m.id"
               (click)="ui.togglePanel(m.id)"
             >
-              <span class="icon" aria-hidden="true">{{ m.icon }}</span> {{ m.label }}
+              <span class="icon" aria-hidden="true">{{ m.icon }}</span>
+              <span class="label">{{ m.label }}</span>
               @if (m.id === 'events' && openEvents() > 0) {
                 <span class="badge">{{ openEvents() }}</span>
               }
@@ -206,8 +232,11 @@ const WIDE: ReadonlySet<PanelId> = new Set(['events', 'academy', 'progress']);
 export class App {
   readonly game = inject(GameService);
   readonly ui = inject(MapUi);
+  readonly fullscreen = inject(Fullscreen);
   readonly error = signal<string | undefined>(undefined);
   readonly speeds = [0, 1, 2, 4];
+  /** The ☰ menu of save, backup and the like, on small screens. */
+  readonly moreOpen = signal(false);
   readonly wide = WIDE;
   readonly menu: readonly { id: PanelId; icon: string; label: string }[] = [
     { id: 'zoo', icon: '🏠', label: 'My zoo' },
@@ -267,8 +296,29 @@ export class App {
     return t === undefined ? 'Saves automatically' : `Saved ${new Date(t).toLocaleTimeString()}`;
   });
 
+  /** A choice in the ☰ menu closes it. */
+  closeMore(e: Event): void {
+    if ((e.target as HTMLElement).closest('button')) this.moreOpen.set(false);
+  }
+
   panelLabel(id: PanelId): string {
     return this.menu.find((m) => m.id === id)?.label ?? id;
+  }
+
+  async toggleFullscreen(): Promise<void> {
+    if (!this.fullscreen.supported) {
+      // iPhone Safari has no full screen for pages; a home-screen app opens without browser bars.
+      this.game.note(
+        'For full screen, tap Share, then “Add to Home Screen”, and open Sprachzoo from there',
+        'info',
+      );
+      return;
+    }
+    try {
+      await this.fullscreen.toggle();
+    } catch {
+      this.game.note('This browser did not allow full screen', 'bad');
+    }
   }
 
   async save(): Promise<void> {

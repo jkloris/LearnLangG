@@ -592,8 +592,23 @@ export class ZooViewComponent {
     };
   });
 
-  /** What the tool in use does, for the bar at the bottom of the map. */
+  /** On a touch screen the hints say "tap", and there is no right click. */
+  private readonly touch = matchMedia('(pointer: coarse)').matches;
+
+  /** What the tool in use does, worded for mouse or touch. */
   readonly hint = computed(() => {
+    const h = this.mouseHint();
+    if (!h || !this.touch) return h;
+    const tap = (s: string): string => s.replace(/\bClick\b/u, 'Tap').replace(/\bclick/u, 'tap');
+    return {
+      ...h,
+      before: tap(h.before),
+      after: h.after.includes('right click') ? '' : h.after,
+    };
+  });
+
+  /** What the tool in use does, for the bar at the bottom of the map. */
+  private readonly mouseHint = computed(() => {
     const t = this.ui.tool();
     if (!t) return undefined;
     const theme = this.game.theme;

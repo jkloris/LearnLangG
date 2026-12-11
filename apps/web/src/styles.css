@@ -110,8 +110,15 @@ td {
   flex: 1;
 }
 
+.resources {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
 .resource {
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .speed button {
@@ -1103,7 +1110,9 @@ button.command .icon {
 /* ---- full-window map with floating bars and panels ---- */
 .game {
   position: fixed;
-  inset: 0;
+  /* Keep clear of the notch and home bar when running full screen on a phone. */
+  inset: env(safe-area-inset-top, 0) env(safe-area-inset-right, 0) env(safe-area-inset-bottom, 0)
+    env(safe-area-inset-left, 0);
   overflow: hidden;
 }
 
@@ -1184,7 +1193,7 @@ app-world {
   top: 3.6rem;
   left: 10rem;
   width: min(26rem, calc(100vw - 11rem));
-  max-height: calc(100vh - 4.6rem);
+  max-height: calc(100% - 4.6rem);
   padding: 1rem 1.1rem;
 }
 
@@ -1209,7 +1218,7 @@ app-world {
   top: 3.6rem;
   right: 0.5rem;
   width: 19rem;
-  max-height: calc(100vh - 7.5rem);
+  max-height: calc(100% - 7.5rem);
   padding: 0.6rem 0.8rem;
   font-size: 0.85rem;
 }
@@ -1278,4 +1287,319 @@ app-world {
 
 .tool-hint button {
   padding: 0.15rem 0.6rem;
+}
+
+/* ---- top bar extras: the ☰ menu is only for small screens ---- */
+.actions {
+  display: contents;
+}
+
+.more-toggle {
+  display: none;
+}
+
+/* ---- touch screens: bigger targets, no browser gestures on the map ---- */
+body {
+  touch-action: manipulation;
+}
+
+.world canvas {
+  touch-action: none;
+}
+
+@media (pointer: coarse) {
+  .menu button,
+  .map-controls button,
+  .speed button,
+  .more-toggle,
+  .news-toggle {
+    min-height: 2.5rem;
+  }
+
+  .map-controls button {
+    min-width: 2.75rem;
+    font-size: 1.15rem;
+  }
+
+  .panel > .close,
+  .inspector > .close {
+    min-width: 2.5rem;
+    min-height: 2.5rem;
+    font-size: 1.5rem;
+  }
+
+  /* Keyboard shortcuts mean nothing without a keyboard. */
+  .keys,
+  kbd {
+    display: none;
+  }
+}
+
+/* ---- small screens: compact top bar with a ☰ menu ---- */
+@media (max-width: 1440px), (max-height: 520px) {
+  /* Height of the top bar: panels, hints and the toast start below it. */
+  :root {
+    --top: 3rem;
+  }
+
+  .topbar {
+    flex-wrap: nowrap;
+    gap: 0.6rem;
+    padding: 0.3rem 0.5rem;
+    font-size: 0.85rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .topbar h1,
+  .topbar .spacer {
+    display: none;
+  }
+
+  .topbar > * {
+    flex-shrink: 0;
+  }
+
+  .more-toggle {
+    display: block;
+    order: 10;
+    margin-left: auto;
+    padding: 0.2rem 0.7rem;
+    /* Stays in view when the bar scrolls sideways. */
+    position: sticky;
+    right: 0;
+  }
+
+  .speed {
+    order: 9;
+  }
+
+  .topbar .speed button,
+  .topbar .more-toggle {
+    min-height: 2.2rem;
+    padding: 0.15rem 0.5rem;
+  }
+
+  .actions {
+    display: none;
+  }
+
+  .actions.open {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + var(--top));
+    right: 0.5rem;
+    z-index: 12;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    min-width: 11rem;
+    padding: 0.4rem;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    box-shadow: 0 6px 24px #0003;
+  }
+
+  .actions.open button {
+    text-align: left;
+    text-decoration: none;
+    color: var(--ink);
+    padding: 0.7rem 0.8rem;
+  }
+
+  .toast {
+    top: calc(env(safe-area-inset-top, 0px) + var(--top) + 0.4rem);
+    max-width: calc(100% - 1rem);
+  }
+
+  .tool-hint {
+    top: var(--top);
+    min-width: 0;
+    max-width: calc(100% - 1rem);
+    font-size: 0.85rem;
+  }
+}
+
+/* ---- phones: dialogs fill the screen ---- */
+@media (max-width: 760px), (max-height: 520px) {
+  .dialog,
+  .dialog.wide {
+    width: 100%;
+    max-height: 100%;
+    overflow: auto;
+    border-radius: 0;
+    padding: 0.9rem;
+    box-sizing: border-box;
+  }
+
+  .overlay {
+    place-items: stretch;
+    padding: env(safe-area-inset-top, 0) env(safe-area-inset-right, 0)
+      env(safe-area-inset-bottom, 0) env(safe-area-inset-left, 0);
+  }
+}
+
+/* ---- phone upright: tab bar at the bottom, panels as full-width sheets ---- */
+@media (max-width: 760px) {
+  /* Two rows: the resources (scrolling sideways), then rating, time and speed. */
+  :root {
+    --top: 4.7rem;
+  }
+
+  .topbar {
+    flex-wrap: wrap;
+    row-gap: 0.25rem;
+    overflow: visible;
+  }
+
+  .topbar .resources {
+    flex: 1 0 100%;
+    gap: 0.8rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .work {
+    margin-right: 0;
+  }
+
+  .work .word {
+    display: none;
+  }
+
+  .work::before {
+    content: '\1F477  ';
+  }
+
+  .topbar .speed button {
+    margin-left: 0.1rem;
+    padding: 0.15rem 0.4rem;
+  }
+
+  .menu {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    flex-direction: row;
+    gap: 0;
+    background: #fffdf7f5;
+    border-top: 1px solid var(--line);
+    box-shadow: 0 -2px 10px #0002;
+  }
+
+  .menu button {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.1rem;
+    padding: 0.35rem 0.1rem;
+    border: none;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    font-size: 0.68rem;
+    text-align: center;
+  }
+
+  .menu .icon {
+    width: auto;
+    font-size: 1.25rem;
+  }
+
+  .menu .label {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .menu .badge {
+    position: absolute;
+    top: 0.15rem;
+    right: 18%;
+  }
+
+  .panel,
+  .panel.wide,
+  .inspector {
+    top: var(--top);
+    left: 0.25rem;
+    right: 0.25rem;
+    bottom: 3.6rem;
+    width: auto;
+    max-height: none;
+    padding: 0.8rem;
+  }
+
+  /* What is selected on the map: a sheet over the lower half, the map stays visible above. */
+  .inspector {
+    top: auto;
+    max-height: 55%;
+  }
+
+  .map-controls {
+    bottom: 4rem;
+  }
+
+  .news-toggle {
+    bottom: 4rem;
+  }
+
+  .feed {
+    left: 0.25rem;
+    right: 0.25rem;
+    bottom: 6.8rem;
+    width: auto;
+  }
+
+  /* A panel open: the map buttons would only cover it. */
+  .game:has(.panel) .map-controls,
+  .game:has(.panel) .news-toggle,
+  .game:has(.panel) .feed {
+    display: none;
+  }
+}
+
+/* ---- phone on its side: icons-only menu down the left ---- */
+@media (max-height: 520px) and (min-width: 761px) {
+  .menu {
+    top: var(--top);
+    bottom: 0.4rem;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .menu button {
+    min-width: 0;
+    padding: 0.3rem 0.55rem;
+  }
+
+  .menu .label {
+    display: none;
+  }
+
+  .menu .badge {
+    position: absolute;
+    margin: -1.2rem 0 0 1.2rem;
+  }
+
+  .map-controls {
+    left: 3.9rem;
+  }
+
+  .panel,
+  .panel.wide {
+    top: var(--top);
+    left: 3.6rem;
+    right: 0.4rem;
+    width: auto;
+    max-height: calc(100% - var(--top) - 0.3rem);
+  }
+
+  .inspector {
+    top: var(--top);
+    max-height: calc(100% - var(--top) - 0.3rem);
+  }
 }
