@@ -103,6 +103,16 @@ for private networks):
 npx tsc -b && npm start -w apps/web -- --host 0.0.0.0
 ```
 
+### Install on a phone (offline)
+
+`.github/workflows/pages.yml` builds the game and publishes it on GitHub Pages at
+`https://<owner>.github.io/<repo>/` on every push to master. The production build
+has a service worker that keeps the whole game on the device. Open the site once,
+then install it: Chrome on Android ⋮ → _Install app_, Safari on iPhone Share → _Add
+to Home Screen_. After that it starts from its icon, full screen and without
+internet. A new version downloads in the background when online, and runs from the
+next launch. Saves stay on each device (☰ → backup / restore moves them).
+
 ## Layout
 
 ```

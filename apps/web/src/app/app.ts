@@ -1,4 +1,5 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
+import { SwUpdate } from '@angular/service-worker';
 import { workCapacity, zooRating } from '@sprachzoo/core';
 import { AcademyComponent } from './academy.component';
 import { BriefingComponent } from './briefing.component';
@@ -379,6 +380,15 @@ export class App {
     this.game.start().catch((e: unknown) => {
       this.error.set(`Could not start the game: ${String(e)}`);
     });
+    // The installed app updates in the background; the new version starts on the next launch.
+    const updates = inject(SwUpdate);
+    if (updates.isEnabled) {
+      updates.versionUpdates.subscribe((e) => {
+        if (e.type === 'VERSION_READY') {
+          this.game.note('A new version is ready: save, then reload or reopen the app', 'info');
+        }
+      });
+    }
     // While the news are open, everything in them counts as read.
     effect(() => {
       const latest = this.game.feed()[0]?.id ?? 0;
