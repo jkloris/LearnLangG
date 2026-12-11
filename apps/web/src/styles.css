@@ -1201,6 +1201,12 @@ app-world {
   width: min(58rem, calc(100vw - 11rem));
 }
 
+/* Put away while a map tool is in use; back when it is done or cancelled. */
+.panel.minimized,
+.inspector.minimized {
+  display: none;
+}
+
 .panel section + section {
   margin-top: 1.25rem;
 }
@@ -1555,9 +1561,9 @@ body {
   }
 
   /* A panel open: the map buttons would only cover it. */
-  .game:has(.panel) .map-controls,
-  .game:has(.panel) .news-toggle,
-  .game:has(.panel) .feed {
+  .game:has(.panel:not(.minimized)) .map-controls,
+  .game:has(.panel:not(.minimized)) .news-toggle,
+  .game:has(.panel:not(.minimized)) .feed {
     display: none;
   }
 }

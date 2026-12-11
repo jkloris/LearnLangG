@@ -124,7 +124,12 @@ const WIDE: ReadonlySet<PanelId> = new Set(['events', 'academy', 'progress']);
         </nav>
 
         @if (ui.panel(); as p) {
-          <section class="panel" [class.wide]="wide.has(p)" [attr.aria-label]="panelLabel(p)">
+          <section
+            class="panel"
+            [class.wide]="wide.has(p)"
+            [class.minimized]="ui.minimized()"
+            [attr.aria-label]="panelLabel(p)"
+          >
             <button
               type="button"
               class="link close"

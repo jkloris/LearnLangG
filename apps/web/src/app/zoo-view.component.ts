@@ -98,7 +98,7 @@ export function toolFor(def: StructureDef): Tool {
     }
 
     @if (parcel(); as p) {
-      <div class="inspector">
+      <div class="inspector" [class.minimized]="ui.minimized()">
         <button type="button" class="link close" (click)="close()">×</button>
         <h3>
           Land <small class="muted">parcel {{ p.x + 1 }}–{{ p.y + 1 }}</small>
@@ -125,7 +125,7 @@ export function toolFor(def: StructureDef): Tool {
     }
 
     @if (draft(); as d) {
-      <div class="inspector">
+      <div class="inspector" [class.minimized]="ui.minimized()">
         <button type="button" class="link close" (click)="close()">×</button>
         <h3>
           <span class="de">{{ d.name }}</span> <small class="muted">unfinished fence</small>
@@ -144,7 +144,7 @@ export function toolFor(def: StructureDef): Tool {
     }
 
     @if (inspected(); as i) {
-      <div class="inspector">
+      <div class="inspector" [class.minimized]="ui.minimized()">
         <button type="button" class="link close" (click)="close()">×</button>
         <h3>
           <span class="de">{{ i.name }}</span> <small class="muted">{{ i.en }}</small>

@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { computed, Injectable, signal } from '@angular/core';
 import type { Cell, ItemId } from '@sprachzoo/core';
 import type { Tool } from './world/world-scene';
 
@@ -59,7 +59,19 @@ export class MapUi {
     return s?.kind === 'structure' ? s.uid : undefined;
   }
 
+  /**
+   * While a tool is in use, the panel and inspector it came from are put away
+   * (kept, not closed): they come back when the tool is done or cancelled.
+   */
+  readonly minimized = computed(() => this.tool() !== undefined);
+
   togglePanel(id: PanelId): void {
+    // Picking a menu entry mid-tool means the player wants the panels back.
+    if (this.tool()) {
+      this.stopTool();
+      this.panel.set(id);
+      return;
+    }
     this.panel.set(this.panel() === id ? undefined : id);
   }
 

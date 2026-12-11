@@ -417,10 +417,9 @@ export class ZooPanelComponent {
     return t?.kind === kind && t.uid === undefined && this.ui.toolItem() === id;
   }
 
-  /** Picking a tool puts the panel away, so the map is free to work on. */
+  /** Picking a tool puts the panel away until the tool is done (see `MapUi.minimized`). */
   private use(...args: Parameters<MapUi['setTool']>): void {
     this.ui.setTool(...args);
-    this.ui.panel.set(undefined);
   }
 
   build(def: StructureDef): void {
