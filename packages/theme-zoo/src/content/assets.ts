@@ -16,7 +16,7 @@ const image = (file: string, color: string): Asset => ({
 export const assets: ThemePackInput['assets'] = {
   loewe: image('loewe', '#d9a441'),
   elefant: image('elefant', '#8c8c8c'),
-  pinguin: { kind: 'shape', shape: 'circle', color: '#2b2b40', label: 'Pi' },
+  pinguin: image('pinguin', '#2b2b40'),
   affe: image('affe', '#8b5a2b'),
   giraffe: image('giraffe', '#e8c35a'),
   zebra: image('zebra', '#f2f2f2'),

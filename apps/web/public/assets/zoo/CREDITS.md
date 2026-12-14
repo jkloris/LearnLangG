@@ -17,3 +17,6 @@ Derived images: the shops, ice cream stand and toilet are put together from Tiny
 Town roof and wall tiles (the thatched roof is a recoloured Tiny Town roof); sand,
 earth and snow are recoloured from one Tiny Dungeon floor tile, the boardwalk from
 its plank tile; the petting zoo and zoo train combine tiles from the packs.
+
+Original for this project: the penguin (pinguin.png) is drawn by hand in the same
+style and palette, and is released under CC0 like the rest.
