@@ -18,5 +18,7 @@ Town roof and wall tiles (the thatched roof is a recoloured Tiny Town roof); san
 earth and snow are recoloured from one Tiny Dungeon floor tile, the boardwalk from
 its plank tile; the petting zoo and zoo train combine tiles from the packs.
 
-Original for this project: the penguin (pinguin.png) is drawn by hand in the same
-style and palette, and is released under CC0 like the rest.
+Original for this project, in the same style and palette and released under CC0 like
+the rest: the penguin, the shops (cafe, kiosk, souvenir shop, ice cream stand, each
+with its three awnings), playground, stage, bench, gravel and paved path, pond, cave,
+climbing frame, shelter and toy ball. The vet is the keeper recoloured.
