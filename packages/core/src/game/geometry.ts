@@ -21,20 +21,6 @@ function area2(poly: readonly Point[]): number {
 
 export const polygonArea = (poly: readonly Point[]): number => Math.abs(area2(poly)) / 2;
 
-/** Even-odd rule; points exactly on an edge may go either way. */
-export function pointInPolygon(p: Point, poly: readonly Point[]): boolean {
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const a = poly[i];
-    const b = poly[j];
-    if (!a || !b) continue;
-    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) {
-      inside = !inside;
-    }
-  }
-  return inside;
-}
-
 /** The part of `poly` inside the unit cell at (cx, cy) (Sutherland–Hodgman against the square). */
 export function clipToCell(poly: readonly Point[], cx: number, cy: number): Point[] {
   const edges: readonly ((p: Point) => number)[] = [

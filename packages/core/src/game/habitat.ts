@@ -1,6 +1,5 @@
 import type { LoadedTheme } from '../theme/loaded-theme.js';
 import { balanceOf } from './balance.js';
-import { parcelGrid } from './land.js';
 import { areaOf, groundShares } from './layout.js';
 import type { GameState, StructureInstance } from './state.js';
 
@@ -100,9 +99,6 @@ export interface ZooRating {
   };
 }
 
-/** Default points for each star: index 0 is one star (`rating.star2` … `rating.star5` override). */
-export const STAR_POINTS = [0, 25, 50, 80, 115] as const;
-
 /**
  * The zoo rating: points for species, habitat quality, visitor satisfaction
  * and the variety of places for visitors, turned into 1–5 stars.
@@ -144,7 +140,3 @@ export function zooRating(state: GameState, theme: LoadedTheme): ZooRating {
 /** How much a habitat score changes what residents draw: 0.6 (bad) … 1.4 (perfect). */
 export const appealOfScore = (score: number): number => 0.6 + 0.8 * score;
 
-/** Whether the pack sells land in parcels (else everything is open from the start). */
-export function landGrows(theme: LoadedTheme): boolean {
-  return parcelGrid(theme) !== undefined;
-}

@@ -175,3 +175,29 @@ export function when(slot: string, ...items: string[]): { slot: string; items: s
 export function effect(target: string, value: number, op: 'add' | 'multiply' = 'add'): EffectInput {
   return { target, op, value };
 }
+
+type AgentInput = ThemePackInput['agents'][number];
+type Needs = NonNullable<AgentInput['needs']>;
+
+/** An animal that lives in `home`, drawn with the sprite of its own id. */
+export const animal = (
+  id: string,
+  home: string,
+  cost: number,
+  feedPerDay: number,
+  consumes: string[],
+  appeal: number,
+  life: readonly [adultAge: number, lifespan: number, breedChance: number],
+  needs: Needs,
+): AgentInput => ({
+  id,
+  itemId: id,
+  role: 'animal',
+  cost: { geld: cost },
+  upkeep: { futter: feedPerDay },
+  housedIn: [home],
+  consumes,
+  sprite: id,
+  stats: { appeal, adultAge: life[0], lifespan: life[1], breedChance: life[2] },
+  needs,
+});

@@ -276,19 +276,7 @@ class PackChecker {
     const { target, base } = this.pack.languages;
     const declared = new Set(Object.keys(t.slots));
 
-    const candidates = new Map<string, LearningItem[]>();
-    for (const [name, slot] of Object.entries(t.slots)) {
-      if ('set' in slot && !this.sets.has(slot.set)) {
-        this.issue(`${where} slot "${name}" uses unknown vocab set "${slot.set}"`);
-      }
-      const items: LearningItem[] = [];
-      for (const id of slotCandidates(slot, this.sets)) {
-        const item = this.items.get(id);
-        if (item) items.push(item);
-        else this.issue(`${where} slot "${name}" references unknown item "${id}"`);
-      }
-      candidates.set(name, items);
-    }
+    const candidates = this.slotItems(where, t.slots);
 
     const resolverFor = (lang: string): FormResolver =>
       lang === target ? targetFormResolver(this.profile) : baseFormResolver(lang);

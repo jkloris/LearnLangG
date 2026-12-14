@@ -1,4 +1,5 @@
 import type { ThemePackInput } from '@sprachzoo/core';
+import { animal } from './helpers.js';
 
 export const resources: ThemePackInput['resources'] = [
   { id: 'geld', itemId: 'geld', role: 'money', initial: 7000, sprite: 'res-geld' },
@@ -161,35 +162,12 @@ export const furnishings: ThemePackInput['furnishings'] = [
   { id: 'spielzeug', itemId: 'spielzeug', cost: { geld: 150 }, sprite: 'f-spielzeug' },
 ];
 
-type Needs = NonNullable<ThemePackInput['agents'][number]['needs']>;
-
-const animal = (
-  id: string,
-  cost: number,
-  feedPerDay: number,
-  consumes: string[],
-  appeal: number,
-  life: readonly [adultAge: number, lifespan: number, breedChance: number],
-  needs: Needs,
-): ThemePackInput['agents'][number] => ({
-  id,
-  itemId: id,
-  role: 'animal',
-  cost: { geld: cost },
-  upkeep: { futter: feedPerDay },
-  housedIn: ['gehege'],
-  consumes,
-  sprite: id,
-  stats: { appeal, adultAge: life[0], lifespan: life[1], breedChance: life[2] },
-  needs,
-});
-
 /**
  * Each species' needs, read in German in the enclosure panel: cells of space
  * per animal, shares of ground, and furnishings. They make the habitat score.
  */
 export const agents: ThemePackInput['agents'] = [
-  animal('loewe', 4000, 3, ['fleisch'], 9, [8, 60, 0.12], {
+  animal('loewe', 'gehege', 4000, 3, ['fleisch'], 9, [8, 60, 0.12], {
     space: 6,
     ground: { sand: 0.4, gras: 0.3 },
     furnishings: { felsen: 1, baum: 1 },
@@ -198,7 +176,7 @@ export const agents: ThemePackInput['agents'] = [
       en: 'Lions need lots of space with sand and grass. They like lying on a rock or in the shade under a tree.',
     },
   }),
-  animal('elefant', 6000, 8, ['heu', 'obst', 'gemuese'], 10, [15, 100, 0.05], {
+  animal('elefant', 'gehege', 6000, 8, ['heu', 'obst', 'gemuese'], 10, [15, 100, 0.05], {
     space: 10,
     ground: { erde: 0.4, wasser: 0.15 },
     furnishings: { baum: 2 },
@@ -207,7 +185,7 @@ export const agents: ThemePackInput['agents'] = [
       en: 'Elephants need a great deal of space and soil. They like bathing in water and eat the leaves from the trees.',
     },
   }),
-  animal('pinguin', 2500, 2, ['fisch'], 7, [5, 40, 0.2], {
+  animal('pinguin', 'gehege', 2500, 2, ['fisch'], 7, [5, 40, 0.2], {
     space: 3,
     ground: { wasser: 0.4, schnee: 0.3 },
     furnishings: { felsen: 1 },
@@ -216,7 +194,7 @@ export const agents: ThemePackInput['agents'] = [
       en: 'Penguins swim all day long. They need lots of water, snow and a rock to rest on.',
     },
   }),
-  animal('affe', 2000, 2, ['obst', 'banane', 'blatt'], 8, [6, 50, 0.15], {
+  animal('affe', 'gehege', 2000, 2, ['obst', 'banane', 'blatt'], 8, [6, 50, 0.15], {
     space: 4,
     ground: { gras: 0.5 },
     furnishings: { baum: 2, klettergeruest: 1 },
@@ -225,7 +203,7 @@ export const agents: ThemePackInput['agents'] = [
       en: 'Monkeys love climbing. They need trees, a climbing frame and grass.',
     },
   }),
-  animal('giraffe', 5000, 5, ['blatt', 'heu'], 9, [10, 70, 0.08], {
+  animal('giraffe', 'gehege', 5000, 5, ['blatt', 'heu'], 9, [10, 70, 0.08], {
     space: 8,
     ground: { gras: 0.5, erde: 0.2 },
     furnishings: { baum: 2 },
@@ -234,7 +212,7 @@ export const agents: ThemePackInput['agents'] = [
       en: 'Giraffes are very tall and need lots of space. They eat the leaves from tall trees.',
     },
   }),
-  animal('zebra', 2500, 4, ['gras', 'heu'], 6, [6, 50, 0.15], {
+  animal('zebra', 'gehege', 2500, 4, ['gras', 'heu'], 6, [6, 50, 0.15], {
     space: 6,
     ground: { gras: 0.6 },
     furnishings: { unterstand: 1 },
@@ -244,7 +222,7 @@ export const agents: ThemePackInput['agents'] = [
     },
   }),
   // Unlocked by research in the academy.
-  animal('papagei', 1500, 1, ['obst'], 6, [4, 45, 0.18], {
+  animal('papagei', 'gehege', 1500, 1, ['obst'], 6, [4, 45, 0.18], {
     space: 2,
     ground: { gras: 0.3 },
     furnishings: { baum: 2, busch: 1 },
@@ -253,7 +231,7 @@ export const agents: ThemePackInput['agents'] = [
       en: 'Parrots are colourful and loud. They like sitting in trees and hiding in the bush.',
     },
   }),
-  animal('krokodil', 3500, 3, ['fleisch', 'fisch'], 8, [10, 80, 0.06], {
+  animal('krokodil', 'gehege', 3500, 3, ['fleisch', 'fisch'], 8, [10, 80, 0.06], {
     space: 6,
     ground: { wasser: 0.5, sand: 0.3 },
     furnishings: { felsen: 1 },
@@ -262,7 +240,7 @@ export const agents: ThemePackInput['agents'] = [
       en: 'Crocodiles lie still in the water or in the sun on the sand. A warm rock is ideal.',
     },
   }),
-  animal('tiger', 4500, 3, ['fleisch'], 10, [8, 55, 0.1], {
+  animal('tiger', 'gehege', 4500, 3, ['fleisch'], 10, [8, 55, 0.1], {
     space: 7,
     ground: { gras: 0.4, wasser: 0.1 },
     furnishings: { baum: 1, hoehle: 1 },
@@ -271,7 +249,7 @@ export const agents: ThemePackInput['agents'] = [
       en: 'Tigers like swimming, unlike many cats. They need grass, some water and a cave for the day.',
     },
   }),
-  animal('baer', 4000, 4, ['fisch', 'obst', 'fleisch'], 9, [9, 70, 0.08], {
+  animal('baer', 'gehege', 4000, 4, ['fisch', 'obst', 'fleisch'], 9, [9, 70, 0.08], {
     space: 7,
     ground: { erde: 0.4, wasser: 0.1 },
     furnishings: { hoehle: 1, baum: 1 },
@@ -280,7 +258,7 @@ export const agents: ThemePackInput['agents'] = [
       en: 'Bears eat almost anything. In winter they sleep in a cave, in summer they catch fish in the water.',
     },
   }),
-  animal('nashorn', 7000, 7, ['gras', 'heu'], 11, [14, 90, 0.05], {
+  animal('nashorn', 'gehege', 7000, 7, ['gras', 'heu'], 11, [14, 90, 0.05], {
     space: 10,
     ground: { erde: 0.4, wasser: 0.1 },
     furnishings: { unterstand: 1 },

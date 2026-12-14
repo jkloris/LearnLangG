@@ -1,5 +1,5 @@
 import type { ThemePackInput } from '@sprachzoo/core';
-import { adjective, noun, verb, type ItemInput } from './helpers.js';
+import { adjective, animal, noun, verb, type ItemInput } from './helpers.js';
 import { image } from './assets.js';
 import { TIER } from './unlocks.js';
 import { animals } from './vocabulary.js';
@@ -278,31 +278,6 @@ export const areaFurnishings: NonNullable<ThemePackInput['furnishings']> = [
   { id: 'liane', itemId: 'liane', cost: { geld: 250 }, sprite: 'f-liane', natural: true },
   { id: 'koralle', itemId: 'koralle', cost: { geld: 500 }, sprite: 'f-koralle' },
 ];
-
-type AgentInput = ThemePackInput['agents'][number];
-type Needs = NonNullable<AgentInput['needs']>;
-
-const animal = (
-  id: string,
-  home: string,
-  cost: number,
-  feedPerDay: number,
-  consumes: string[],
-  appeal: number,
-  life: readonly [adultAge: number, lifespan: number, breedChance: number],
-  needs: Needs,
-): AgentInput => ({
-  id,
-  itemId: id,
-  role: 'animal',
-  cost: { geld: cost },
-  upkeep: { futter: feedPerDay },
-  housedIn: [home],
-  consumes,
-  sprite: id,
-  stats: { appeal, adultAge: life[0], lifespan: life[1], breedChance: life[2] },
-  needs,
-});
 
 const text = (de: string, en: string) => ({ de, en });
 
