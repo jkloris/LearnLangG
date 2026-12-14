@@ -6,7 +6,7 @@ type Asset = ThemePackInput['assets'][string];
  * A 16 px pixel-art sprite from apps/web/public/assets/zoo (CC0, see CREDITS.md there),
  * drawn at 2× on the 32 px map; `color` is for the mini-map.
  */
-const image = (file: string, color: string): Asset => ({
+export const image = (file: string, color: string): Asset => ({
   kind: 'image',
   src: `assets/zoo/${file}.png`,
   color,

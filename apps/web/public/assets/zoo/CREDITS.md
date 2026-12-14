@@ -16,9 +16,12 @@ Crediting is not required by CC0; it is given here as thanks.
 Derived images: the shops, ice cream stand and toilet are put together from Tiny
 Town roof and wall tiles (the thatched roof is a recoloured Tiny Town roof); sand,
 earth and snow are recoloured from one Tiny Dungeon floor tile, the boardwalk from
-its plank tile; the petting zoo and zoo train combine tiles from the packs.
+its plank tile; the petting zoo and zoo train combine tiles from the packs. From Tiny Creatures, the
+pig is the boar recoloured, the walrus the seal recoloured with tusks and the sloth
+the monkey recoloured.
 
 Original for this project, in the same style and palette and released under CC0 like
 the rest: the penguin, the shops (cafe, kiosk, souvenir shop, ice cream stand, each
 with its three awnings), playground, stage, bench, gravel and paved path, pond, cave,
-climbing frame, shelter, toy ball and toilet. The vet is the keeper recoloured.
+climbing frame, shelter, toy ball and toilet, the butterfly, jellyfish and octopus, the
+stable, ice floe, vine and coral. The vet is the keeper recoloured.

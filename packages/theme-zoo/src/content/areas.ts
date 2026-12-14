@@ -1,5 +1,6 @@
 import type { ThemePackInput } from '@sprachzoo/core';
 import { adjective, noun, verb, type ItemInput } from './helpers.js';
+import { image } from './assets.js';
 import { TIER } from './unlocks.js';
 import { animals } from './vocabulary.js';
 
@@ -562,39 +563,31 @@ export const areaUnlockRules: ThemePackInput['unlockRules'] = [
   resident('hai', 'aquarium', ['hai', 'gefaehrlich', 'meer', 'tauchen', 'fisch'], TIER.well),
 ];
 
-type Asset = ThemePackInput['assets'][string];
-const mark = (color: string, label: string): Asset => ({
-  kind: 'shape',
-  shape: 'circle',
-  color,
-  label,
-});
-
-/** Coloured shapes until pixel art arrives. */
+/** The homes are drawn habitats; furnishings and animals are pixel sprites. */
 export const areaAssets: ThemePackInput['assets'] = {
   bauernhof: { kind: 'shape', shape: 'square', color: '#c8d98a' },
   polarwelt: { kind: 'shape', shape: 'square', color: '#dbeaf2' },
   tropenhaus: { kind: 'shape', shape: 'square', color: '#3f8f5a', label: 'TH' },
   aquarium: { kind: 'shape', shape: 'square', color: '#2f6fb2', label: 'Aq' },
-  'f-stall': { kind: 'shape', shape: 'triangle', color: '#9b3b2b' },
-  'f-eisscholle': { kind: 'shape', shape: 'hexagon', color: '#e6f3fa' },
-  'f-liane': { kind: 'shape', shape: 'diamond', color: '#3f7f2a' },
-  'f-koralle': { kind: 'shape', shape: 'star', color: '#f07a6a' },
-  kuh: mark('#f2f2f2', 'Ku'),
-  schwein: mark('#f2a7b5', 'Sw'),
-  schaf: mark('#eeeadf', 'Sf'),
-  ziege: mark('#b9a27a', 'Zi'),
-  huhn: mark('#f6f0e0', 'Hu'),
-  eisbaer: mark('#f4f7fa', 'Eb'),
-  robbe: mark('#7d8a94', 'Ro'),
-  walross: mark('#8a6a50', 'Wa'),
-  schneeeule: mark('#fbfbfb', 'Se'),
-  schlange: mark('#5c8a2e', 'Sl'),
-  frosch: mark('#4fbf3a', 'Fr'),
-  faultier: mark('#8a7358', 'Fa'),
-  schmetterling: mark('#e86ad0', 'Sm'),
-  hai: mark('#6b7f94', 'Hai'),
-  qualle: mark('#c7a0f0', 'Qu'),
-  schildkroete: mark('#5f8a4a', 'Sk'),
-  krake: mark('#d05a4a', 'Kr'),
+  'f-stall': image('f-stall', '#9b3b2b'),
+  'f-eisscholle': image('f-eisscholle', '#e6f3fa'),
+  'f-liane': image('f-liane', '#3f7f2a'),
+  'f-koralle': image('f-koralle', '#f07a6a'),
+  kuh: image('kuh', '#f2f2f2'),
+  schwein: image('schwein', '#f2a7b5'),
+  schaf: image('schaf', '#eeeadf'),
+  ziege: image('ziege', '#b9a27a'),
+  huhn: image('huhn', '#f6f0e0'),
+  eisbaer: image('eisbaer', '#f4f7fa'),
+  robbe: image('robbe', '#7d8a94'),
+  walross: image('walross', '#8a6a50'),
+  schneeeule: image('schneeeule', '#fbfbfb'),
+  schlange: image('schlange', '#5c8a2e'),
+  frosch: image('frosch', '#4fbf3a'),
+  faultier: image('faultier', '#8a7358'),
+  schmetterling: image('schmetterling', '#e86ad0'),
+  hai: image('hai', '#6b7f94'),
+  qualle: image('qualle', '#c7a0f0'),
+  schildkroete: image('schildkroete', '#5f8a4a'),
+  krake: image('krake', '#d05a4a'),
 };
