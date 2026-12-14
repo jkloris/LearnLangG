@@ -21,4 +21,4 @@ its plank tile; the petting zoo and zoo train combine tiles from the packs.
 Original for this project, in the same style and palette and released under CC0 like
 the rest: the penguin, the shops (cafe, kiosk, souvenir shop, ice cream stand, each
 with its three awnings), playground, stage, bench, gravel and paved path, pond, cave,
-climbing frame, shelter and toy ball. The vet is the keeper recoloured.
+climbing frame, shelter, toy ball and toilet. The vet is the keeper recoloured.
