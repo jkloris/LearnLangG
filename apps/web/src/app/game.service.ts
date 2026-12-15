@@ -20,8 +20,11 @@ import {
   type ItemId,
   type LanguageOutcome,
   type MinigamePlan,
+  type Order,
+  type ServeResult,
+  type ServiceOutcome,
 } from '@sprachzoo/core';
-import { loadZooTheme } from '@sprachzoo/theme-zoo';
+import { loadZooTheme, zooActivities } from '@sprachzoo/theme-zoo';
 import { DexieAnswerLog, DexieSaveRepository, SprachzooDb } from './persistence';
 import { celebrationFor, describeEvent, type Celebration, type FeedEntry } from './presentation';
 
@@ -52,6 +55,8 @@ export class GameService implements OnDestroy {
   readonly minigame = signal<MinigameRequest | undefined>(undefined);
   /** Set while the player composes a command: time waits, as for minigames. */
   readonly holdTime = signal(false);
+  /** The counter activity being played (its id): time waits meanwhile. */
+  readonly counter = signal<string | undefined>(undefined);
   /** A new day starts with the morning briefing; time waits until it's done. */
   readonly briefingDue = computed(() => {
     this.state();
@@ -67,6 +72,7 @@ export class GameService implements OnDestroy {
       this.speed() === 0 ||
       this.minigame() !== undefined ||
       this.holdTime() ||
+      this.counter() !== undefined ||
       this.briefingDue() ||
       this.interruption(),
   );
@@ -124,6 +130,7 @@ export class GameService implements OnDestroy {
       theme: this.theme,
       clock: systemClock,
       log,
+      activities: zooActivities,
       ...(saved ? { state: saved } : { seed: Date.now() % 2_147_483_647 }),
     });
     this.game = game;
@@ -175,6 +182,7 @@ export class GameService implements OnDestroy {
     await this.saves?.delete(AUTOSAVE);
     this.feed.set([]);
     this.interruption.set(false);
+    this.counter.set(undefined);
     await this.launch(this.answerLog ?? new InMemoryAnswerLog(), undefined);
     this.note('A new zoo! Your vocabulary progress carries over.', 'good');
     await this.save();
@@ -216,6 +224,7 @@ export class GameService implements OnDestroy {
     this.interruption.set(false);
     this.minigame.set(undefined);
     this.holdTime.set(false);
+    this.counter.set(undefined);
     await this.launch(log, save.state);
     const when = new Date(parsed.backup.createdAt).toLocaleString();
     this.note(`Backup from ${when} restored (${answers.length} answers)`, 'good');
@@ -254,6 +263,25 @@ export class GameService implements OnDestroy {
       this.game.dispatch({ type: 'advance', ticks });
       if (ticks === toDawn) this.carryMs = 0;
     }
+  }
+
+  openCounter(activityId: string): void {
+    if (this.core.activity(activityId)) this.counter.set(activityId);
+  }
+
+  closeCounter(): void {
+    this.counter.set(undefined);
+  }
+
+  /** Grades a served order and records it; views of the learner model recompute. */
+  async serveOrder(
+    order: Order,
+    outcome: ServiceOutcome,
+    responseTimeMs: number,
+  ): Promise<ServeResult> {
+    const result = await this.core.serveOrder(order, outcome, responseTimeMs);
+    this.answered();
+    return result;
   }
 
   /** Ends the morning briefing: time runs again. */

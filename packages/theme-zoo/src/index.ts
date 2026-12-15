@@ -1,4 +1,9 @@
-import { loadTheme, type LoadedTheme, type ThemePackInput } from '@sprachzoo/core';
+import {
+  loadTheme,
+  type ActivityPackInput,
+  type LoadedTheme,
+  type ThemePackInput,
+} from '@sprachzoo/core';
 import { germanProfile } from '@sprachzoo/lang-de';
 import { commands } from './content/commands.js';
 import { directions, goals, reports } from './content/daily.js';
@@ -26,6 +31,7 @@ import {
 } from './content/entities.js';
 import { achievements, announcements, research } from './content/progress.js';
 import { placements } from './content/placements.js';
+import { eisItems, eisLabor } from './content/eis-labor.js';
 import { eventTemplates } from './content/events.js';
 import { unlockRules } from './content/unlocks.js';
 import { items, vocabSets } from './content/vocabulary.js';
@@ -40,7 +46,7 @@ export const zooPack: ThemePackInput = {
   version: '0.7.0',
   name: { de: 'Sprachzoo', en: 'Language Zoo' },
   languages: { target: 'de', base: 'en' },
-  items: [...items, ...areaItems],
+  items: [...items, ...areaItems, ...eisItems],
   vocabSets: [...vocabSets, ...areaVocabSets],
   resources,
   structures: [...structures, ...areaStructures],
@@ -63,6 +69,9 @@ export const zooPack: ThemePackInput = {
   assets: { ...assets, ...areaAssets },
   balancing,
 };
+
+/** Counter activities hosted by zoo structures (raw; the game validates them). */
+export const zooActivities: readonly ActivityPackInput[] = [eisLabor];
 
 /** Validates and loads the zoo pack. Throws with every issue listed if the content is broken. */
 export function loadZooTheme(): LoadedTheme {

@@ -357,6 +357,16 @@ export function toolFor(def: StructureDef): Tool {
           </div>
         }
         <div class="toolbar">
+          @if (i.activity; as act) {
+            <button
+              type="button"
+              class="primary"
+              [title]="'Serve visitors: ' + act.pack.name.base"
+              (click)="game.openCounter(act.pack.id)"
+            >
+              <span class="de">{{ act.pack.name.target }}</span>
+            </button>
+          }
           @if (i.upgrade; as up) {
             <button
               type="button"
@@ -554,6 +564,8 @@ export class ZooViewComponent {
           : undefined,
       s,
       cells,
+      // A finished host structure opens its counter activity.
+      activity: s.site === undefined ? this.game.core.activityFor(s.defId) : undefined,
       level: s.level ?? 1,
       upgrade: this.upgradeInfo(s, def),
       shop: (def.stats.incomePerVisitor ?? 0) > 0,

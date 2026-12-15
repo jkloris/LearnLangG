@@ -326,6 +326,9 @@ export function describeEvent(
       return { text: 'Your staff misunderstood the command (it cost money)', tone: 'bad' };
     case 'commandFailed':
       return { text: `A delayed command could not be carried out (${e.error})`, tone: 'bad' };
+    case 'served':
+      // The counter shows its own reactions.
+      return null;
   }
 }
 

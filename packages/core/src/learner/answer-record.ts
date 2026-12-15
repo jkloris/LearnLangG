@@ -12,7 +12,7 @@ import {
   type ItemId,
 } from '../language/ids.js';
 
-export const ANSWER_CONTEXTS = ['minigame', 'command', 'academy', 'event'] as const;
+export const ANSWER_CONTEXTS = ['minigame', 'command', 'academy', 'event', 'activity'] as const;
 export const AnswerContextSchema = z.enum(ANSWER_CONTEXTS);
 export type AnswerContext = z.infer<typeof AnswerContextSchema>;
 

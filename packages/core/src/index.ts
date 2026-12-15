@@ -43,6 +43,13 @@ export * from './theme/theme-pack.js';
 export * from './theme/unlocks.js';
 export * from './theme/validate.js';
 
+// activities (build-to-order: serving, assembling for customers)
+export * from './activity/schema.js';
+export * from './activity/order.js';
+export * from './activity/judge.js';
+export * from './activity/generate.js';
+export * from './activity/exercise.js';
+
 // simulation
 export * from './game/balance.js';
 export * from './game/commands.js';

@@ -134,6 +134,13 @@ export type DomainEvent =
   | { readonly type: 'researched'; readonly id: string }
   /** An Academy session ended: knowledge earned; `good` if it also counts as well done. */
   | { readonly type: 'academyDone'; readonly knowledge: number; readonly good: boolean }
+  /** An order served at an activity; `reputation` is its new total. */
+  | {
+      readonly type: 'served';
+      readonly activity: string;
+      readonly points: number;
+      readonly reputation: number;
+    }
   | { readonly type: 'sponsorGained'; readonly defId: string }
   | { readonly type: 'sponsorLost'; readonly defId: string }
   | { readonly type: 'moved'; readonly uid: string; readonly resized: boolean }
@@ -350,7 +357,23 @@ function run(sim: Sim, action: GameAction): ActionError | null {
     case 'academyReward':
       academyReward(sim, action.accuracy, action.answers);
       return null;
+    case 'serve':
+      serve(sim, action.activity, action.points);
+      return null;
   }
+}
+
+/** An order served at an activity: reputation and counts grow (the activity decides the points). */
+function serve(sim: Sim, activity: string, points: number): void {
+  const before = sim.state.activities[activity] ?? { reputation: 0, served: 0, perfect: 0 };
+  const after = {
+    reputation: before.reputation + points,
+    served: before.served + 1,
+    perfect: before.perfect + (points >= 3 ? 1 : 0),
+  };
+  sim.state.activities[activity] = after;
+  sim.count('served');
+  sim.events.push({ type: 'served', activity, points, reputation: after.reputation });
 }
 
 function build(sim: Sim, action: Extract<GameAction, { type: 'build' }>): ActionError | null {

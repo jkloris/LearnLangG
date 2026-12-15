@@ -137,6 +137,15 @@ export const VisitorQuestionSchema = z.strictObject({
 });
 export type VisitorQuestion = z.infer<typeof VisitorQuestionSchema>;
 
+/** How an activity is going: reputation (from orders served well) and counts. */
+export const ActivityProgressSchema = z.strictObject({
+  reputation: NonNegInt,
+  served: NonNegInt,
+  /** Served right the first time, without help. */
+  perfect: NonNegInt,
+});
+export type ActivityProgress = z.infer<typeof ActivityProgressSchema>;
+
 // Actions are part of the state (delayed commands), so they have a schema too.
 
 export const GameActionSchema = z.discriminatedUnion('type', [
@@ -293,6 +302,12 @@ export const GameActionSchema = z.discriminatedUnion('type', [
   /** Buys a resource with money at `resource.price.<id>`. */
   z.strictObject({ type: z.literal('buy'), resource: z.string().min(1), amount: Int.positive() }),
   z.strictObject({ type: z.literal('advance'), ticks: Int.positive() }),
+  /** An order served at an activity (e.g. the ice cream counter): its reputation grows. */
+  z.strictObject({
+    type: z.literal('serve'),
+    activity: z.string().min(1),
+    points: Int.min(0).max(3),
+  }),
   z.strictObject({
     type: z.literal('academyReward'),
     accuracy: z.number().min(0).max(1),
@@ -369,6 +384,8 @@ export const GameStateSchema = z.strictObject({
   decor: z.array(DecorSchema).default([]),
   /** Fences being drawn. */
   drafts: z.array(DraftSchema).default([]),
+  /** Progress at build-to-order activities (the ice cream counter), by activity id. */
+  activities: z.record(z.string(), ActivityProgressSchema).default({}),
 });
 export type GameState = z.infer<typeof GameStateSchema>;
 /** A state as stored (older saves may lack the newer fields). */
@@ -408,6 +425,7 @@ export function createInitialState(theme: LoadedTheme, seed: number): GameState 
     groundAt: {},
     decor: [],
     drafts: [],
+    activities: {},
   };
 }
 

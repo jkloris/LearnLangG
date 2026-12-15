@@ -5,6 +5,7 @@ import { AcademyComponent } from './academy.component';
 import { BriefingComponent } from './briefing.component';
 import { CelebrationsComponent } from './celebration.component';
 import { CommandsComponent } from './commands.component';
+import { CounterComponent } from './counter.component';
 import { EventsPanelComponent } from './events-panel.component';
 import { ExerciseComponent } from './exercise.component';
 import { Fullscreen } from './fullscreen';
@@ -25,6 +26,7 @@ const WIDE: ReadonlySet<PanelId> = new Set(['events', 'academy', 'progress']);
     BriefingComponent,
     CelebrationsComponent,
     CommandsComponent,
+    CounterComponent,
     EventsPanelComponent,
     ExerciseComponent,
     ProgressComponent,
@@ -214,6 +216,14 @@ const WIDE: ReadonlySet<PanelId> = new Set(['events', 'academy', 'progress']);
                 {{ openEvents() > 0 ? 'Later — back to the zoo' : 'Back to the zoo' }}
               </button>
             </div>
+          </div>
+        </div>
+      }
+
+      @if (game.counter() && !game.briefingDue() && !game.minigame()) {
+        <div class="overlay">
+          <div class="dialog wide">
+            <app-counter />
           </div>
         </div>
       }

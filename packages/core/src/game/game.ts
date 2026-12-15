@@ -76,7 +76,30 @@ import {
   type SimContext,
   workCapacity,
 } from './rules.js';
-import { createInitialState, type ActiveEvent, type GameAction, type GameState } from './state.js';
+import {
+  createInitialState,
+  type ActiveEvent,
+  type ActivityProgress,
+  type GameAction,
+  type GameState,
+} from './state.js';
+import {
+  availableParts,
+  chooseTemplate,
+  loadActivity,
+  type ActivityWorld,
+  type LoadedActivity,
+  type Order,
+} from '../activity/order.js';
+import { generateOrder } from '../activity/generate.js';
+import {
+  createServiceOrder,
+  orderExercise,
+  servicePoints,
+  type ServiceOutcome,
+} from '../activity/exercise.js';
+import type { ActivityPackInput, Part } from '../activity/schema.js';
+import { itemId } from '../language/ids.js';
 
 export interface GameOptions {
   readonly theme: LoadedTheme;
@@ -92,7 +115,18 @@ export interface GameOptions {
    * `B1`, A2 and B1 sentences are common and A1 ones rare.
    */
   readonly minLevel?: Cefr;
+  /** Build-to-order activities (e.g. the ice cream counter), checked against the theme's items. */
+  readonly activities?: readonly ActivityPackInput[];
 }
+
+export interface ServeResult {
+  readonly submission: SubmissionResult;
+  readonly action: ActionResult;
+  /** Parts that became available through this order (reputation). */
+  readonly unlocked: readonly Part[];
+}
+
+const NO_PROGRESS: ActivityProgress = { reputation: 0, served: 0, perfect: 0 };
 
 export interface OpenEvent {
   readonly event: ActiveEvent;
@@ -131,6 +165,8 @@ export class Game {
   private readonly commandIds: IdGenerator;
   private readonly drillIds: IdGenerator;
   private readonly listeners = new Set<StateListener>();
+  private readonly activityIds: IdGenerator;
+  private readonly loadedActivities: readonly LoadedActivity[];
   private current: GameState;
 
   private constructor(
@@ -148,7 +184,11 @@ export class Game {
       .register(createGapFill())
       .register(createWordChoice())
       .register(createWordForm())
-      .register(createTableFill());
+      .register(createTableFill())
+      .register(createServiceOrder());
+    this.loadedActivities = (options.activities ?? []).map((a) =>
+      loadActivity(a, (id) => theme.items.get(itemId(id)) !== undefined),
+    );
     this.model = LearnerModel.replay(records, {
       items: theme.items,
       scheduler: createFsrsScheduler(),
@@ -164,6 +204,7 @@ export class Game {
     const session = clock.now().toString(36);
     this.commandIds = sequentialIds(`c${session}-`);
     this.drillIds = sequentialIds(`d${session}-`);
+    this.activityIds = sequentialIds(`a${session}-`);
     this.engine = new LanguageEngine({
       env: this.env,
       registry: this.registry,
@@ -926,6 +967,108 @@ export class Game {
     const submission = await this.answer(exercise, reactionId, 'event', responseTimeMs);
     const action = this.dispatch({ type: 'react', eventUid, reactionId });
     return { submission, action, instance };
+  }
+
+  // ---------------------------------------------------------------- activities
+
+  activities(): readonly LoadedActivity[] {
+    return this.loadedActivities;
+  }
+
+  activity(id: string): LoadedActivity | undefined {
+    return this.loadedActivities.find((a) => a.pack.id === id);
+  }
+
+  /** The activity a structure of this kind hosts, if any. */
+  activityFor(structureDefId: string): LoadedActivity | undefined {
+    return this.loadedActivities.find((a) => a.pack.hosts.includes(structureDefId));
+  }
+
+  activityProgress(id: string): ActivityProgress {
+    return this.current.activities[id] ?? NO_PROGRESS;
+  }
+
+  private activityWorld(id: string): ActivityWorld {
+    const state = this.current;
+    return {
+      reputation: this.activityProgress(id).reputation,
+      researched: (r) => state.researched.includes(r),
+      built: (defId) => state.structures.some((s) => s.defId === defId && s.site === undefined),
+      stars: state.bestStars,
+    };
+  }
+
+  /** Part ids the player can use now at this activity. */
+  availableParts(id: string): ReadonlySet<string> {
+    const activity = this.activity(id);
+    return activity ? availableParts(activity, this.activityWorld(id)) : new Set();
+  }
+
+  /** The order level that suits the learner: their level, kept between A2 and B2. */
+  activityLevel(): Cefr {
+    const level = this.learnerLevel();
+    return level === 'A1' ? 'A2' : level;
+  }
+
+  /**
+   * A new order at `level` (default: the learner's), preferring templates that
+   * practise weak grammar. `avoid`: template ids served lately.
+   */
+  newOrder(id: string, level?: Cefr, avoid: readonly string[] = []): Order | undefined {
+    const activity = this.activity(id);
+    if (!activity) return undefined;
+    const available = this.availableParts(id);
+    const failed: string[] = [];
+    // Templates at the level first; if none can be served yet, the level below.
+    for (const at of CEFR_ORDER.slice(
+      0,
+      CEFR_ORDER.indexOf(level ?? this.activityLevel()) + 1,
+    ).reverse()) {
+      for (let tries = activity.pack.templates.length; tries > 0; tries--) {
+        const template = chooseTemplate(activity, {
+          level: at,
+          skill: (c) => this.grammarSkill(c),
+          rng: this.languageRng,
+          avoid: [...avoid, ...failed],
+        });
+        if (!template || failed.includes(template.id)) break;
+        const order = generateOrder(activity, template, available, this.languageRng);
+        if (order) return order;
+        failed.push(template.id);
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * An order is done: graded (its words and concepts, context `activity`) and
+   * the activity's reputation grows. Reports parts that became available.
+   */
+  async serveOrder(
+    order: Order,
+    outcome: ServiceOutcome,
+    responseTimeMs: number,
+  ): Promise<ServeResult> {
+    const before = this.availableParts(order.activityId);
+    const exercise = orderExercise(order, this.activityIds());
+    const submission = await this.answer(
+      exercise,
+      outcome,
+      'activity',
+      responseTimeMs,
+      outcome.help ? 1 : 0,
+    );
+    const action = this.dispatch({
+      type: 'serve',
+      activity: order.activityId,
+      points: servicePoints(outcome),
+    });
+    const after = this.availableParts(order.activityId);
+    const unlocked =
+      this.activity(order.activityId)?.pack.parts.filter(
+        (p) => after.has(p.id) && !before.has(p.id),
+      ) ?? [];
+    return { submission, action, unlocked };
   }
 }
 
