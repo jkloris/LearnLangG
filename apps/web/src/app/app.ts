@@ -5,6 +5,7 @@ import { AcademyComponent } from './academy.component';
 import { BriefingComponent } from './briefing.component';
 import { CelebrationsComponent } from './celebration.component';
 import { CommandsComponent } from './commands.component';
+import { BreedingComponent } from './breeding.component';
 import { CounterComponent } from './counter.component';
 import { EventsPanelComponent } from './events-panel.component';
 import { ExerciseComponent } from './exercise.component';
@@ -27,6 +28,7 @@ const WIDE: ReadonlySet<PanelId> = new Set(['events', 'academy', 'progress']);
     CelebrationsComponent,
     CommandsComponent,
     CounterComponent,
+    BreedingComponent,
     EventsPanelComponent,
     ExerciseComponent,
     ProgressComponent,
@@ -224,6 +226,14 @@ const WIDE: ReadonlySet<PanelId> = new Set(['events', 'academy', 'progress']);
         <div class="overlay">
           <div class="dialog wide">
             <app-counter />
+          </div>
+        </div>
+      }
+
+      @if (game.breeding() && !game.briefingDue() && !game.minigame()) {
+        <div class="overlay">
+          <div class="dialog wide">
+            <app-breeding />
           </div>
         </div>
       }

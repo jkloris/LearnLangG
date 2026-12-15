@@ -93,7 +93,7 @@ describe('zoo theme pack', () => {
       'aquarium',
     ]);
     expect(theme.pack.terrains.length).toBe(6);
-    expect(theme.pack.furnishings.length).toBe(12);
+    expect(theme.pack.furnishings.length).toBe(13);
     expect(theme.pack.resources.map((r) => r.id)).toEqual([
       'geld',
       'wissen',

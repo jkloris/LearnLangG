@@ -17,6 +17,7 @@ import {
   type GameAction,
   type GameState,
   type GradeResult,
+  type HusbandryOrder,
   type ItemId,
   type LanguageOutcome,
   type MinigamePlan,
@@ -24,7 +25,7 @@ import {
   type ServeResult,
   type ServiceOutcome,
 } from '@sprachzoo/core';
-import { loadZooTheme, zooActivities } from '@sprachzoo/theme-zoo';
+import { loadZooTheme, zooActivities, zooBreeding } from '@sprachzoo/theme-zoo';
 import { DexieAnswerLog, DexieSaveRepository, SprachzooDb } from './persistence';
 import { celebrationFor, describeEvent, type Celebration, type FeedEntry } from './presentation';
 
@@ -57,6 +58,8 @@ export class GameService implements OnDestroy {
   readonly holdTime = signal(false);
   /** The counter activity being played (its id): time waits meanwhile. */
   readonly counter = signal<string | undefined>(undefined);
+  /** The home whose breeding page is open: time waits meanwhile. */
+  readonly breeding = signal<string | undefined>(undefined);
   /** A new day starts with the morning briefing; time waits until it's done. */
   readonly briefingDue = computed(() => {
     this.state();
@@ -73,6 +76,7 @@ export class GameService implements OnDestroy {
       this.minigame() !== undefined ||
       this.holdTime() ||
       this.counter() !== undefined ||
+      this.breeding() !== undefined ||
       this.briefingDue() ||
       this.interruption(),
   );
@@ -131,6 +135,7 @@ export class GameService implements OnDestroy {
       clock: systemClock,
       log,
       activities: zooActivities,
+      breeding: zooBreeding,
       ...(saved ? { state: saved } : { seed: Date.now() % 2_147_483_647 }),
     });
     this.game = game;
@@ -183,6 +188,7 @@ export class GameService implements OnDestroy {
     this.feed.set([]);
     this.interruption.set(false);
     this.counter.set(undefined);
+    this.breeding.set(undefined);
     await this.launch(this.answerLog ?? new InMemoryAnswerLog(), undefined);
     this.note('A new zoo! Your vocabulary progress carries over.', 'good');
     await this.save();
@@ -225,6 +231,7 @@ export class GameService implements OnDestroy {
     this.minigame.set(undefined);
     this.holdTime.set(false);
     this.counter.set(undefined);
+    this.breeding.set(undefined);
     await this.launch(log, save.state);
     const when = new Date(parsed.backup.createdAt).toLocaleString();
     this.note(`Backup from ${when} restored (${answers.length} answers)`, 'good');
@@ -271,6 +278,31 @@ export class GameService implements OnDestroy {
 
   closeCounter(): void {
     this.counter.set(undefined);
+  }
+
+  openBreeding(homeUid: string): void {
+    this.breeding.set(homeUid);
+  }
+
+  closeBreeding(): void {
+    this.breeding.set(undefined);
+  }
+
+  /** Grades a husbandry sentence and has it carried out; learner views recompute. */
+  async giveHusbandry(
+    order: HusbandryOrder,
+    exercise: Parameters<Game['giveHusbandry']>[1],
+    tiles: readonly string[],
+    responseTimeMs: number,
+  ): ReturnType<Game['giveHusbandry']> {
+    const result = await this.core.giveHusbandry(order, exercise, tiles, responseTimeMs);
+    this.answered();
+    return result;
+  }
+
+  /** Why an action can't be done, in words (for messages). */
+  errorText(error: string): string {
+    return errorText(error);
   }
 
   /** Grades a served order and records it; views of the learner model recompute. */
@@ -420,7 +452,15 @@ function errorText(error: string): string {
     maxLevel: 'that is already the top level',
     underConstruction: 'it is still a construction site: order the workers to build it first',
     notSite: 'there is nothing left to build there',
-    alreadyToday: 'that home already had its show today',
+    alreadyToday: 'that was already done today',
+    noCage: 'there is no free breeding cage in this enclosure (place a Zuchtkäfig)',
+    sameSex: 'two males or two females won’t have chicks',
+    tooYoung: 'chicks are too young for that',
+    alreadyPaired: 'those two already share a cage',
+    notPaired: 'that bird isn’t in a breeding cage',
+    alreadyRecorded: 'that chick is already in the stud book',
+    notRecorded: 'enter the chick in the stud book first',
+    noMatch: 'that bird doesn’t look the way the letter asks',
     unknown: 'unknown',
   };
   return texts[error] ?? error;

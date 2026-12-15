@@ -110,6 +110,7 @@ export class WorldComponent implements AfterViewInit, OnDestroy {
       closeOutline: run((points) => {
         this.closeOutline.emit(points);
       }),
+      breeding: (species) => this.game.core.breeding(species),
     });
     // Phaser's game loop runs outside Angular: nothing in it needs change detection.
     this.zone.runOutsideAngular(() => {

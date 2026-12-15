@@ -19,6 +19,17 @@ import type {
   StructureDef,
 } from '../theme/theme-pack.js';
 import { unlockedEntities } from '../theme/unlocks.js';
+import type { BreedingPack } from '../breeding/schema.js';
+import {
+  ensureGenomes,
+  luckyEgg,
+  moveAnimal,
+  noteHusbandry,
+  pair,
+  record,
+  sendAway,
+  unpair,
+} from '../breeding/rules.js';
 import { balanceOf, type Balance } from './balance.js';
 import { appealOfScore, habitatScore, zooRating, type HabitatScore } from './habitat.js';
 import { selfIntersects } from './geometry.js';
@@ -72,6 +83,8 @@ export interface SimContext {
   readonly chooseItem: ItemChooser;
   /** Optional weight multiplier for event templates (adaptive difficulty). */
   readonly templateWeight?: (template: EventTemplate) => number;
+  /** Species bred for colour varieties (breeding cages, genes, stud book). */
+  readonly breeding?: readonly BreedingPack[];
 }
 
 export type DomainEvent =
@@ -150,7 +163,31 @@ export type DomainEvent =
       readonly uid: string;
       readonly defId: string;
       readonly homeUid: string;
+      /** Bred species: its name, and whether nobody here looked like it before. */
+      readonly name?: string;
+      readonly newLook?: boolean;
     }
+  | { readonly type: 'paired'; readonly a: string; readonly b: string; readonly homeUid: string }
+  | { readonly type: 'unpaired'; readonly uid: string }
+  | {
+      readonly type: 'animalMoved';
+      readonly uid: string;
+      readonly from: string | null;
+      readonly to: string;
+    }
+  | { readonly type: 'recorded'; readonly uid: string }
+  | {
+      readonly type: 'sentAway';
+      readonly uid: string;
+      readonly defId: string;
+      readonly name: string;
+      readonly reward: number;
+      /** The zoo of the offer it went for (index into the breeding pack's zoos). */
+      readonly zoo: number | undefined;
+    }
+  | { readonly type: 'luckyEgg'; readonly uid: string }
+  | { readonly type: 'offerReceived'; readonly uid: string }
+  | { readonly type: 'offerExpired'; readonly uid: string }
   | {
       readonly type: 'agentDied';
       readonly uid: string;
@@ -249,7 +286,19 @@ export type ActionError =
   /** Not a construction site (nothing left to build). */
   | 'notSite'
   /** That home already had its show today. */
-  | 'alreadyToday';
+  | 'alreadyToday'
+  // Breeding
+  /** No free breeding cage in that home. */
+  | 'noCage'
+  | 'sameSex'
+  | 'tooYoung'
+  | 'alreadyPaired'
+  | 'notPaired'
+  | 'alreadyRecorded'
+  /** Young must be in the stud book before they leave. */
+  | 'notRecorded'
+  /** The animal doesn't look like the letter asks. */
+  | 'noMatch';
 
 export type ActionResult =
   | { readonly ok: true; readonly state: GameState; readonly events: readonly DomainEvent[] }
@@ -360,6 +409,18 @@ function run(sim: Sim, action: GameAction): ActionError | null {
     case 'serve':
       serve(sim, action.activity, action.points);
       return null;
+    case 'pair':
+      return pair(sim, action.a, action.b, action.language);
+    case 'unpair':
+      return unpair(sim, action.uid, action.language);
+    case 'moveAnimal':
+      return moveAnimal(sim, action.uid, action.to, action.language);
+    case 'record':
+      return record(sim, action.uid, action.language);
+    case 'sendAway':
+      return sendAway(sim, action.uid, action.offer, action.language);
+    case 'luckyEgg':
+      return luckyEgg(sim, action.uid, action.language);
   }
 }
 
@@ -1615,6 +1676,7 @@ export function applyAction(state: GameState, action: GameAction, ctx: SimContex
   const sim = new Sim(cloneState(state), ctx);
   const error = run(sim, action);
   if (error) return { ok: false, error };
+  ensureGenomes(sim);
   sim.checkUnlocks();
   updateGoal(sim);
   checkAchievements(sim);
@@ -1643,6 +1705,7 @@ export function applyCommand(
     if (kind !== undefined && (ROUTINE_KINDS as readonly string[]).includes(kind)) {
       sim.state.practice[kind] = (sim.state.practice[kind] ?? 0) + 1;
     }
+    ensureGenomes(sim);
   } else if (language.severity === 'minor') {
     const dueTick = sim.state.tick + sim.bal.commandDelayTicks;
     sim.state.pending.push({ dueTick, action });
@@ -1651,6 +1714,7 @@ export function applyCommand(
     sim.addRole('money', -sim.bal.misunderstoodCost);
     sim.events.push({ type: 'commandMisunderstood', action });
   }
+  noteHusbandry(sim, action, language);
   if (language.severity !== 'major') {
     sim.state.today.orders++;
     sim.count('orders');

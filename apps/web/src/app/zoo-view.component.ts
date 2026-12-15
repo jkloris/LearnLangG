@@ -367,6 +367,16 @@ export function toolFor(def: StructureDef): Tool {
               <span class="de">{{ act.pack.name.target }}</span>
             </button>
           }
+          @if (i.breeding) {
+            <button
+              type="button"
+              class="primary"
+              title="Breeding: pair birds, keep the stud book, answer letters"
+              (click)="game.openBreeding(i.s.uid)"
+            >
+              <span class="de">Zucht</span>
+            </button>
+          }
           @if (i.upgrade; as up) {
             <button
               type="button"
@@ -566,6 +576,10 @@ export class ZooViewComponent {
       cells,
       // A finished host structure opens its counter activity.
       activity: s.site === undefined ? this.game.core.activityFor(s.defId) : undefined,
+      // A home of a species bred for colours opens its breeding page.
+      breeding: state.agents.some(
+        (a) => a.homeUid === s.uid && this.game.core.breeding(a.defId) !== undefined,
+      ),
       level: s.level ?? 1,
       upgrade: this.upgradeInfo(s, def),
       shop: (def.stats.incomePerVisitor ?? 0) > 0,

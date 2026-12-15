@@ -1,3 +1,4 @@
+import { breed, updateOffers } from '../breeding/rules.js';
 import type { LoadedTheme } from '../theme/loaded-theme.js';
 import type { AgentDef } from '../theme/theme-pack.js';
 import { balanceOf } from './balance.js';
@@ -88,6 +89,11 @@ export function lifeCycle(sim: Sim): void {
     const family = sim.occupants(home.uid);
     const first = family[0];
     const def = first ? sim.agentDef(first) : undefined;
+    const pack = first ? sim.ctx.breeding?.find((p) => p.species === first.defId) : undefined;
+    if (pack) {
+      breed(sim, home, pack);
+      continue;
+    }
     const chance = stat(def, 'breedChance') ?? 0;
     if (!first || !def || chance <= 0) continue;
     if (family.length >= capacityOf(theme, home)) continue;
@@ -108,4 +114,5 @@ export function lifeCycle(sim: Sim): void {
     sim.count('births');
     sim.events.push({ type: 'agentBorn', uid, defId: first.defId, homeUid: home.uid });
   }
+  updateOffers(sim);
 }

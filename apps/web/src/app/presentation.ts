@@ -152,6 +152,11 @@ const ROUTINE_SKIPPED: Readonly<Record<string, string>> = {
   cannotAfford: 'not enough food or money',
 };
 
+/** An animal's name (bred species), else its kind. */
+function animalName(state: GameState | undefined, uid: string): string {
+  return state?.agents.find((a) => a.uid === uid)?.name ?? 'The animal';
+}
+
 /** A home by what lives there ("der Löwe"), else by what it is. */
 export function homeName(theme: LoadedTheme, uid: string, state: GameState | undefined): string {
   const resident = state?.agents.find((a) => a.homeUid === uid);
@@ -220,7 +225,41 @@ export function describeEvent(
     case 'agentAdded':
       return { text: `Welcome, ${entityName(theme, 'agent', e.defId)}!`, tone: 'good' };
     case 'agentBorn':
+      if (e.name !== undefined) {
+        return {
+          text: `${e.name} hatched!${e.newLook ? ' A colour variety you hadn’t bred before.' : ''}`,
+          tone: 'good',
+        };
+      }
       return { text: news(theme, 'born', e.defId, 'A baby was born!'), tone: 'good' };
+    case 'paired':
+      return {
+        text: `${animalName(state, e.a)} and ${animalName(state, e.b)} are in a breeding cage now.`,
+        tone: 'good',
+      };
+    case 'unpaired':
+      return { text: `${animalName(state, e.uid)} left the breeding cage.`, tone: 'info' };
+    case 'animalMoved':
+      return {
+        text: `${animalName(state, e.uid)} moved to another enclosure.`,
+        tone: 'info',
+      };
+    case 'recorded':
+      return { text: `${animalName(state, e.uid)} is in the stud book now.`, tone: 'good' };
+    case 'sentAway': {
+      const money = theme.pack.resources.find((r) => r.role === 'money')?.id;
+      const paid = money && e.reward > 0 ? ` (+${formatCost(theme, { [money]: e.reward })})` : '';
+      return {
+        text: `${e.name} left for ${e.zoo === undefined ? 'another zoo' : 'the zoo that wrote'}${paid}.`,
+        tone: 'good',
+      };
+    }
+    case 'luckyEgg':
+      return { text: 'Lucky egg! Chicks are on the way tonight.', tone: 'good' };
+    case 'offerReceived':
+      return { text: 'A letter from another zoo arrived (see breeding).', tone: 'info' };
+    case 'offerExpired':
+      return { text: 'A zoo’s letter has expired.', tone: 'info' };
     case 'agentDied':
       return {
         text: `${news(theme, 'died', e.defId, 'An animal died.')} (${DEATH_CAUSE[e.cause]})`,

@@ -18,7 +18,9 @@ import {
   selfIntersects,
   sizeOf,
   structureAt,
+  type AgentInstance,
   type Asset,
+  type BreedingPack,
   type Cell,
   type GameState,
   type LoadedTheme,
@@ -28,6 +30,7 @@ import {
 } from '@sprachzoo/core';
 import * as Phaser from 'phaser';
 import type { Selection } from '../map-ui.service';
+import { varietyCanvas, varietyColors, varietyKey } from '../variety-sprite';
 
 export const TILE = 32;
 
@@ -84,6 +87,8 @@ export interface WorldCallbacks {
   posts(points: readonly Cell[]): void;
   /** The outline was closed (the first post clicked again). */
   closeOutline(points: readonly Cell[]): void;
+  /** Colour varieties of a bred species (its animals are drawn in their colours). */
+  breeding(species: string): BreedingPack | undefined;
 }
 
 interface Walker {
@@ -92,6 +97,8 @@ interface Walker {
   area: readonly Phaser.Geom.Rectangle[];
   target: Phaser.Math.Vector2;
   readonly speed: number;
+  /** Texture it is drawn with (a variety's own, for bred species). */
+  readonly key?: string;
 }
 
 interface Pan {
@@ -977,7 +984,14 @@ export class WorldScene extends Phaser.Scene {
       const def = this.theme.agent(a.defId);
       if (!def || def.role === 'visitor') continue;
       const area = this.homeArea(def.housedIn.length > 0 ? a.homeUid : null);
-      const existing = this.walkers.get(a.uid);
+      const key = this.spriteKey(a, def.sprite);
+      let existing = this.walkers.get(a.uid);
+      // Genes given later (older saves): draw it again in its colours.
+      if (existing && existing.key !== key) {
+        existing.shape.destroy();
+        this.walkers.delete(a.uid);
+        existing = undefined;
+      }
       if (existing) {
         existing.area = area;
         // Unhappy animals look a bit faded; young ones are smaller.
@@ -986,7 +1000,7 @@ export class WorldScene extends Phaser.Scene {
         continue;
       }
       const start = randomPoint(area);
-      const shape = this.drawToken(this.theme.pack.assets[def.sprite], def.sprite, 11);
+      const shape = this.drawToken(this.theme.pack.assets[def.sprite], key, 11);
       shape.setPosition(start.x, start.y).setDepth(def.role === 'staff' ? 4 : 3);
       if (lifeStage(this.theme, a) === 'young') shape.setScale(0.6);
       this.walkers.set(a.uid, {
@@ -994,8 +1008,24 @@ export class WorldScene extends Phaser.Scene {
         area,
         target: randomPoint(area),
         speed: def.role === 'staff' ? 60 : 25,
+        key,
       });
     }
+  }
+
+  /** The sprite's texture, recoloured once per colour variety for bred species. */
+  private spriteKey(a: AgentInstance, sprite: string): string {
+    const pack = this.callbacks.breeding(a.defId);
+    const colors = pack ? varietyColors(pack, a) : undefined;
+    if (!colors || !this.textures.exists(sprite)) return sprite;
+    const key = varietyKey(sprite, colors);
+    if (!this.textures.exists(key)) {
+      const src = this.textures.get(sprite).getSourceImage();
+      if (!(src instanceof HTMLImageElement) || !src.complete) return sprite;
+      const canvas = varietyCanvas(src, src.width, src.height, colors);
+      this.textures.addCanvas(key, canvas)?.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    }
+    return key;
   }
 
   /** Visitors stroll along the paths connected to the entrance (anywhere if there are none). */

@@ -100,6 +100,17 @@ import {
 } from '../activity/exercise.js';
 import type { ActivityPackInput, Part } from '../activity/schema.js';
 import { itemId } from '../language/ids.js';
+import {
+  BreedingPackSchema,
+  type BreedingPack,
+  type BreedingPackInput,
+} from '../breeding/schema.js';
+import {
+  husbandryExercise,
+  husbandryOrder,
+  type HusbandryOrder,
+  type HusbandryRequest,
+} from '../breeding/husbandry.js';
 
 export interface GameOptions {
   readonly theme: LoadedTheme;
@@ -117,6 +128,8 @@ export interface GameOptions {
   readonly minLevel?: Cefr;
   /** Build-to-order activities (e.g. the ice cream counter), checked against the theme's items. */
   readonly activities?: readonly ActivityPackInput[];
+  /** Species bred for colour varieties (parsed here; their words must be the theme's). */
+  readonly breeding?: readonly BreedingPackInput[];
 }
 
 export interface ServeResult {
@@ -167,6 +180,8 @@ export class Game {
   private readonly listeners = new Set<StateListener>();
   private readonly activityIds: IdGenerator;
   private readonly loadedActivities: readonly LoadedActivity[];
+  private readonly breedingPacks: readonly BreedingPack[];
+  private readonly husbandryIds: IdGenerator;
   private current: GameState;
 
   private constructor(
@@ -189,6 +204,7 @@ export class Game {
     this.loadedActivities = (options.activities ?? []).map((a) =>
       loadActivity(a, (id) => theme.items.get(itemId(id)) !== undefined),
     );
+    this.breedingPacks = (options.breeding ?? []).map((b) => BreedingPackSchema.parse(b));
     this.model = LearnerModel.replay(records, {
       items: theme.items,
       scheduler: createFsrsScheduler(),
@@ -205,6 +221,7 @@ export class Game {
     this.commandIds = sequentialIds(`c${session}-`);
     this.drillIds = sequentialIds(`d${session}-`);
     this.activityIds = sequentialIds(`a${session}-`);
+    this.husbandryIds = sequentialIds(`h${session}-`);
     this.engine = new LanguageEngine({
       env: this.env,
       registry: this.registry,
@@ -276,6 +293,7 @@ export class Game {
       grammarSkill: (concept) => this.grammarSkill(concept),
       chooseItem: this.chooseItem,
       templateWeight: (t) => levelWeight(t.cefr, this.learnerLevel()),
+      breeding: this.breedingPacks,
     };
   }
 
@@ -1069,6 +1087,70 @@ export class Game {
         (p) => after.has(p.id) && !before.has(p.id),
       ) ?? [];
     return { submission, action, unlocked };
+  }
+
+  // ---------------------------------------------------------------- breeding
+
+  /** The breeding pack of a species, if it is bred for colours. */
+  breeding(species: string): BreedingPack | undefined {
+    return this.breedingPacks.find((b) => b.species === species);
+  }
+
+  /**
+   * The sentence for something the player wants done with the animals, in a
+   * phrasing that suits the learner (unlearnt ones first). Undefined if no
+   * phrasing fits (e.g. an odds question for a pair with nothing to ask).
+   */
+  husbandryOrder(species: string, request: HusbandryRequest): HusbandryOrder | undefined {
+    const pack = this.breeding(species);
+    if (!pack) return undefined;
+    return husbandryOrder(
+      {
+        state: this.current,
+        theme: this.theme,
+        pack,
+        level: this.activityLevel(),
+        rng: this.languageRng,
+      },
+      request,
+    );
+  }
+
+  /** The word-tile exercise for an order, harder for well-known words. */
+  planHusbandry(order: HusbandryOrder): MinigamePlan & { exercise: SentenceBuilderExercise } {
+    const config = this.minigameConfig;
+    const words = Object.values(order.bindings);
+    const species = this.theme.agent(order.species)?.itemId;
+    const mastery =
+      words.length > 0
+        ? this.wordMastery(words)
+        : species === undefined
+          ? 0
+          : this.itemMastery(species);
+    const difficulty = minigameDifficulty(mastery, config);
+    const exercise = husbandryExercise(
+      this.theme,
+      order,
+      this.languageRng,
+      this.husbandryIds,
+      difficulty,
+    );
+    return { exercise, difficulty, timeLimitMs: 3 * minigameTimeLimit(difficulty, config) };
+  }
+
+  /**
+   * Grades the sentence (context `command`); the keepers then do it: now,
+   * later after a slip, or not at all if misunderstood.
+   */
+  async giveHusbandry(
+    order: HusbandryOrder,
+    exercise: SentenceBuilderExercise,
+    tiles: readonly string[],
+    responseTimeMs: number,
+  ): Promise<{ submission: SubmissionResult; action: ActionResult }> {
+    const submission = await this.answer(exercise, tiles, 'command', responseTimeMs);
+    const action = this.dispatchCommand(order.action, submission.grade);
+    return { submission, action };
   }
 }
 

@@ -49,6 +49,10 @@ export * from './activity/order.js';
 export * from './activity/judge.js';
 export * from './activity/generate.js';
 export * from './activity/exercise.js';
+export * from './breeding/schema.js';
+export * from './breeding/genetics.js';
+export * from './breeding/rules.js';
+export * from './breeding/husbandry.js';
 
 // simulation
 export * from './game/balance.js';

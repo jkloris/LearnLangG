@@ -76,6 +76,19 @@ export const AgentInstanceSchema = z.strictObject({
   stats: z.record(z.string(), z.number()),
   /** Age in days (residents). Missing in older saves: counted as just grown up. */
   age: NonNegInt.optional(),
+  // Bred species only (see breeding packs); filled in for older saves.
+  name: z.string().min(1).optional(),
+  sex: z.enum(['f', 'm']).optional(),
+  /** Two alleles per gene, by gene id. */
+  genes: z.record(z.string(), z.tuple([z.string(), z.string()])).optional(),
+  /** Names of mother and father (born in the zoo). */
+  parents: z.tuple([z.string(), z.string()]).optional(),
+  /** Index of the breeding cage in its home it sits in (with its partner). */
+  cage: NonNegInt.optional(),
+  /** Born here but not in the stud book yet. */
+  unrecorded: z.literal(true).optional(),
+  /** The odds were worked out right: its pair has young the next evening. */
+  lucky: z.literal(true).optional(),
 });
 export type AgentInstance = z.infer<typeof AgentInstanceSchema>;
 
@@ -145,6 +158,34 @@ export const ActivityProgressSchema = z.strictObject({
   perfect: NonNegInt,
 });
 export type ActivityProgress = z.infer<typeof ActivityProgressSchema>;
+
+/** A letter from another zoo: it pays `reward` for an animal with this look. */
+export const OfferSchema = z.strictObject({
+  uid: Uid,
+  species: z.string().min(1),
+  /** Index into the breeding pack's zoos. */
+  zoo: NonNegInt,
+  /** Letter (index into the pack's letters) it was written as. */
+  letter: NonNegInt,
+  /** Wanted colour word per region. */
+  want: z.record(z.string(), z.string()),
+  reward: NonNegInt,
+  expiresDay: NonNegInt,
+});
+export type Offer = z.infer<typeof OfferSchema>;
+
+export const BreedingStateSchema = z.strictObject({
+  offers: z.array(OfferSchema),
+  /** Looks bred so far ("species/body:blau|head:rot"). */
+  seen: z.array(z.string()),
+  /** Perfect uses of each phrasing (learnt ones step aside). */
+  phrasings: z.record(z.string(), NonNegInt),
+  /** Phrasings used lately, newest last. */
+  recent: z.array(z.string()),
+});
+export type BreedingState = z.infer<typeof BreedingStateSchema>;
+
+const Phrasing = z.string().min(1).optional();
 
 // Actions are part of the state (delayed commands), so they have a schema too.
 
@@ -308,6 +349,51 @@ export const GameActionSchema = z.discriminatedUnion('type', [
     activity: z.string().min(1),
     points: Int.min(0).max(3),
   }),
+  /** Two animals of a home go into a free breeding cage there. */
+  z.strictObject({
+    type: z.literal('pair'),
+    a: Uid,
+    b: Uid,
+    phrasing: Phrasing,
+    language: LanguageOutcomeSchema.optional(),
+  }),
+  /** An animal (and its partner) leave the breeding cage. */
+  z.strictObject({
+    type: z.literal('unpair'),
+    uid: Uid,
+    phrasing: Phrasing,
+    language: LanguageOutcomeSchema.optional(),
+  }),
+  /** One animal moves to another home with room. */
+  z.strictObject({
+    type: z.literal('moveAnimal'),
+    uid: Uid,
+    to: Uid,
+    phrasing: Phrasing,
+    language: LanguageOutcomeSchema.optional(),
+  }),
+  /** A young animal is entered in the stud book. */
+  z.strictObject({
+    type: z.literal('record'),
+    uid: Uid,
+    phrasing: Phrasing,
+    language: LanguageOutcomeSchema.optional(),
+  }),
+  /** An animal goes to another zoo: for an offer it fits, or for its sale price. */
+  z.strictObject({
+    type: z.literal('sendAway'),
+    uid: Uid,
+    offer: Uid.optional(),
+    phrasing: Phrasing,
+    language: LanguageOutcomeSchema.optional(),
+  }),
+  /** The odds of a caged pair said right: young the next evening. */
+  z.strictObject({
+    type: z.literal('luckyEgg'),
+    uid: Uid,
+    phrasing: Phrasing,
+    language: LanguageOutcomeSchema.optional(),
+  }),
   z.strictObject({
     type: z.literal('academyReward'),
     accuracy: z.number().min(0).max(1),
@@ -386,6 +472,8 @@ export const GameStateSchema = z.strictObject({
   drafts: z.array(DraftSchema).default([]),
   /** Progress at build-to-order activities (the ice cream counter), by activity id. */
   activities: z.record(z.string(), ActivityProgressSchema).default({}),
+  /** Breeding: letters from other zoos, looks bred, phrasings learnt. */
+  breeding: BreedingStateSchema.default({ offers: [], seen: [], phrasings: {}, recent: [] }),
 });
 export type GameState = z.infer<typeof GameStateSchema>;
 /** A state as stored (older saves may lack the newer fields). */
@@ -426,6 +514,7 @@ export function createInitialState(theme: LoadedTheme, seed: number): GameState 
     decor: [],
     drafts: [],
     activities: {},
+    breeding: { offers: [], seen: [], phrasings: {}, recent: [] },
   };
 }
 
