@@ -4,7 +4,13 @@
 // Run after `npm run build` (or `npx tsc -b`):
 //   npm run sentences -w @sprachzoo/theme-zoo
 import { writeFileSync } from 'node:fs';
-import { commandTargets, renderBase, renderTarget, slotCandidates } from '@sprachzoo/core';
+import {
+  commandTargets,
+  templateFits,
+  renderBase,
+  renderTarget,
+  slotCandidates,
+} from '@sprachzoo/core';
 import { loadZooTheme } from '../dist/index.js';
 
 const theme = loadZooTheme();
@@ -101,7 +107,9 @@ for (const t of pack.eventTemplates) {
 section('Orders (commands)');
 for (const t of pack.commands) {
   const cands = { ...candidatesOf(t.slots) };
-  cands.target = commandTargets(pack, t.action).map((x) => x.itemId);
+  cands.target = commandTargets(pack, t.action)
+    .filter((x) => templateFits(t, x.id))
+    .map((x) => x.itemId);
   for (const b of combos(cands)) render(`command ${t.id}`, t.text, b);
 }
 

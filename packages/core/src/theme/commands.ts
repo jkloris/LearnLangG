@@ -1,5 +1,5 @@
 import type { ItemId } from '../language/ids.js';
-import type { CommandAction, ThemePack } from './theme-pack.js';
+import type { CommandAction, CommandTemplate, ThemePack } from './theme-pack.js';
 
 export const COMMAND_SLOT = 'target';
 
@@ -41,3 +41,7 @@ export function commandTargets(pack: ThemePack, action: CommandAction): CommandT
         .map((r) => ({ id: r.id, itemId: r.itemId }));
   }
 }
+
+/** Whether a template may be used for `targetId` (it may be limited to a few). */
+export const templateFits = (t: CommandTemplate, targetId: string): boolean =>
+  t.targets === undefined || t.targets.includes(targetId);

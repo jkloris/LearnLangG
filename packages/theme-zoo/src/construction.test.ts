@@ -81,6 +81,30 @@ describe('construction sites', () => {
     });
   });
 
+  it('each step of a site asks for another sentence, some with the site’s own words', () => {
+    let s = start();
+    s = ok(applyAction(s, { type: 'build', structure: 'zoobahn', x: 10, y: 10 }, ctx));
+    s = ok(applyAction(s, { type: 'build', structure: 'gehege', x: 2, y: 2 }, ctx));
+    const asked: string[] = [];
+    while (s.structures[0]?.site !== undefined) {
+      const orders = commandOptions(s, theme).filter((o) => o.action.type === 'construct');
+      // Sentences made for the train are never used for other buildings.
+      expect(
+        orders
+          .filter((o) => o.templateId.startsWith('bahn-'))
+          .every((o) => o.id.endsWith(':zoobahn')),
+      ).toBe(true);
+      const order = orders.find((o) => o.id.endsWith(':zoobahn'));
+      asked.push(order?.templateId ?? '');
+      const r = applyCommand(s, order?.action ?? { type: 'planDay' }, GOOD, ctx);
+      s = r.ok ? r.state : ok(applyAction(s, { type: 'advance', ticks: 24 }, ctx));
+      if (!r.ok) asked.pop();
+    }
+    expect(asked).toHaveLength(5);
+    expect(asked.every((id, i) => id !== asked[i - 1])).toBe(true);
+    expect(asked.some((id) => id.startsWith('bahn-'))).toBe(true);
+  });
+
   it('paths and cheap things are ready at once', () => {
     let s = start();
     s = ok(applyAction(s, { type: 'build', structure: 'weg', x: 15, y: 19 }, ctx));

@@ -3,7 +3,12 @@ import type { Rng } from '../shared/rng.js';
 import type { SentenceBuilderExercise } from '../exercises/sentence-builder.js';
 import type { ItemId } from '../language/ids.js';
 import type { Cefr } from '../language/items.js';
-import { COMMAND_SLOT, commandTargets, type CommandTarget } from '../theme/commands.js';
+import {
+  COMMAND_SLOT,
+  commandTargets,
+  templateFits,
+  type CommandTarget,
+} from '../theme/commands.js';
 import type { LoadedTheme } from '../theme/loaded-theme.js';
 import type { CommandTemplate, Slot } from '../theme/theme-pack.js';
 import { slotCandidates } from '../theme/validate.js';
@@ -305,8 +310,8 @@ export function levelWeight(level: Cefr, learner: Cefr): number {
 
 /**
  * Every order that makes sense now: one per action and target. The sentence
- * for it is picked among the fitting templates by level, stable for the day
- * (so the list doesn't change under the player's mouse).
+ * for it is picked among the fitting templates by level, stable until the next
+ * order (so the list doesn't change under the player's mouse).
  */
 export function commandOptions(
   state: GameState,
@@ -329,13 +334,21 @@ export function commandOptions(
       if (!subject) continue;
       const seed = `${day}:${action}:${target.id}`;
       const fitting = templates.flatMap((template) => {
+        if (!templateFits(template, target.id)) return [];
         const bindings = bindCommand(template, target, subject, theme, `${seed}:${template.id}`);
         return bindings ? [{ template, bindings }] : [];
       });
       const total = fitting.reduce((s, f) => s + levelWeight(f.template.cefr, learner), 0);
-      let roll = ((stableHash(seed) % 10_000) / 10_000) * total;
-      const chosen =
-        fitting.find((f) => (roll -= levelWeight(f.template.cefr, learner)) < 0) ?? fitting.at(-1);
+      const pick = (orders: number): number => {
+        let roll = ((stableHash(`${seed}:${orders}`) % 10_000) / 10_000) * total;
+        const i = fitting.findIndex((f) => (roll -= levelWeight(f.template.cefr, learner)) < 0);
+        return i < 0 ? fitting.length - 1 : i;
+      };
+      // A new sentence after every order given, never the one the order before had.
+      const orders = state.counters.orders ?? 0;
+      let index = pick(orders);
+      if (fitting.length > 1 && index === pick(orders - 1)) index = (index + 1) % fitting.length;
+      const chosen = fitting[index];
       if (!chosen) continue;
       options.push(toOption(chosen.template, target, chosen.bindings, subject, theme));
     }
@@ -374,7 +387,9 @@ export function commandOption(
   const target = template
     ? commandTargets(theme.pack, template.action).find((t) => t.id === targetId)
     : undefined;
-  if (!template || !target || !starsReached(state, template)) return undefined;
+  if (!template || !target || !starsReached(state, template) || !templateFits(template, targetId)) {
+    return undefined;
+  }
   const subject = subjectFor(template, target, state, theme);
   if (!subject) return undefined;
   const day = Math.floor(state.tick / dayTicks);

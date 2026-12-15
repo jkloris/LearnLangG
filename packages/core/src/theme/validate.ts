@@ -9,7 +9,7 @@ import {
   templateSyntaxIssues,
   type FormResolver,
 } from './template.js';
-import { COMMAND_SLOT, commandTargets } from './commands.js';
+import { COMMAND_SLOT, commandTargets, templateFits } from './commands.js';
 import { gapIssues, sentenceWords, splitGap, withoutGap } from './sentence.js';
 import {
   ThemePackSchema,
@@ -451,8 +451,12 @@ class PackChecker {
   /** Command sentences must render for every possible target and slot filler. */
   private checkCommand(c: CommandTemplate): void {
     const where = `command "${c.id}"`;
-    const targets = commandTargets(this.pack, c.action).flatMap((t) => {
-      const item = this.items.get(t.itemId);
+    const all = commandTargets(this.pack, c.action);
+    for (const id of c.targets ?? []) {
+      if (!all.some((t) => t.id === id)) this.issue(`${where}: "${id}" can't be a target`);
+    }
+    const targets = all.flatMap((t) => {
+      const item = templateFits(c, t.id) ? this.items.get(t.itemId) : undefined;
       return item ? [item] : [];
     });
     if (targets.length === 0) this.issue(`${where}: nothing can be the target of "${c.action}"`);

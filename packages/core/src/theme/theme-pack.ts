@@ -396,6 +396,8 @@ export const CommandTemplateSchema = z.strictObject({
   distractors: z.array(z.string().min(1)).default([]),
   /** The order is offered only from this best star rating on (new kinds of orders later). */
   minStars: z.number().int().min(1).max(5).optional(),
+  /** Only for these targets (entity ids), e.g. a sentence with the words of one building. */
+  targets: z.array(ContentIdSchema).min(1).optional(),
 });
 export type CommandTemplate = z.infer<typeof CommandTemplateSchema>;
 
