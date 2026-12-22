@@ -3,6 +3,9 @@ import {
   type AnswerLog,
   type AnswerQuery,
   type AnswerRecord,
+  type CardState,
+  type CustomCard,
+  type Deck,
   type SaveGame,
   type SaveRepository,
 } from '@sprachzoo/core';
@@ -13,10 +16,29 @@ interface SaveRow {
   readonly save: SaveGame;
 }
 
-/** IndexedDB: the answer log (the learner's history) and save slots. */
+/** A custom card's memory in one direction (`cardId|direction`). */
+export interface CardMemoryRow {
+  readonly key: string;
+  readonly card: CardState;
+}
+
+/** A card (and direction) that reached the learning mark once (it paid its Jeton share). */
+export interface LearntRow {
+  readonly key: string;
+}
+
+/**
+ * IndexedDB: the answer log (the learner's history), save slots, and the
+ * learner's own word cards with their decks and memory (these belong to the
+ * player, not the zoo: a new zoo keeps them).
+ */
 export class SprachzooDb extends Dexie {
   answers!: EntityTable<AnswerRecord, 'id'>;
   saves!: EntityTable<SaveRow, 'slot'>;
+  decks!: EntityTable<Deck, 'id'>;
+  customCards!: EntityTable<CustomCard, 'id'>;
+  cardMemory!: EntityTable<CardMemoryRow, 'key'>;
+  learnt!: EntityTable<LearntRow, 'key'>;
 
   constructor(name = 'sprachzoo') {
     super(name);
@@ -24,7 +46,21 @@ export class SprachzooDb extends Dexie {
       answers: 'id, timestamp',
       saves: 'slot',
     });
+    this.version(2).stores({
+      decks: 'id',
+      customCards: 'id, deckId',
+      cardMemory: 'key',
+      learnt: 'key',
+    });
   }
+}
+
+let shared: SprachzooDb | undefined;
+
+/** The app's one database connection. */
+export function sharedDb(): SprachzooDb {
+  shared ??= new SprachzooDb();
+  return shared;
 }
 
 export class DexieAnswerLog implements AnswerLog {

@@ -111,6 +111,24 @@ import {
   type HusbandryOrder,
   type HusbandryRequest,
 } from '../breeding/husbandry.js';
+import { appChoiceExercise } from '../cards/app-words.js';
+import type { DungeonState } from '../cards/dungeon.js';
+import {
+  DEFAULT_CARD_ECONOMY,
+  entryFee,
+  gameReward,
+  type CardEconomy,
+  type GameReward,
+} from '../cards/rewards.js';
+import {
+  CardGamePackSchema,
+  type BoostPhrasing,
+  type CardGamePack,
+  type CardGamePackInput,
+  type Prize,
+} from '../cards/schema.js';
+import { TRANSLATE_WORD } from '../exercises/translate-word.js';
+import type { ConceptId } from '../language/ids.js';
 
 export interface GameOptions {
   readonly theme: LoadedTheme;
@@ -130,6 +148,15 @@ export interface GameOptions {
   readonly activities?: readonly ActivityPackInput[];
   /** Species bred for colour varieties (parsed here; their words must be the theme's). */
   readonly breeding?: readonly BreedingPackInput[];
+  /** The card game (parsed here), and its prices and payouts. */
+  readonly cardGame?: CardGamePackInput;
+  readonly cardEconomy?: CardEconomy;
+}
+
+/** A boost's activation: the sentence to build, chosen for the learner's level. */
+export interface BoostOrder {
+  readonly prize: Prize;
+  readonly phrasing: BoostPhrasing;
 }
 
 export interface ServeResult {
@@ -181,6 +208,8 @@ export class Game {
   private readonly activityIds: IdGenerator;
   private readonly loadedActivities: readonly LoadedActivity[];
   private readonly breedingPacks: readonly BreedingPack[];
+  private readonly cardPack: CardGamePack | undefined;
+  private readonly cardIds: IdGenerator;
   private readonly husbandryIds: IdGenerator;
   private current: GameState;
 
@@ -205,6 +234,7 @@ export class Game {
       loadActivity(a, (id) => theme.items.get(itemId(id)) !== undefined),
     );
     this.breedingPacks = (options.breeding ?? []).map((b) => BreedingPackSchema.parse(b));
+    this.cardPack = options.cardGame ? CardGamePackSchema.parse(options.cardGame) : undefined;
     this.model = LearnerModel.replay(records, {
       items: theme.items,
       scheduler: createFsrsScheduler(),
@@ -222,6 +252,7 @@ export class Game {
     this.drillIds = sequentialIds(`d${session}-`);
     this.activityIds = sequentialIds(`a${session}-`);
     this.husbandryIds = sequentialIds(`h${session}-`);
+    this.cardIds = sequentialIds(`k${session}-`);
     this.engine = new LanguageEngine({
       env: this.env,
       registry: this.registry,
@@ -294,6 +325,7 @@ export class Game {
       chooseItem: this.chooseItem,
       templateWeight: (t) => levelWeight(t.cefr, this.learnerLevel()),
       breeding: this.breedingPacks,
+      ...(this.cardPack ? { cards: { pack: this.cardPack, economy: this.cardEconomy } } : {}),
     };
   }
 
@@ -1150,6 +1182,128 @@ export class Game {
   ): Promise<{ submission: SubmissionResult; action: ActionResult }> {
     const submission = await this.answer(exercise, tiles, 'command', responseTimeMs);
     const action = this.dispatchCommand(order.action, submission.grade);
+    return { submission, action };
+  }
+
+  // ---------------------------------------------------------------- card game
+
+  /** The card game, if the theme has one. */
+  cardGame(): CardGamePack | undefined {
+    return this.cardPack;
+  }
+
+  get cardEconomy(): CardEconomy {
+    return this.options.cardEconomy ?? DEFAULT_CARD_ECONOMY;
+  }
+
+  /** Money a game costs now (more as the zoo owns more land). */
+  cardFee(): number {
+    return entryFee(this.current.land?.length ?? 0, this.cardEconomy);
+  }
+
+  /** Whether the next finished game is the first of the day (it pays a bonus). */
+  cardFirstToday(): boolean {
+    return this.current.cards.lastDay < Math.floor(this.current.tick / this.balance.dayTicks);
+  }
+
+  /** What a finished dungeon pays. */
+  cardReward(
+    dungeon: DungeonState,
+    context: { streaks: number; learntBefore: number; learntAfter: number },
+  ): GameReward {
+    return gameReward(dungeon, { ...context, firstToday: this.cardFirstToday() }, this.cardEconomy);
+  }
+
+  /** Ends the running game: its Jetons are paid in. */
+  finishCards(
+    dungeon: DungeonState,
+    context: { streaks: number; learntBefore: number; learntAfter: number },
+  ): { reward: GameReward; action: ActionResult } {
+    const reward = this.cardReward(dungeon, context);
+    const action = this.dispatch({
+      type: 'cardsEnd',
+      jetons: reward.jetons,
+      won: dungeon.status === 'won',
+    });
+    return { reward, action };
+  }
+
+  /**
+   * An exercise for a theme word in the card game: a choice in either
+   * direction, else typing it (or saying whether one knew it: the response is
+   * then the solution or nothing).
+   */
+  cardWordExercise(
+    id: ItemId,
+    mode: 'choose' | 'type' | 'self',
+    direction: 'toTarget' | 'fromTarget',
+  ): Exercise | undefined {
+    const item = this.theme.items.get(id);
+    if (item?.kind !== 'word') return undefined;
+    if (mode === 'choose') {
+      return appChoiceExercise(item, direction, this.env, this.languageRng, this.cardIds);
+    }
+    return this.registry.require(TRANSLATE_WORD).generate(item, {
+      env: this.env,
+      rng: this.languageRng,
+      difficulty: 0.6,
+      newId: this.cardIds,
+    });
+  }
+
+  /** Grades and logs a theme word answered in the card game (it counts for the zoo). */
+  answerCardWord(
+    exercise: Exercise,
+    response: string,
+    responseTimeMs: number,
+  ): Promise<SubmissionResult> {
+    return this.answer(exercise, response, 'cards', responseTimeMs);
+  }
+
+  /** The sentence that activates a boost, at the learner's level (varied). */
+  boostOrder(prizeId: string): BoostOrder | undefined {
+    const prize = this.cardPack?.prizes.find((p) => p.id === prizeId);
+    if (!prize || prize.phrasings.length === 0) return undefined;
+    const level = this.activityLevel();
+    const weights = prize.phrasings.map((p) => levelWeight(p.level, level));
+    let roll = this.languageRng.next() * weights.reduce((s, w) => s + w, 0);
+    const phrasing =
+      prize.phrasings.find((_, i) => (roll -= weights[i] ?? 0) < 0) ?? prize.phrasings[0];
+    return phrasing ? { prize, phrasing } : undefined;
+  }
+
+  planBoost(order: BoostOrder): MinigamePlan & { exercise: SentenceBuilderExercise } {
+    const config = this.minigameConfig;
+    const difficulty = minigameDifficulty(0.5, config);
+    const exercise = tileExercise(
+      this.theme,
+      {
+        target: order.phrasing.text,
+        instruction: order.phrasing.en,
+        extraDistractors: order.phrasing.slips,
+        concepts: order.phrasing.concepts as ConceptId[],
+      },
+      {},
+      this.languageRng,
+      this.cardIds,
+      difficulty,
+    );
+    return { exercise, difficulty, timeLimitMs: 3 * minigameTimeLimit(difficulty, config) };
+  }
+
+  /** Grades the boost's sentence; the boost then works (now, later after a slip, or not). */
+  async giveBoost(
+    order: BoostOrder,
+    exercise: SentenceBuilderExercise,
+    tiles: readonly string[],
+    responseTimeMs: number,
+    target?: string,
+  ): Promise<{ submission: SubmissionResult; action: ActionResult }> {
+    const submission = await this.answer(exercise, tiles, 'command', responseTimeMs);
+    const action = this.dispatchCommand(
+      { type: 'useBoost', prize: order.prize.id, ...(target !== undefined ? { target } : {}) },
+      submission.grade,
+    );
     return { submission, action };
   }
 }

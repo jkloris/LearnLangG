@@ -377,6 +377,26 @@ export function toolFor(def: StructureDef): Tool {
               <span class="de">Zucht</span>
             </button>
           }
+          @if (i.cardTable) {
+            <button
+              type="button"
+              class="primary"
+              title="Card game: play your words for Jetons"
+              (click)="game.openCafe()"
+            >
+              <span class="de">Kartenspiel</span>
+            </button>
+          }
+          @if (i.souvenirs) {
+            <button
+              type="button"
+              class="primary"
+              title="Spend Jetons: packs, helpers, boosts"
+              (click)="game.openShop()"
+            >
+              <span class="de">Souvenirs</span>
+            </button>
+          }
           @if (i.upgrade; as up) {
             <button
               type="button"
@@ -580,6 +600,11 @@ export class ZooViewComponent {
       breeding: state.agents.some(
         (a) => a.homeUid === s.uid && this.game.core.breeding(a.defId) !== undefined,
       ),
+      // The card game's café and the shop that sells its prizes.
+      cardTable:
+        s.site === undefined && (this.game.core.cardGame()?.hosts.includes(s.defId) ?? false),
+      souvenirs:
+        s.site === undefined && (this.game.core.cardGame()?.shops.includes(s.defId) ?? false),
       level: s.level ?? 1,
       upgrade: this.upgradeInfo(s, def),
       shop: (def.stats.incomePerVisitor ?? 0) > 0,

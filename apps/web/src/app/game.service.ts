@@ -25,8 +25,8 @@ import {
   type ServeResult,
   type ServiceOutcome,
 } from '@sprachzoo/core';
-import { loadZooTheme, zooActivities, zooBreeding } from '@sprachzoo/theme-zoo';
-import { DexieAnswerLog, DexieSaveRepository, SprachzooDb } from './persistence';
+import { loadZooTheme, zooActivities, zooBreeding, zooCardGame } from '@sprachzoo/theme-zoo';
+import { DexieAnswerLog, DexieSaveRepository, sharedDb } from './persistence';
 import { celebrationFor, describeEvent, type Celebration, type FeedEntry } from './presentation';
 
 const AUTOSAVE = 'autosave';
@@ -60,6 +60,10 @@ export class GameService implements OnDestroy {
   readonly counter = signal<string | undefined>(undefined);
   /** The home whose breeding page is open: time waits meanwhile. */
   readonly breeding = signal<string | undefined>(undefined);
+  /** The café's card table is open: time waits meanwhile. */
+  readonly cafe = signal(false);
+  /** The shop for packs and prizes is open: time waits meanwhile. */
+  readonly shop = signal(false);
   /** A new day starts with the morning briefing; time waits until it's done. */
   readonly briefingDue = computed(() => {
     this.state();
@@ -77,6 +81,8 @@ export class GameService implements OnDestroy {
       this.holdTime() ||
       this.counter() !== undefined ||
       this.breeding() !== undefined ||
+      this.cafe() ||
+      this.shop() ||
       this.briefingDue() ||
       this.interruption(),
   );
@@ -104,7 +110,7 @@ export class GameService implements OnDestroy {
     let log: AnswerLog = new InMemoryAnswerLog();
     let saved: GameState | undefined;
     try {
-      const db = new SprachzooDb();
+      const db = sharedDb();
       await db.open();
       this.answerLog = new DexieAnswerLog(db);
       this.saves = new DexieSaveRepository(db);
@@ -136,6 +142,7 @@ export class GameService implements OnDestroy {
       log,
       activities: zooActivities,
       breeding: zooBreeding,
+      cardGame: zooCardGame,
       ...(saved ? { state: saved } : { seed: Date.now() % 2_147_483_647 }),
     });
     this.game = game;
@@ -189,6 +196,8 @@ export class GameService implements OnDestroy {
     this.interruption.set(false);
     this.counter.set(undefined);
     this.breeding.set(undefined);
+    this.cafe.set(false);
+    this.shop.set(false);
     await this.launch(this.answerLog ?? new InMemoryAnswerLog(), undefined);
     this.note('A new zoo! Your vocabulary progress carries over.', 'good');
     await this.save();
@@ -232,6 +241,8 @@ export class GameService implements OnDestroy {
     this.holdTime.set(false);
     this.counter.set(undefined);
     this.breeding.set(undefined);
+    this.cafe.set(false);
+    this.shop.set(false);
     await this.launch(log, save.state);
     const when = new Date(parsed.backup.createdAt).toLocaleString();
     this.note(`Backup from ${when} restored (${answers.length} answers)`, 'good');
@@ -286,6 +297,22 @@ export class GameService implements OnDestroy {
 
   closeBreeding(): void {
     this.breeding.set(undefined);
+  }
+
+  openCafe(): void {
+    this.cafe.set(true);
+  }
+
+  closeCafe(): void {
+    this.cafe.set(false);
+  }
+
+  openShop(): void {
+    this.shop.set(true);
+  }
+
+  closeShop(): void {
+    this.shop.set(false);
   }
 
   /** Grades a husbandry sentence and has it carried out; learner views recompute. */
@@ -461,6 +488,9 @@ function errorText(error: string): string {
     alreadyRecorded: 'that chick is already in the stud book',
     notRecorded: 'enter the chick in the stud book first',
     noMatch: 'that bird doesn’t look the way the letter asks',
+    notStarted: 'no card game is running',
+    noJetons: 'not enough Jetons',
+    noItem: 'you don’t have that',
     unknown: 'unknown',
   };
   return texts[error] ?? error;

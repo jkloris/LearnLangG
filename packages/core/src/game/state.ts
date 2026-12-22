@@ -185,6 +185,42 @@ export const BreedingStateSchema = z.strictObject({
 });
 export type BreedingState = z.infer<typeof BreedingStateSchema>;
 
+/** The card game: Jetons, what they bought, and the collection from packs. */
+export const CardGameStateSchema = z.strictObject({
+  jetons: NonNegInt,
+  games: NonNegInt,
+  wins: NonNegInt,
+  /** Day of the last finished game (−1: none): the first game of a day pays a bonus. */
+  lastDay: Int,
+  /** A game is running (its entry fee is paid). */
+  playing: z.boolean(),
+  /** Entry fee paid for the game in progress. */
+  fee: NonNegInt,
+  packs: NonNegInt,
+  /** Packs opened in a row without a rare item. */
+  sinceRare: NonNegInt,
+  /** Prizes owned and not yet used, by prize id. */
+  items: z.record(z.string(), NonNegInt),
+  /** Collectables owned (sleeve codes, sticker keys). */
+  owned: z.array(z.string()),
+  /** The sleeve on the player's cards. */
+  sleeve: z.string().optional(),
+});
+export type CardGameState = z.infer<typeof CardGameStateSchema>;
+
+export const NO_CARD_GAME: CardGameState = {
+  jetons: 0,
+  games: 0,
+  wins: 0,
+  lastDay: -1,
+  playing: false,
+  fee: 0,
+  packs: 0,
+  sinceRare: 0,
+  items: {},
+  owned: [],
+};
+
 const Phrasing = z.string().min(1).optional();
 
 // Actions are part of the state (delayed commands), so they have a schema too.
@@ -394,6 +430,29 @@ export const GameActionSchema = z.discriminatedUnion('type', [
     phrasing: Phrasing,
     language: LanguageOutcomeSchema.optional(),
   }),
+  /** A card game starts: the entry fee is paid. */
+  z.strictObject({ type: z.literal('cardsStart') }),
+  /** A card game ended: its Jetons (worked out by the game), and whether it was won. */
+  z.strictObject({
+    type: z.literal('cardsEnd'),
+    jetons: NonNegInt,
+    won: z.boolean(),
+  }),
+  /** A prize is bought with Jetons. */
+  z.strictObject({ type: z.literal('buyPrize'), prize: z.string().min(1) }),
+  /** A pack is bought with Jetons and opened. */
+  z.strictObject({ type: z.literal('buyPack') }),
+  /** A helper is used up in a card game. */
+  z.strictObject({ type: z.literal('useHelper'), prize: z.string().min(1) }),
+  /** A boost is used in the zoo (an order built in the target language). */
+  z.strictObject({
+    type: z.literal('useBoost'),
+    prize: z.string().min(1),
+    /** A caged animal (lucky egg) or a home (a creature moving in). */
+    target: Uid.optional(),
+    language: LanguageOutcomeSchema.optional(),
+  }),
+  z.strictObject({ type: z.literal('equipSleeve'), code: z.string().min(1).nullable() }),
   z.strictObject({
     type: z.literal('academyReward'),
     accuracy: z.number().min(0).max(1),
@@ -474,6 +533,8 @@ export const GameStateSchema = z.strictObject({
   activities: z.record(z.string(), ActivityProgressSchema).default({}),
   /** Breeding: letters from other zoos, looks bred, phrasings learnt. */
   breeding: BreedingStateSchema.default({ offers: [], seen: [], phrasings: {}, recent: [] }),
+  /** The card game in the café: Jetons, prizes, the collection. */
+  cards: CardGameStateSchema.default(NO_CARD_GAME),
 });
 export type GameState = z.infer<typeof GameStateSchema>;
 /** A state as stored (older saves may lack the newer fields). */
@@ -515,6 +576,7 @@ export function createInitialState(theme: LoadedTheme, seed: number): GameState 
     drafts: [],
     activities: {},
     breeding: { offers: [], seen: [], phrasings: {}, recent: [] },
+    cards: NO_CARD_GAME,
   };
 }
 

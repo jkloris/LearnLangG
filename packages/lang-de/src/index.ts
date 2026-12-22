@@ -41,3 +41,4 @@ export {
   germanProfile,
   normalizeGerman,
 } from './german-profile.js';
+export { GERMAN_CARD_GRAMMAR } from './cards.js';

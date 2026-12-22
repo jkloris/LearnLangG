@@ -2,6 +2,7 @@ import {
   loadTheme,
   type ActivityPackInput,
   type BreedingPackInput,
+  type CardGamePackInput,
   type LoadedTheme,
   type ThemePackInput,
 } from '@sprachzoo/core';
@@ -35,6 +36,7 @@ import { placements } from './content/placements.js';
 import { eisItems, eisLabor } from './content/eis-labor.js';
 import { farbschlaege, zuchtItems, zuchtkaefig } from './content/farbschlaege.js';
 import { eventTemplates } from './content/events.js';
+import { kartenspiel } from './content/kartenspiel.js';
 import { unlockRules } from './content/unlocks.js';
 import { items, vocabSets } from './content/vocabulary.js';
 
@@ -85,6 +87,17 @@ export const zooActivities: readonly ActivityPackInput[] = [eisLabor];
 
 /** Species bred for colour varieties (raw; the game validates them). */
 export const zooBreeding: readonly BreedingPackInput[] = [farbschlaege];
+
+/** The café card game: deck, sleeves, stickers and prizes (raw; the game validates it). */
+export const zooCardGame: CardGamePackInput = kartenspiel;
+
+export {
+  sleeveName,
+  sleeveRarityName,
+  sleeveSvg,
+  stickerSvg,
+  type DrawOptions,
+} from './collectables.js';
 
 /** Validates and loads the zoo pack. Throws with every issue listed if the content is broken. */
 export function loadZooTheme(): LoadedTheme {

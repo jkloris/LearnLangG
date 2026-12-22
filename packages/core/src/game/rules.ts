@@ -20,6 +20,8 @@ import type {
 } from '../theme/theme-pack.js';
 import { unlockedEntities } from '../theme/unlocks.js';
 import type { BreedingPack } from '../breeding/schema.js';
+import type { Collectable } from '../cards/collectables.js';
+import { runCardAction, type CardGameContext } from '../cards/zoo-rules.js';
 import {
   ensureGenomes,
   luckyEgg,
@@ -85,6 +87,8 @@ export interface SimContext {
   readonly templateWeight?: (template: EventTemplate) => number;
   /** Species bred for colour varieties (breeding cages, genes, stud book). */
   readonly breeding?: readonly BreedingPack[];
+  /** The card game (Jetons, prizes, packs), if the theme has one. */
+  readonly cards?: CardGameContext;
 }
 
 export type DomainEvent =
@@ -186,6 +190,22 @@ export type DomainEvent =
       readonly zoo: number | undefined;
     }
   | { readonly type: 'luckyEgg'; readonly uid: string }
+  | { readonly type: 'cardsStarted'; readonly fee: number }
+  | {
+      readonly type: 'cardsEnded';
+      readonly jetons: number;
+      readonly won: boolean;
+      /** Money back for a won game. */
+      readonly refund: number;
+    }
+  | { readonly type: 'prizeBought'; readonly prize: string }
+  | {
+      readonly type: 'packOpened';
+      readonly items: readonly { readonly item: Collectable; readonly duplicate: boolean }[];
+      /** Jetons back for duplicates. */
+      readonly refund: number;
+    }
+  | { readonly type: 'boostUsed'; readonly prize: string }
   | { readonly type: 'offerReceived'; readonly uid: string }
   | { readonly type: 'offerExpired'; readonly uid: string }
   | {
@@ -298,7 +318,13 @@ export type ActionError =
   /** Young must be in the stud book before they leave. */
   | 'notRecorded'
   /** The animal doesn't look like the letter asks. */
-  | 'noMatch';
+  | 'noMatch'
+  // Card game
+  /** No card game is running (the entry fee wasn't paid). */
+  | 'notStarted'
+  | 'noJetons'
+  /** That prize or collectable isn't owned. */
+  | 'noItem';
 
 export type ActionResult =
   | { readonly ok: true; readonly state: GameState; readonly events: readonly DomainEvent[] }
@@ -421,6 +447,14 @@ function run(sim: Sim, action: GameAction): ActionError | null {
       return sendAway(sim, action.uid, action.offer, action.language);
     case 'luckyEgg':
       return luckyEgg(sim, action.uid, action.language);
+    case 'cardsStart':
+    case 'cardsEnd':
+    case 'buyPrize':
+    case 'buyPack':
+    case 'useHelper':
+    case 'useBoost':
+    case 'equipSleeve':
+      return runCardAction(sim, action);
   }
 }
 

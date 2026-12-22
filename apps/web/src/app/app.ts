@@ -3,6 +3,7 @@ import { SwUpdate } from '@angular/service-worker';
 import { workCapacity, zooRating } from '@sprachzoo/core';
 import { AcademyComponent } from './academy.component';
 import { BriefingComponent } from './briefing.component';
+import { CafeComponent } from './cafe.component';
 import { CelebrationsComponent } from './celebration.component';
 import { CommandsComponent } from './commands.component';
 import { BreedingComponent } from './breeding.component';
@@ -14,6 +15,7 @@ import { GameService } from './game.service';
 import { MapUi, type PanelId } from './map-ui.service';
 import { clockLabel, languageOutcomeOf, resourceName, stars } from './presentation';
 import { ProgressComponent } from './progress.component';
+import { ShopComponent } from './shop.component';
 import { ZooPanelComponent } from './zoo-panel.component';
 import { ZooViewComponent } from './zoo-view.component';
 
@@ -25,6 +27,7 @@ const WIDE: ReadonlySet<PanelId> = new Set(['events', 'academy', 'progress']);
   imports: [
     AcademyComponent,
     BriefingComponent,
+    CafeComponent,
     CelebrationsComponent,
     CommandsComponent,
     CounterComponent,
@@ -32,6 +35,7 @@ const WIDE: ReadonlySet<PanelId> = new Set(['events', 'academy', 'progress']);
     EventsPanelComponent,
     ExerciseComponent,
     ProgressComponent,
+    ShopComponent,
     ZooPanelComponent,
     ZooViewComponent,
   ],
@@ -234,6 +238,22 @@ const WIDE: ReadonlySet<PanelId> = new Set(['events', 'academy', 'progress']);
         <div class="overlay">
           <div class="dialog wide">
             <app-breeding />
+          </div>
+        </div>
+      }
+
+      @if (game.cafe() && !game.briefingDue() && !game.minigame()) {
+        <div class="overlay">
+          <div class="dialog wide">
+            <app-cafe />
+          </div>
+        </div>
+      }
+
+      @if (game.shop() && !game.briefingDue() && !game.minigame()) {
+        <div class="overlay">
+          <div class="dialog wide">
+            <app-shop />
           </div>
         </div>
       }

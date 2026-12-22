@@ -31,6 +31,7 @@ import {
   type LoadedTheme,
   type TranslateWordExercise,
 } from '@sprachzoo/core';
+import { zooCardGame } from '@sprachzoo/theme-zoo';
 
 /**
  * Turns core data into UI text. The UI chrome is in the base language
@@ -368,7 +369,25 @@ export function describeEvent(
     case 'served':
       // The counter shows its own reactions.
       return null;
+    case 'cardsStarted':
+    case 'packOpened':
+      // The café and the shop show these themselves.
+      return null;
+    case 'cardsEnded':
+      return {
+        text: `Card game over: +${e.jetons} Jetons${e.refund > 0 ? ` and ${e.refund} money back for the win` : ''}`,
+        tone: e.won ? 'good' : 'info',
+      };
+    case 'prizeBought':
+      return { text: `Bought: ${prizeName(e.prize)}`, tone: 'info' };
+    case 'boostUsed':
+      return { text: `${prizeName(e.prize)} used`, tone: 'good' };
   }
+}
+
+/** A card game prize by its German name. */
+function prizeName(id: string): string {
+  return zooCardGame.prizes?.find((p) => p.id === id)?.name.target ?? id;
 }
 
 export const INCOME_LABELS: Readonly<Record<string, string>> = {

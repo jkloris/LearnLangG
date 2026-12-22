@@ -54,6 +54,17 @@ export * from './breeding/genetics.js';
 export * from './breeding/rules.js';
 export * from './breeding/husbandry.js';
 
+// card game (dungeon of word cards, custom decks, Jetons)
+export * from './cards/dungeon.js';
+export * from './cards/custom.js';
+export * from './cards/csv.js';
+export * from './cards/study.js';
+export * from './cards/rewards.js';
+export * from './cards/collectables.js';
+export * from './cards/schema.js';
+export * from './cards/app-words.js';
+export * from './cards/zoo-rules.js';
+
 // simulation
 export * from './game/balance.js';
 export * from './game/commands.js';

@@ -40,6 +40,7 @@ export const DEFAULT_WEAKNESS_SERVICE: WeaknessServiceConfig = {
     event: { due: 0.4, weak: 0.4, new: 0.2 },
     command: { due: 0.5, weak: 0.4, new: 0.1 },
     activity: { due: 0.4, weak: 0.5, new: 0.1 },
+    cards: { due: 0.4, weak: 0.4, new: 0.2 },
   },
 };
 
