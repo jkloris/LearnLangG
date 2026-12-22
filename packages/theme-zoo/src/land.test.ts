@@ -237,6 +237,56 @@ describe('ground and natural things anywhere', () => {
     expect(first(s.structures).items).toEqual([]);
   });
 
+  it('redraws a fence: growing costs the new cells, things keep their place', () => {
+    let s = ok(
+      applyAction(fresh(), { type: 'build', structure: 'gehege', x: 0, y: 0, outline: L }, ctx),
+    );
+    const uid = first(s.structures).uid;
+    s = ok(applyAction(s, { type: 'furnish', uid, item: 'baum', x: 26, y: 31 }, ctx));
+    s = ok(applyAction(s, { type: 'paint', uid, terrain: 'sand', cells: [{ x: 27, y: 31 }] }, ctx));
+    // the full 6×6 square: 9 more cells
+    const square = [
+      { x: 25, y: 30 },
+      { x: 31, y: 30 },
+      { x: 31, y: 36 },
+      { x: 25, y: 36 },
+    ];
+    const before = money(s);
+    s = ok(applyAction(s, { type: 'reshape', uid, outline: square }, ctx));
+    const home = first(s.structures);
+    expect(cellsOf(theme, home)).toHaveLength(36);
+    expect(before - money(s)).toBe(Math.round((2000 * 36) / 16) - Math.round((2000 * 27) / 16));
+    expect(home.items).toEqual([{ defId: 'baum', x: 1, y: 1 }]);
+    expect(groundShares(theme, home).sand).toBeCloseTo(1 / 36);
+    // smaller, moved right: free, and the tree (now outside) is gone
+    const small = [
+      { x: 27, y: 30 },
+      { x: 31, y: 30 },
+      { x: 31, y: 34 },
+      { x: 27, y: 34 },
+    ];
+    const paid = money(s);
+    s = ok(applyAction(s, { type: 'reshape', uid, outline: small }, ctx));
+    expect(money(s)).toBe(paid);
+    expect(first(s.structures)).toMatchObject({ x: 27, y: 30, w: 4, h: 4 });
+    expect(first(s.structures).items).toEqual([]);
+    expect(groundShares(theme, first(s.structures)).sand).toBeCloseTo(1 / 16);
+    // too small for its animals
+    for (let i = 0; i < 4; i++) {
+      s = ok(applyAction(s, { type: 'addAgent', agent: 'affe', homeUid: uid }, ctx));
+    }
+    const tiny = [
+      { x: 27, y: 30 },
+      { x: 30, y: 30 },
+      { x: 30, y: 33 },
+      { x: 27, y: 33 },
+    ];
+    expect(applyAction(s, { type: 'reshape', uid, outline: tiny }, ctx)).toEqual({
+      ok: false,
+      error: 'homeFull',
+    });
+  });
+
   it('natural things outside enclosures draw a few more visitors', () => {
     let base = fresh();
     base = ok(

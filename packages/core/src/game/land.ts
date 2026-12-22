@@ -167,6 +167,8 @@ function shiftAction(a: GameAction, dx: number, dy: number): GameAction {
       return { ...a, cells: a.cells.map(move) };
     case 'moveItem':
       return { ...a, from: move(a.from), to: move(a.to) };
+    case 'reshape':
+      return { ...a, outline: a.outline.map(move) };
     default:
       return a;
   }

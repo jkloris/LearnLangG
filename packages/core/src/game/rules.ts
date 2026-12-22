@@ -357,6 +357,8 @@ function run(sim: Sim, action: GameAction): ActionError | null {
     }
     case 'move':
       return move(sim, action);
+    case 'reshape':
+      return reshape(sim, action.uid, action.outline);
     case 'moveItem':
       return moveItem(sim, action.uid, action.from, action.to);
     case 'unfurnish': {
@@ -872,6 +874,55 @@ function move(sim: Sim, action: Extract<GameAction, { type: 'move' }>): ActionEr
   s.x = action.x;
   s.y = action.y;
   sim.events.push({ type: 'moved', uid: s.uid, resized });
+  return null;
+}
+
+/**
+ * A new fence for a drawn structure. Growing costs the extra area, shrinking
+ * gives nothing back, and a home can't get too small for its residents.
+ * Ground and furnishings keep their place on the map; what falls outside goes.
+ */
+function reshape(
+  sim: Sim,
+  uid: string,
+  outline: readonly { x: number; y: number }[],
+): ActionError | null {
+  const s = sim.state.structures.find((v) => v.uid === uid);
+  const def = s ? sim.structureDef(s) : undefined;
+  if (!s || !def?.outline || !s.outline) return 'unknown';
+  const problem = outlineProblem(sim.theme, def, outline);
+  if (problem) return problem;
+  if (!fits(sim.state, sim.theme, def, 0, 0, def.size, s.uid, outline)) return 'blocked';
+  const placed = placeOutline(outline);
+  const next: StructureInstance = { ...s, ...placed };
+  if (sim.occupants(s.uid).length > capacityOf(sim.theme, next)) return 'homeFull';
+  const before = costForCells(def, areaOf(sim.theme, s));
+  const after = costForCells(def, areaOf(sim.theme, next));
+  const cost = Object.fromEntries(
+    Object.keys(after).map((id) => [id, Math.max(0, (after[id] ?? 0) - (before[id] ?? 0))]),
+  );
+  if (!sim.canAfford(cost)) return 'cannotAfford';
+  sim.pay(cost);
+  const inside = new Set(cellsOf(sim.theme, next).map((c) => `${c.x},${c.y}`));
+  if (def.ground !== undefined) {
+    const old = groundOf(sim.theme, s);
+    const oldW = s.w ?? def.size.w;
+    const oldH = s.h ?? def.size.h;
+    next.ground = Array.from({ length: placed.w * placed.h }, (_, i) => {
+      const x = placed.x + (i % placed.w) - s.x;
+      const y = placed.y + Math.floor(i / placed.w) - s.y;
+      return x >= 0 && y >= 0 && x < oldW && y < oldH
+        ? (old[y * oldW + x] ?? def.ground ?? '')
+        : (def.ground ?? '');
+    });
+  }
+  if (s.items) {
+    next.items = s.items
+      .map((i) => ({ ...i, x: i.x + s.x - placed.x, y: i.y + s.y - placed.y }))
+      .filter((i) => inside.has(`${i.x + placed.x},${i.y + placed.y}`));
+  }
+  Object.assign(s, next);
+  sim.events.push({ type: 'moved', uid: s.uid, resized: true });
   return null;
 }
 

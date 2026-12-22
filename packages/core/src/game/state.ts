@@ -275,6 +275,15 @@ export const GameActionSchema = z.discriminatedUnion('type', [
     w: Int.positive().optional(),
     h: Int.positive().optional(),
   }),
+  /**
+   * A new fence for a drawn structure (map coordinates). Ground and
+   * furnishings keep their place on the map; what falls outside is dropped.
+   */
+  z.strictObject({
+    type: z.literal('reshape'),
+    uid: Uid,
+    outline: z.array(CellSchema).min(3),
+  }),
   /** Moves a furnishing to another free cell of the same habitat (map coordinates). */
   z.strictObject({
     type: z.literal('moveItem'),

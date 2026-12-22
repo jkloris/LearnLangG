@@ -46,6 +46,8 @@ export type Tool =
       readonly def: StructureDef;
       /** Continuing an unfinished fence. */
       readonly draftUid?: string;
+      /** A new fence for this existing structure (instead of building one). */
+      readonly reshape?: { readonly uid: string; readonly cells: number };
       readonly points?: readonly Cell[];
     }
   /** Paths: drag to lay a line of tiles. */
@@ -1485,7 +1487,7 @@ export class WorldScene extends Phaser.Scene {
         break;
       }
       case 'outline':
-        this.drawOutlineGhost(g, state, tool.def);
+        this.drawOutlineGhost(g, state, tool.def, tool.reshape?.uid);
         break;
       case 'arrange': {
         const home = state.structures.find((s) => s.uid === tool.uid);
@@ -1548,6 +1550,8 @@ export class WorldScene extends Phaser.Scene {
     g: Phaser.GameObjects.Graphics,
     state: GameState,
     def: StructureDef,
+    /** The enclosure being reshaped: its own cells are no obstacle. */
+    ignoreUid?: string,
   ): void {
     const posts = this.posts;
     const hover = this.hoverCorner;
@@ -1557,7 +1561,7 @@ export class WorldScene extends Phaser.Scene {
     const chain = closing || onLast ? posts : [...posts, hover];
     const bad = this.refused > 0 || (chain.length > 1 && selfIntersects(chain, closing));
     if (chain.length >= 3) {
-      const ok = !bad && fits(state, this.theme, def, 0, 0, def.size, undefined, chain);
+      const ok = !bad && fits(state, this.theme, def, 0, 0, def.size, ignoreUid, chain);
       g.fillStyle(ok ? 0xffffff : 0xd04040, 0.28);
       g.fillPoints(
         chain.map((c) => vec(c.x * TILE, c.y * TILE)),

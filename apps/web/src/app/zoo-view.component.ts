@@ -414,6 +414,16 @@ export function toolFor(def: StructureDef): Tool {
           >
             ✥ move
           </button>
+          @if (i.reshapable; as def) {
+            <button
+              type="button"
+              [class.on]="ui.tool()?.kind === 'outline'"
+              title="Draw a new fence. Growing costs the extra cells; ground and furnishings stay where they are."
+              (click)="useReshape(i.s, def)"
+            >
+              ✎ reshape
+            </button>
+          }
           @if (i.resizable; as def) {
             <button
               type="button"
@@ -620,6 +630,7 @@ export class ZooViewComponent {
           unlocked: state.unlocked.skins.includes(k.id),
         })),
       resizable: def.resizable && !s.outline ? def : undefined,
+      reshapable: def.outline && s.outline ? def : undefined,
       moveCost: formatCost(
         theme,
         Object.fromEntries(
@@ -693,13 +704,24 @@ export class ZooViewComponent {
         const posts = this.ui.posts();
         const limits = t.def.outline;
         const cells = posts.length >= 3 ? outlineCells(posts).inside.length : 0;
+        const price = (n: number): string => {
+          if (!t.reshape) return formatCost(theme, costForCells(t.def, n));
+          const now = costForCells(t.def, t.reshape.cells);
+          const extra = Object.fromEntries(
+            Object.entries(costForCells(t.def, n)).map(([id, v]) => [
+              id,
+              Math.max(0, v - (now[id] ?? 0)),
+            ]),
+          );
+          return n <= t.reshape.cells ? 'free' : `+${formatCost(theme, extra)}`;
+        };
         const stats =
           posts.length === 0
-            ? ''
+            ? t.reshape
+              ? `now ${t.reshape.cells} cells`
+              : ''
             : `${posts.length} posts` +
-              (cells > 0
-                ? ` · ${cells} cells · ${formatCost(theme, costForCells(t.def, cells))}`
-                : '') +
+              (cells > 0 ? ` · ${cells} cells · ${price(cells)}` : '') +
               (limits && cells > 0 && (cells < limits.minCells || cells > limits.maxCells)
                 ? ` (needs ${limits.minCells}–${limits.maxCells} cells)`
                 : '');
@@ -707,14 +729,21 @@ export class ZooViewComponent {
           ...base,
           before:
             posts.length === 0
-              ? 'Click the corners of the fence for'
+              ? t.reshape
+                ? 'Click the corners of the new fence for'
+                : 'Click the corners of the fence for'
               : posts.length < 3
                 ? 'Keep clicking corners for'
                 : 'Click the first post (gold ring) to close the fence of',
           name: this.name(t.def.itemId),
-          after: posts.length < 3 ? '— right click takes a post back.' : '',
+          after:
+            posts.length < 3
+              ? '— right click takes a post back.'
+              : t.reshape
+                ? '(things outside the new fence are removed)'
+                : '',
           undo: posts.length > 0,
-          save: posts.length >= 2,
+          save: posts.length >= 2 && !t.reshape,
           stats,
         };
       }
@@ -854,6 +883,16 @@ export class ZooViewComponent {
     });
   }
 
+  /** Draw a new fence for a drawn enclosure (it stays as it is until the new one is closed). */
+  useReshape(s: StructureInstance, def: StructureDef): void {
+    this.ui.setTool({
+      kind: 'outline',
+      def,
+      reshape: { uid: s.uid, cells: areaOf(this.game.theme, s) },
+      points: [],
+    });
+  }
+
   useResize(uid: string, def: StructureDef): void {
     this.ui.setTool({ kind: 'resize', uid, def });
   }
@@ -899,6 +938,14 @@ export class ZooViewComponent {
   async closeOutline(points: readonly Cell[]): Promise<void> {
     const t = this.ui.tool();
     if (t?.kind !== 'outline') return;
+    if (t.reshape) {
+      const uid = t.reshape.uid;
+      if (this.actions.reshape(uid, points)) {
+        this.ui.stopTool();
+        this.ui.selectStructure(uid);
+      }
+      return;
+    }
     const uid = await this.actions.buildOutline(t.def, points, t.draftUid);
     if (uid !== undefined) {
       this.ui.stopTool();

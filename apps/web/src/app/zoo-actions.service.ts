@@ -103,6 +103,15 @@ export class ZooActions {
     return r.ok ? r.state.structures.at(-1)?.uid : undefined;
   }
 
+  /** A new fence for a drawn enclosure. No quiz: it is already built. */
+  reshape(uid: string, points: readonly Cell[]): boolean {
+    return this.game.dispatch({
+      type: 'reshape',
+      uid,
+      outline: points.map((p) => ({ x: p.x, y: p.y })),
+    }).ok;
+  }
+
   /** Keeps an unfinished fence to go on with later. */
   saveDraft(def: StructureDef, points: readonly Cell[], uid?: string): boolean {
     if (points.length === 0) return false;
