@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import {
   MAIN_DECK,
   type CustomCard,
+  type Direction,
   type ImportPlan,
   type ImportRow,
   type ImportWarning,
@@ -17,6 +18,26 @@ const WARNING_TEXT: Readonly<Record<ImportWarning, string>> = {
   sameMeaning: 'another card means the same',
   long: 'a long German side',
 };
+
+type Level = 'any' | 'new' | 'weak' | 'learning' | 'strong';
+
+const LEVELS: readonly { id: Level; name: string; test: (m: number) => boolean }[] = [
+  { id: 'any', name: 'any mastery', test: () => true },
+  { id: 'new', name: 'not answered yet', test: () => false },
+  { id: 'weak', name: 'weak (under 50%)', test: (m) => m < 0.5 },
+  { id: 'learning', name: 'learning (50–80%)', test: (m) => m >= 0.5 && m < 0.8 },
+  { id: 'strong', name: 'strong (80% and more)', test: (m) => m >= 0.8 },
+];
+
+/** Lower case without accents, ß as ss: "Größe" and "grosse" find each other. */
+function fold(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/ß/gu, 'ss')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/gu, '')
+    .trim();
+}
 
 /** The player's own word cards: decks, adding, editing, CSV import and export. */
 @Component({
@@ -67,10 +88,38 @@ const WARNING_TEXT: Readonly<Record<ImportWarning, string>> = {
     <div class="tools">
       <input
         type="search"
-        placeholder="search"
+        placeholder="search German or English"
         [value]="search()"
         (input)="search.set($any($event.target).value)"
       />
+      <label class="scope">
+        <input
+          type="checkbox"
+          [checked]="allDecks()"
+          (change)="allDecks.set($any($event.target).checked)"
+        />
+        all decks
+      </label>
+      <select
+        aria-label="Filter by mastery"
+        [value]="level()"
+        (change)="level.set($any($event.target).value)"
+      >
+        @for (l of levels; track l.id) {
+          <option [value]="l.id">{{ l.name }}</option>
+        }
+      </select>
+      @if (level() !== 'any') {
+        <select
+          aria-label="Mastery of which direction"
+          [value]="side()"
+          (change)="side.set($any($event.target).value)"
+        >
+          <option value="either">weaker direction</option>
+          <option value="toTarget">into German</option>
+          <option value="fromTarget">into English</option>
+        </select>
+      }
       <label class="file">
         Import CSV…
         <input type="file" accept=".csv,.txt,text/csv" (change)="pickFile($event)" />
@@ -120,36 +169,55 @@ const WARNING_TEXT: Readonly<Record<ImportWarning, string>> = {
       </div>
     }
 
+    <p class="count muted">
+      {{ matching().length }} {{ matching().length === 1 ? 'card' : 'cards' }}
+      {{ allDecks() ? 'in all decks' : 'in this deck' }}
+    </p>
     <div class="list">
       @for (c of shown(); track c.id) {
         @if (editing() === c.id) {
-          <form class="card edit" (submit)="$event.preventDefault(); saveEdit(c)">
+          <form class="edit" (submit)="$event.preventDefault(); saveEdit(c)">
             <input
               class="de"
+              aria-label="Deutsch"
               [value]="editTarget()"
               (input)="editTarget.set($any($event.target).value)"
             />
-            <input [value]="editBase()" (input)="editBase.set($any($event.target).value)" />
-            <select [value]="editDeck()" (change)="editDeck.set($any($event.target).value)">
-              @for (d of cards.decks(); track d.id) {
-                <option [value]="d.id">{{ d.name }}</option>
-              }
-            </select>
-            <button type="submit">Save</button>
-            <button type="button" (click)="editing.set(undefined)">Cancel</button>
-            <button type="button" class="danger" (click)="remove(c)">Delete</button>
+            <input
+              aria-label="English"
+              [value]="editBase()"
+              (input)="editBase.set($any($event.target).value)"
+            />
+            <div class="edit-bar">
+              <select
+                aria-label="Deck"
+                [value]="editDeck()"
+                (change)="editDeck.set($any($event.target).value)"
+              >
+                @for (d of cards.decks(); track d.id) {
+                  <option [value]="d.id">{{ d.name }}</option>
+                }
+              </select>
+              <button type="submit" class="primary">Save</button>
+              <button type="button" (click)="editing.set(undefined)">Cancel</button>
+              <button type="button" class="danger" (click)="remove(c)">Delete</button>
+            </div>
           </form>
         } @else {
           <button type="button" class="card" (click)="edit(c)">
             <span class="de">{{ c.target }}</span>
             <span class="muted">{{ c.base }}</span>
             <span class="m" title="Mastery: into German / into English">
-              {{ pct(c, 'toTarget') }} · {{ pct(c, 'fromTarget') }}
+              {{ pct(c.id, 'toTarget') }} · {{ pct(c.id, 'fromTarget') }}
             </span>
           </button>
         }
       } @empty {
-        <p class="muted">No cards here yet. Add some above or import a CSV (columns de;en).</p>
+        @if (search() || level() !== 'any') {
+          <p class="muted">No cards match.</p>
+        } @else {
+          <p class="muted">No cards here yet. Add some above or import a CSV (columns de;en).</p>
+        }
       }
       @if (more() > 0) {
         <p class="muted">… and {{ more() }} more (search to narrow down)</p>
@@ -187,10 +255,29 @@ const WARNING_TEXT: Readonly<Record<ImportWarning, string>> = {
     }
     .add input {
       flex: 1;
-      min-width: 12rem;
+      min-width: min(12rem, 100%);
     }
     .tools {
       margin-top: 0.5rem;
+    }
+    .tools input[type='search'] {
+      flex: 1;
+      min-width: 10rem;
+    }
+    .scope {
+      display: inline-flex;
+      flex: none;
+      gap: 0.3rem;
+      align-items: center;
+      white-space: nowrap;
+    }
+    .scope input {
+      min-width: 0;
+      margin: 0;
+    }
+    .count {
+      margin: 0.5rem 0 0;
+      font-size: 0.85rem;
     }
     .file {
       cursor: pointer;
@@ -236,7 +323,7 @@ const WARNING_TEXT: Readonly<Record<ImportWarning, string>> = {
       color: #999;
     }
     .list {
-      margin-top: 0.75rem;
+      margin-top: 0.25rem;
       display: flex;
       flex-direction: column;
       gap: 0.25rem;
@@ -249,9 +336,45 @@ const WARNING_TEXT: Readonly<Record<ImportWarning, string>> = {
       gap: 0.5rem;
       text-align: left;
       align-items: baseline;
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
-    .card.edit {
-      grid-template-columns: 1fr 1.5fr auto auto auto auto;
+    .edit {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      padding: 0.5rem;
+      border: 2px solid var(--accent);
+      border-radius: 8px;
+    }
+    .edit input {
+      width: 100%;
+      box-sizing: border-box;
+    }
+    .edit-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      align-items: center;
+    }
+    .edit-bar select {
+      flex: 1;
+      min-width: 7rem;
+    }
+    @media (max-width: 640px) {
+      .card {
+        grid-template-columns: 1fr auto;
+      }
+      .card .muted {
+        grid-column: 1 / -1;
+        grid-row: 2;
+      }
+      .row {
+        grid-template-columns: 2rem 1fr 1fr;
+      }
+      .row .what {
+        grid-column: 2 / -1;
+      }
     }
     .m {
       font-size: 0.8rem;
@@ -273,6 +396,10 @@ export class CardsManagerComponent {
   readonly base = signal('');
   readonly note = signal('');
   readonly search = signal('');
+  readonly allDecks = signal(false);
+  readonly level = signal<Level>('any');
+  readonly side = signal<'either' | Direction>('either');
+  readonly levels = LEVELS;
 
   readonly plan = signal<ImportPlan | undefined>(undefined);
   readonly fileName = signal('');
@@ -283,12 +410,40 @@ export class CardsManagerComponent {
   readonly editBase = signal('');
   readonly editDeck = signal(MAIN_DECK);
 
-  private readonly matching = computed(() => {
-    const q = this.search().trim().toLowerCase();
+  /** Mastery of every card, per direction (null: never answered). */
+  private readonly masteries = computed(() => {
+    const memory = this.cards.memory();
+    const out = new Map<string, Record<Direction, number | null>>();
+    for (const s of this.cards.study()) {
+      const of = (d: Direction) =>
+        memory[`${s.card.id}|${d}`] === undefined ? null : this.cards.mastery(s, d);
+      out.set(s.card.id, { toTarget: of('toTarget'), fromTarget: of('fromTarget') });
+    }
+    return out;
+  });
+
+  readonly matching = computed(() => {
+    const words = fold(this.search()).split(/\s+/u).filter(Boolean);
+    const level = LEVELS.find((l) => l.id === this.level());
+    const side = this.side();
+    const masteries = this.masteries();
     return this.cards
       .cards()
-      .filter((c) => (q ? true : c.deckId === this.deck()))
-      .filter((c) => !q || c.target.toLowerCase().includes(q) || c.base.toLowerCase().includes(q))
+      .filter((c) => this.allDecks() || c.deckId === this.deck())
+      .filter((c) => {
+        if (words.length === 0) return true;
+        const text = fold(`${c.target} ${c.base}`);
+        return words.every((w) => text.includes(w));
+      })
+      .filter((c) => {
+        if (!level || level.id === 'any') return true;
+        const m = masteries.get(c.id);
+        if (!m) return false;
+        const values = side === 'either' ? [m.toTarget, m.fromTarget] : [m[side]];
+        if (level.id === 'new') return values.some((v) => v === null);
+        const known = values.map((v) => v ?? 0);
+        return level.test(Math.min(...known));
+      })
       .sort((a, b) => a.target.localeCompare(b.target, 'de'));
   });
 
@@ -357,9 +512,9 @@ export class CardsManagerComponent {
     this.editing.set(undefined);
   }
 
-  pct(c: CustomCard, direction: 'toTarget' | 'fromTarget'): string {
-    const study = this.cards.study().find((s) => s.card.id === c.id);
-    return study ? `${Math.round(this.cards.mastery(study, direction) * 100)}%` : '–';
+  pct(id: string, direction: Direction): string {
+    const m = this.masteries().get(id)?.[direction];
+    return m === undefined || m === null ? 'new' : `${Math.round(m * 100)}%`;
   }
 
   async pickFile(event: Event): Promise<void> {

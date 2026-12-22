@@ -291,7 +291,7 @@ const MODE_NAMES: Readonly<Record<AnswerMode, string>> = {
                       type="button"
                       class="card"
                       [class.open]="question()?.card?.id === c.id"
-                      [disabled]="!!question() && question()?.card?.id !== c.id"
+                      [disabled]="!!answered() && question()?.card?.id !== c.id"
                       [style.color]="suitColor(c)"
                       (click)="ask(c)"
                     >
@@ -725,11 +725,19 @@ const MODE_NAMES: Readonly<Record<AnswerMode, string>> = {
     }
     .options {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
       gap: 0.4rem;
     }
     .options button {
       text-align: left;
+      min-width: 0;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      hyphens: auto;
+      line-height: 1.25;
+    }
+    .question .prompt strong {
+      overflow-wrap: anywhere;
     }
     .typed {
       display: flex;
@@ -737,6 +745,7 @@ const MODE_NAMES: Readonly<Record<AnswerMode, string>> = {
     }
     .typed input {
       flex: 1;
+      min-width: 0;
       font-size: 1.05rem;
     }
     .reveal {
@@ -776,6 +785,15 @@ const MODE_NAMES: Readonly<Record<AnswerMode, string>> = {
       .card {
         width: 6.2rem;
         height: 9rem;
+      }
+      .options {
+        grid-template-columns: 1fr;
+      }
+      .table {
+        padding: 0.5rem;
+      }
+      .question {
+        padding: 0.5rem;
       }
     }
   `,
@@ -936,9 +954,11 @@ export class CafeComponent implements OnInit {
   }
 
   /** Opens the question of a room card. */
+  /** Opens a card's question; another unanswered one is put back first. */
   ask(card: PlayingCard): void {
     const word = this.words().get(card.id);
-    if (!word || this.question()) return;
+    if (!word || this.answered() || this.question()?.card.id === card.id) return;
+    this.closeQuestion();
     this.message.set('');
     this.question.set(this.makeQuestion(card, word));
   }
@@ -1003,7 +1023,7 @@ export class CafeComponent implements OnInit {
   }
 
   /** Plays the open card with its answer. */
-  play(useWeapon: boolean): void {
+  play(useWeapon: boolean, note = ''): void {
     const q = this.question();
     const a = this.answered();
     const d = this.dungeon();
@@ -1017,7 +1037,7 @@ export class CafeComponent implements OnInit {
     }
     this.answers.push(a.known);
     this.played.push(q.word);
-    this.message.set(this.effectText(q.card, result.effect));
+    this.message.set([note, this.effectText(q.card, result.effect)].filter(Boolean).join(' '));
     const roomBefore = d.stats.rooms;
     this.closeQuestion();
     this.setDungeon(result.state);
@@ -1161,7 +1181,8 @@ export class CafeComponent implements OnInit {
     this.hidden.set([]);
     this.synonym.set('');
     this.typed.set('');
-    this.revealed.set(false);
+    // Checking yourself shows the solution at once: the player says whether they knew it.
+    this.revealed.set(this.mode() === 'self');
     if (fresh) this.hint.set('');
     const started = performance.now();
     if (isAppCard(word.study.card.id)) {
@@ -1213,13 +1234,16 @@ export class CafeComponent implements OnInit {
     this.setAnswer(q, known, note);
   }
 
+  /**
+   * Shows the answer. A right one with nothing to decide (no usable weapon
+   * against a monster) plays the card at once.
+   */
   private setAnswer(q: Question, known: boolean, text: string): void {
-    this.answered.set({
-      known,
-      text,
-      solution: this.solutionText(q.word),
-      retry: !known,
-    });
+    if (this.question() !== q) return;
+    const solution = this.solutionText(q.word);
+    this.answered.set({ known, text, solution, retry: !known });
+    const choice = q.card.role === 'monster' && !!this.dungeon()?.weapon && this.weaponOk(q.card);
+    if (known && !choice) this.play(false, `Right: ${solution}${text ? ` (${text})` : ''}.`);
   }
 
   private closeQuestion(): void {
