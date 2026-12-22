@@ -559,6 +559,11 @@ const MODE_NAMES: Readonly<Record<AnswerMode, string>> = {
       gap: 0.25rem;
       min-width: 11rem;
     }
+    fieldset label {
+      display: flex;
+      gap: 0.4rem;
+      align-items: center;
+    }
     .rules {
       margin-top: 0.75rem;
     }
