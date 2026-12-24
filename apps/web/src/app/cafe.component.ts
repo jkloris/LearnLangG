@@ -1,27 +1,31 @@
 import { Component, computed, inject, signal, type OnInit } from '@angular/core';
 import {
   avoidRoom,
-  buildDeck,
   canAvoid,
   cardsLeft,
   chooseOptions,
   createRng,
+  DUNGEON_RULES,
   drawCards,
   gradeTyped,
   isAppCard,
   appItemId,
   itemId,
+  JOKER_SUIT,
   newDungeon,
   playCard,
   prompt,
   ratingOf,
   solution,
   streakRuns,
+  variantDeck,
+  weaponIsChosen,
   weaponWorks,
   type AnswerMode,
   type CardGamePack,
   type Direction,
   type DungeonState,
+  type DungeonVariant,
   type Exercise,
   type GameReward,
   type PlayEffect,
@@ -85,6 +89,11 @@ const POINT_NAMES: Readonly<Record<PointReason, string>> = {
   health: 'Health left',
 };
 
+const VARIANT_NAMES: Readonly<Record<DungeonVariant, string>> = {
+  scoundrel: 'Scoundrel',
+  donsol: 'Donsol',
+};
+
 const MODE_NAMES: Readonly<Record<AnswerMode, string>> = {
   choose: 'Choose',
   type: 'Type',
@@ -130,6 +139,20 @@ const MODE_NAMES: Readonly<Record<AnswerMode, string>> = {
             <app-cards-manager />
           } @else {
             <div class="setup">
+              <fieldset>
+                <legend>Game</legend>
+                @for (v of variants; track v) {
+                  <label>
+                    <input
+                      type="radio"
+                      name="variant"
+                      [checked]="variant() === v"
+                      (change)="variant.set(v)"
+                    />
+                    {{ variantNames[v] }}
+                  </label>
+                }
+              </fieldset>
               <fieldset>
                 <legend>Decks</legend>
                 <label>
@@ -200,27 +223,56 @@ const MODE_NAMES: Readonly<Record<AnswerMode, string>> = {
               </fieldset>
             </div>
             <details class="rules">
-              <summary>How to play</summary>
-              <p>
-                Each room deals four cards; play three of them, the fourth stays for the next room.
-                Every card carries a word: answer it to use the card.
-              </p>
-              <ul>
-                <li>
-                  <b>♠ ♣ monsters</b> hit you for their value (Bube 11, Dame 12, König 13, Ass 14).
-                </li>
-                <li>
-                  <b>♦ weapons</b> take the place of your old one and soften blows by their value. A
-                  used weapon only kills monsters <i>weaker</i> than its last kill.
-                </li>
-                <li><b>♥ potions</b> heal, one per room (a second is wasted).</li>
-                <li>
-                  A wrong answer loses a weapon or potion; a monster is then fought barehanded.
-                </li>
-                <li>
-                  You may run from a room (its cards go under the deck), but not twice in a row.
-                </li>
-              </ul>
+              <summary>How to play {{ variantNames[variant()] }}</summary>
+              @if (variant() === 'donsol') {
+                <p>
+                  Each room deals four cards; play all of them to move on. Every card carries a
+                  word: answer it to use the card.
+                </p>
+                <ul>
+                  <li>
+                    <b>♠ ♣ monsters</b> hit you for their value (Bube 11, Dame 13, König 15, Ass
+                    17); <b>★ jokers</b> hit for 21.
+                  </li>
+                  <li>
+                    <b>♦ shields</b> replace your old one and block by themselves, softening blows
+                    by their value (faces 11). A used shield only holds against monsters
+                    <i>weaker</i> than its last block: one as strong or stronger breaks it and hits
+                    in full.
+                  </li>
+                  <li>
+                    <b>♥ potions</b> heal their value (faces 11), up to 21. A potion right after
+                    another makes you sick and heals nothing.
+                  </li>
+                  <li>A wrong answer loses a shield or potion; a monster then hits in full.</li>
+                  <li>
+                    You may run from a room (its cards are shuffled back into the deck), but not
+                    twice in a row, unless its monsters are already beaten.
+                  </li>
+                </ul>
+              } @else {
+                <p>
+                  Each room deals four cards; play three of them, the fourth stays for the next
+                  room. Every card carries a word: answer it to use the card.
+                </p>
+                <ul>
+                  <li>
+                    <b>♠ ♣ monsters</b> hit you for their value (Bube 11, Dame 12, König 13, Ass
+                    14).
+                  </li>
+                  <li>
+                    <b>♦ weapons</b> take the place of your old one and soften blows by their value.
+                    A used weapon only kills monsters <i>weaker</i> than its last kill.
+                  </li>
+                  <li><b>♥ potions</b> heal, one per room (a second is wasted).</li>
+                  <li>
+                    A wrong answer loses a weapon or potion; a monster is then fought barehanded.
+                  </li>
+                  <li>
+                    You may run from a room (its cards go under the deck), but not twice in a row.
+                  </li>
+                </ul>
+              }
               <p>
                 Clear the deck to win. Jetons come from rooms, clean fights, streaks and learning.
               </p>
@@ -297,7 +349,7 @@ const MODE_NAMES: Readonly<Record<AnswerMode, string>> = {
                     >
                       <span class="corner">{{ rankName(c) }}<br />{{ suitSymbol(c) }}</span>
                       <span class="big">{{ suitSymbol(c) }}</span>
-                      <span class="role">{{ roleName(c) }} {{ c.rank }}</span>
+                      <span class="role">{{ roleName(c) }} {{ c.value }}</span>
                       <span class="word de">{{ wordPrompt(c) }}</span>
                     </button>
                   }
@@ -307,7 +359,7 @@ const MODE_NAMES: Readonly<Record<AnswerMode, string>> = {
                   @if (d.weapon; as w) {
                     <div class="card mini" [style.color]="suitColor(w.card)">
                       {{ rankName(w.card) }} {{ suitSymbol(w.card) }}
-                      <small>weapon</small>
+                      <small>{{ weaponWord() }} {{ w.card.value }}</small>
                     </div>
                     <div class="slain">
                       @for (m of w.slain; track m.id) {
@@ -318,11 +370,12 @@ const MODE_NAMES: Readonly<Record<AnswerMode, string>> = {
                     </div>
                     @if (w.slain.length > 0) {
                       <small class="muted"
-                        >kills below {{ w.slain[w.slain.length - 1]?.rank }}</small
+                        >{{ weaponChosen() ? 'kills' : 'blocks' }} below
+                        {{ w.slain[w.slain.length - 1]?.value }}</small
                       >
                     }
                   } @else {
-                    <small class="muted">no weapon</small>
+                    <small class="muted">no {{ weaponWord() }}</small>
                   }
                 </div>
               </div>
@@ -355,7 +408,7 @@ const MODE_NAMES: Readonly<Record<AnswerMode, string>> = {
                           Zweite Chance (×{{ owned('zweite-chance') }})
                         </button>
                       }
-                      @if (a.known && q.card.role === 'monster' && d.weapon) {
+                      @if (a.known && q.card.role === 'monster' && d.weapon && weaponChosen()) {
                         @if (weaponOk(q.card)) {
                           <button type="button" class="primary" appFocus (click)="play(true)">
                             Fight with the weapon
@@ -440,8 +493,10 @@ const MODE_NAMES: Readonly<Record<AnswerMode, string>> = {
                   <span class="muted">
                     @if (d.played === 0) {
                       Pick a card, or run from the room.
-                    } @else {
+                    } @else if (d.rules.variant === 'scoundrel') {
                       {{ d.rules.playsPerRoom - d.played }} more to play in this room.
+                    } @else {
+                      {{ d.room.length }} more to play in this room.
                     }
                   </span>
                   <button type="button" [disabled]="!avoidable()" (click)="avoid()">
@@ -469,7 +524,7 @@ const MODE_NAMES: Readonly<Record<AnswerMode, string>> = {
                 <table>
                   @for (l of r.lines; track l.reason) {
                     <tr>
-                      <td>{{ pointNames[l.reason] }}</td>
+                      <td>{{ pointName(l.reason) }}</td>
                       <td>×{{ l.count }}</td>
                       <td>{{ l.points }} pts</td>
                     </tr>
@@ -812,11 +867,17 @@ export class CafeComponent implements OnInit {
   readonly appDeck = APP_DECK;
   readonly modes: readonly AnswerMode[] = ['choose', 'type', 'self'];
   readonly modeNames = MODE_NAMES;
-  readonly pointNames = POINT_NAMES;
+  readonly variants: readonly DungeonVariant[] = ['scoundrel', 'donsol'];
+  readonly variantNames = VARIANT_NAMES;
+  pointName(reason: PointReason): string {
+    if (reason === 'perfectKill' && !this.weaponChosen()) return 'Clean shield blocks';
+    return POINT_NAMES[reason];
+  }
   readonly cardsLeft = cardsLeft;
 
   readonly tab = signal<'play' | 'words'>('play');
   readonly phase = signal<'setup' | 'play' | 'end'>('setup');
+  readonly variant = signal<DungeonVariant>('scoundrel');
   readonly chosen = signal<readonly string[]>([APP_DECK]);
   readonly mode = signal<AnswerMode>('choose');
   readonly direction = signal<DirectionChoice>('toTarget');
@@ -891,6 +952,10 @@ export class CafeComponent implements OnInit {
       .filter((p) => p.count > 0);
   });
 
+  /** Scoundrel's weapon is used by choice; Donsol's shield blocks by itself. */
+  readonly weaponChosen = computed(() => weaponIsChosen(DUNGEON_RULES[this.variant()]));
+  readonly weaponWord = computed(() => (this.weaponChosen() ? 'weapon' : 'shield'));
+
   readonly avoidable = computed(() => {
     const d = this.dungeon();
     return !!d && !this.question() && canAvoid(d);
@@ -924,7 +989,8 @@ export class CafeComponent implements OnInit {
     this.peek.set(undefined);
     this.message.set('');
     this.closeQuestion();
-    this.setDungeon(newDungeon(buildDeck(pack.suits), this.rng));
+    const variant = this.variant();
+    this.setDungeon(newDungeon(variantDeck(pack.suits, variant), this.rng, DUNGEON_RULES[variant]));
     this.phase.set('play');
   }
 
@@ -951,9 +1017,13 @@ export class CafeComponent implements OnInit {
   avoid(): void {
     const d = this.dungeon();
     if (!d) return;
-    const result = avoidRoom(d);
+    const result = avoidRoom(d, this.rng);
     if (!result.ok) return;
-    this.message.set('You slip out; the room goes under the deck.');
+    this.message.set(
+      d.rules.variant === 'donsol'
+        ? 'You slip out; the room is shuffled back into the deck.'
+        : 'You slip out; the room goes under the deck.',
+    );
     this.peek.set(undefined);
     this.setDungeon(result.state);
   }
@@ -1111,8 +1181,10 @@ export class CafeComponent implements OnInit {
 
   // ------------------------------------------------------------ display
 
-  suitOf(c: PlayingCard) {
-    return this.pack()?.suits.find((s) => s.id === c.suit);
+  suitOf(c: PlayingCard): { readonly symbol: string; readonly color: string } | undefined {
+    const pack = this.pack();
+    if (c.suit === JOKER_SUIT) return pack?.joker;
+    return pack?.suits.find((s) => s.id === c.suit);
   }
 
   suitSymbol(c: PlayingCard): string {
@@ -1124,12 +1196,14 @@ export class CafeComponent implements OnInit {
   }
 
   rankName(c: PlayingCard): string {
-    const name = this.pack()?.rankNames[String(c.rank)];
+    const pack = this.pack();
+    const name = c.suit === JOKER_SUIT ? pack?.joker.name : pack?.rankNames[String(c.rank)];
     return name ? name.charAt(0) : String(c.rank);
   }
 
   roleName(c: PlayingCard): string {
-    return c.role === 'monster' ? 'Monster' : c.role === 'weapon' ? 'Waffe' : 'Trank';
+    if (c.role === 'weapon') return this.weaponChosen() ? 'Waffe' : 'Schild';
+    return c.role === 'monster' ? 'Monster' : 'Trank';
   }
 
   wordPrompt(c: PlayingCard): string {
@@ -1147,8 +1221,9 @@ export class CafeComponent implements OnInit {
 
   playLabel(card: PlayingCard, known: boolean): string {
     if (card.role === 'monster') return known ? 'Fight' : 'Take the blow';
-    if (!known) return card.role === 'weapon' ? 'The weapon breaks' : 'The potion spills';
-    return card.role === 'weapon' ? 'Take the weapon' : 'Drink';
+    if (!known)
+      return card.role === 'weapon' ? `The ${this.weaponWord()} is lost` : 'The potion spills';
+    return card.role === 'weapon' ? `Take the ${this.weaponWord()}` : 'Drink';
   }
 
   // ------------------------------------------------------------ internals
@@ -1247,7 +1322,11 @@ export class CafeComponent implements OnInit {
     if (this.question() !== q) return;
     const solution = this.solutionText(q.word);
     this.answered.set({ known, text, solution, retry: !known });
-    const choice = q.card.role === 'monster' && !!this.dungeon()?.weapon && this.weaponOk(q.card);
+    const choice =
+      this.weaponChosen() &&
+      q.card.role === 'monster' &&
+      !!this.dungeon()?.weapon &&
+      this.weaponOk(q.card);
     if (known && !choice) this.play(false, `Right: ${solution}${text ? ` (${text})` : ''}.`);
   }
 
@@ -1265,20 +1344,23 @@ export class CafeComponent implements OnInit {
     if (!effect) return '';
     switch (effect.kind) {
       case 'fight':
+        if (effect.broke) return `The shield breaks: −${effect.damage} ♥`;
         return effect.damage === 0
           ? `The ${this.rankName(card)}${this.suitSymbol(card)} falls without a scratch.`
-          : `${effect.withWeapon ? 'With the weapon' : 'Barehanded'}: −${effect.damage} ♥`;
+          : `${effect.withWeapon ? `With the ${this.weaponWord()}` : 'Barehanded'}: −${effect.damage} ♥`;
       case 'equip':
-        return `New weapon: ${card.rank}.`;
+        return `New ${this.weaponWord()}: ${card.value}.`;
       case 'heal':
         return `+${effect.amount} ♥`;
       case 'wasted':
-        return 'Only one potion works per room — this one did nothing.';
+        return this.weaponChosen()
+          ? 'Only one potion works per room — this one did nothing.'
+          : 'Two potions in a row make you sick — this one did nothing.';
       case 'lost':
         return card.role === 'monster'
           ? 'Unknown word: you fight it barehanded.'
           : card.role === 'weapon'
-            ? 'Unknown word: the weapon is lost.'
+            ? `Unknown word: the ${this.weaponWord()} is lost.`
             : 'Unknown word: the potion is lost.';
       default: {
         const exhaustive: never = effect;

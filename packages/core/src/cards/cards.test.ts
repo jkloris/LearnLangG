@@ -6,9 +6,11 @@ import {
   avoidRoom,
   buildDeck,
   canAvoid,
+  DONSOL_RULES,
   dungeonScore,
   newDungeon,
   playCard,
+  variantDeck,
   weaponWorks,
   type DungeonState,
   type PlayingCard,
@@ -37,9 +39,16 @@ import {
 /** Deals the cards in the given order. */
 const inOrder: Rng = { ...createRng(1), shuffle: (items) => [...items] };
 
-const m = (rank: number): PlayingCard => ({ id: `m${rank}`, suit: 'm', rank, role: 'monster' });
-const w = (rank: number): PlayingCard => ({ id: `w${rank}`, suit: 'w', rank, role: 'weapon' });
-const p = (rank: number): PlayingCard => ({ id: `p${rank}`, suit: 'p', rank, role: 'potion' });
+const playing = (role: PlayingCard['role'], rank: number, tag = ''): PlayingCard => ({
+  id: `${role.charAt(0)}${rank}${tag}`,
+  suit: role.charAt(0),
+  rank,
+  value: rank,
+  role,
+});
+const m = (rank: number, tag = ''): PlayingCard => playing('monster', rank, tag);
+const w = (rank: number, tag = ''): PlayingCard => playing('weapon', rank, tag);
+const p = (rank: number, tag = ''): PlayingCard => playing('potion', rank, tag);
 
 function play(state: DungeonState, id: string, known = true, useWeapon = false): DungeonState {
   const r = playCard(state, id, { known, useWeapon });
@@ -93,7 +102,7 @@ describe('dungeon', () => {
 
   it('avoids a room, but not two in a row', () => {
     const s = newDungeon([m(14), m(13), m(12), m(11), p(2), p(3), p(4), p(5)], inOrder);
-    const r = avoidRoom(s);
+    const r = avoidRoom(s, inOrder);
     if (!r.ok) throw new Error(r.error);
     expect(r.state.room.map((c) => c.id)).toEqual(['p2', 'p3', 'p4', 'p5']);
     expect(canAvoid(r.state)).toBe(false);
@@ -114,6 +123,68 @@ describe('dungeon', () => {
     s = play(s, 'm13');
     expect(s.status).toBe('lost');
     expect(dungeonScore(s)).toBe(-7 - 9);
+  });
+});
+
+describe('donsol', () => {
+  const donsol = (cards: PlayingCard[]) => newDungeon(cards, inOrder, DONSOL_RULES);
+
+  it('plays a 54-card deck: faces count 11 (red) or 11/13/15/17, jokers 21', () => {
+    const suits = [
+      { id: 'pik', role: 'monster', ranks: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] },
+      { id: 'kreuz', role: 'monster', ranks: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] },
+      { id: 'karo', role: 'weapon', ranks: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] },
+      { id: 'herz', role: 'potion', ranks: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] },
+    ] as const;
+    const deck = variantDeck(suits, 'donsol');
+    expect(deck).toHaveLength(54);
+    const value = (id: string) => deck.find((c) => c.id === id)?.value;
+    expect([value('pik-11'), value('pik-12'), value('pik-13'), value('pik-14')]).toEqual([
+      11, 13, 15, 17,
+    ]);
+    expect([value('herz-12'), value('karo-14'), value('joker-2')]).toEqual([11, 11, 21]);
+    expect(variantDeck(suits, 'scoundrel')).toHaveLength(44);
+  });
+
+  it('plays every card of a room; the shield blocks by itself, then breaks', () => {
+    let s = donsol([w(6), m(9), m(4), m(4, 'b'), m(5), m(2), m(2, 'b'), m(2, 'c')]);
+    expect(s.health).toBe(21);
+    s = play(s, 'w6');
+    s = play(s, 'm9');
+    expect(s.health).toBe(18);
+    s = play(s, 'm4');
+    expect(s.stats.perfectKills).toBe(1);
+    expect(s.room).toHaveLength(1);
+    // A 4 again: not weaker than the last block, so the shield breaks.
+    const r = playCard(s, 'm4b', { known: true });
+    if (!r.ok) throw new Error(r.error);
+    expect(r.effect).toEqual({ kind: 'fight', damage: 4, withWeapon: false, broke: true });
+    expect(r.state.weapon).toBeUndefined();
+    expect(r.state.health).toBe(14);
+    expect(r.state.room.map((c) => c.id)).toEqual(['m5', 'm2', 'm2b', 'm2c']);
+  });
+
+  it('heals nothing from a potion right after another', () => {
+    let s = donsol([m(10), p(5), p(4), m(2), p(3), m(2, 'b'), m(2, 'c'), m(2, 'd')]);
+    s = play(s, 'm10');
+    s = play(s, 'p5');
+    s = play(s, 'p4');
+    expect(s.health).toBe(16);
+    s = play(s, 'm2');
+    s = play(s, 'p3');
+    expect(s.health).toBe(17);
+  });
+
+  it('flees a room, not two in a row, unless its monsters are gone', () => {
+    const deck = [m(9), p(2), m(8), m(7), m(2), w(3), p(4), p(5), m(3), m(4)];
+    const r = avoidRoom(donsol(deck), inOrder);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.state.room.map((c) => c.id)).toEqual(['m2', 'w3', 'p4', 'p5']);
+    expect(canAvoid(r.state)).toBe(false);
+    const cleared = play(r.state, 'm2');
+    expect(canAvoid(cleared)).toBe(true);
+    const again = avoidRoom(cleared, inOrder);
+    expect(again.ok && again.state.room.map((c) => c.id)).toEqual(['m3', 'm4', 'm9', 'p2']);
   });
 });
 

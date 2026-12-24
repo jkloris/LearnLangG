@@ -100,6 +100,8 @@ export const CardGamePackSchema = z.strictObject({
   suits: z.array(CardSuitSchema).min(1),
   /** Names of ranks that are not plain numbers: `{ 11: 'Bube' }`. */
   rankNames: z.record(z.string(), Text).default({}),
+  /** How the jokers look (Donsol plays with two). */
+  joker: z.strictObject({ name: Text, symbol: Text, color: z.string().min(1) }),
   sleeves: SleeveCatalogSchema,
   /** Creatures (agent ids) with stickers. */
   stickers: z.array(Id).default([]),

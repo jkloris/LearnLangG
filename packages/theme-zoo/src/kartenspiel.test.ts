@@ -13,6 +13,7 @@ import {
   sentenceWords,
   sleeveParts,
   sleeveCount,
+  variantDeck,
   type GameState,
 } from '@sprachzoo/core';
 import { describe, expect, it } from 'vitest';
@@ -44,8 +45,9 @@ async function richGame(jetons: number): Promise<Game> {
 }
 
 describe('card game content', () => {
-  it('is a valid pack: the deck has 44 cards, the prizes have sentences', () => {
-    expect(buildDeck(pack.suits)).toHaveLength(44);
+  it('is a valid pack: 44 cards for Scoundrel, 54 for Donsol; the prizes have sentences', () => {
+    expect(variantDeck(pack.suits, 'scoundrel')).toHaveLength(44);
+    expect(variantDeck(pack.suits, 'donsol')).toHaveLength(54);
     for (const p of pack.prizes) {
       const boost = !['hint', 'peek', 'secondChance'].includes(p.effect.kind);
       expect(p.phrasings.length > 0, p.id).toBe(boost);

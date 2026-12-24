@@ -77,7 +77,7 @@ export const kartenspiel: CardGamePackInput = {
       name: 'Karo',
       symbol: '♦',
       color: '#c8312f',
-      ranks: [2, 3, 4, 5, 6, 7, 8, 9, 10],
+      ranks: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
     },
     {
       id: 'herz',
@@ -85,10 +85,11 @@ export const kartenspiel: CardGamePackInput = {
       name: 'Herz',
       symbol: '♥',
       color: '#c8312f',
-      ranks: [2, 3, 4, 5, 6, 7, 8, 9, 10],
+      ranks: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
     },
   ],
   rankNames: { 11: 'Bube', 12: 'Dame', 13: 'König', 14: 'Ass' },
+  joker: { name: 'Joker', symbol: '★', color: '#6b3fa0' },
   sleeves: {
     palettes: [
       {
