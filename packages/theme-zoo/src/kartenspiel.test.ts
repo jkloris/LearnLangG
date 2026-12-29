@@ -8,6 +8,7 @@ import {
   buildDeck,
   cloneState,
   createRng,
+  dungeonOutcome,
   newDungeon,
   playCard,
   sentenceWords,
@@ -88,7 +89,11 @@ describe('card game in the zoo', () => {
     const r = playCard(d, 'h-2', { known: true });
     if (!r.ok) throw new Error(r.error);
     d = r.state;
-    const { reward, action } = game.finishCards(d, { streaks: 0, learntBefore: 0, learntAfter: 5 });
+    const { reward, action } = game.finishCards(dungeonOutcome(d), {
+      streaks: 0,
+      learntBefore: 0,
+      learntAfter: 5,
+    });
     expect(action.ok).toBe(true);
     expect(reward.daily).toBe(2);
     expect(game.state.cards.jetons).toBe(reward.jetons);

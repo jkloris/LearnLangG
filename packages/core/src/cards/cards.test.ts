@@ -26,7 +26,17 @@ import {
   solution,
   studyCard,
 } from './study.js';
-import { gameReward, streakRuns } from './rewards.js';
+import { bogeyOutcome, dungeonOutcome, gameReward, streakRuns } from './rewards.js';
+import {
+  canPlace,
+  discardCard,
+  endTurn,
+  newBogey,
+  placeBogey,
+  placesFor,
+  playFromHand,
+  type BogeyState,
+} from './bogey.js';
 import {
   collectableKey,
   parseSleeveCode,
@@ -123,6 +133,74 @@ describe('dungeon', () => {
     s = play(s, 'm13');
     expect(s.status).toBe('lost');
     expect(dungeonScore(s)).toBe(-7 - 9);
+  });
+});
+
+describe('the bogey', () => {
+  const s = (rank: number, suit = 's'): PlayingCard => ({
+    id: `${suit}${rank}`,
+    suit,
+    rank,
+    value: rank,
+    role: 'monster',
+  });
+
+  function ok(r: ReturnType<typeof playFromHand>): BogeyState {
+    if (!r.ok) throw new Error(r.error);
+    return r.state;
+  }
+
+  it('builds columns of one suit downwards, skipping ranks', () => {
+    let g = newBogey([s(13), s(9), s(10, 'h'), s(5), s(2), s(3), s(4)], inOrder);
+    expect(g.hand.map((c) => c.id)).toEqual(['s13', 's9', 'h10', 's5', 's2']);
+    expect(placesFor(g, s(13))).toEqual(['new']);
+    g = ok(playFromHand(g, 's13', 'new', true));
+    expect(canPlace(g, s(9), 0)).toBe(true);
+    expect(canPlace(g, s(10, 'h'), 0)).toBe(false);
+    g = ok(playFromHand(g, 's9', 0, true));
+    expect(canPlace(g, s(13), 0)).toBe(false);
+    expect(playFromHand(g, 'h10', 0, true)).toEqual({ ok: false, error: 'cannotPlace' });
+    // An unknown word: the card is discarded.
+    g = ok(playFromHand(g, 's5', 0, false));
+    expect(g.discard.map((c) => c.id)).toEqual(['s5']);
+    expect(g.stats).toMatchObject({ placed: 2, discarded: 1, answers: 3, known: 2 });
+    g = ok(discardCard(g, 'h10'));
+    expect(g.stats.answers).toBe(3);
+  });
+
+  it('lets the Bogey turn up a card for the player to place, then refills the hand', () => {
+    let g = newBogey([s(13), s(2), s(3), s(4), s(5), s(12), s(6)], inOrder);
+    g = ok(playFromHand(g, 's13', 'new', true));
+    g = ok(endTurn(g, inOrder));
+    expect(g.bogey?.id).toBe('s12');
+    expect(placesFor(g, s(12))).toEqual([0, 'new']);
+    expect(playFromHand(g, 's2', 0, true)).toEqual({ ok: false, error: 'bogeyWaiting' });
+    g = ok(placeBogey(g, 0, inOrder));
+    expect(g.columns[0]?.map((c) => c.id)).toEqual(['s13', 's12']);
+    expect(g.hand.map((c) => c.id)).toEqual(['s2', 's3', 's4', 's5', 's6']);
+  });
+
+  it('is lost when the Bogey card fits nowhere, won when every card is down', () => {
+    const rules = { handSize: 1, maxColumns: 1 };
+    let g = newBogey([s(5), s(9)], inOrder, rules);
+    g = ok(playFromHand(g, 's5', 'new', true));
+    g = ok(endTurn(g, inOrder));
+    expect(g.status).toBe('lost');
+    let w = newBogey([s(9), s(5)], inOrder, rules);
+    w = ok(playFromHand(w, 's9', 'new', true));
+    w = ok(endTurn(w, inOrder));
+    w = ok(placeBogey(w, 0, inOrder));
+    expect(w.status).toBe('won');
+  });
+
+  it('shuffles the discards into a new talon', () => {
+    let g = newBogey([s(5), s(9)], inOrder, { handSize: 1, maxColumns: 2 });
+    g = ok(discardCard(g, 's5'));
+    g = ok(endTurn(g, inOrder));
+    expect(g.bogey?.id).toBe('s9');
+    g = ok(placeBogey(g, 'new', inOrder));
+    expect(g.hand.map((c) => c.id)).toEqual(['s5']);
+    expect(g.discard).toEqual([]);
   });
 });
 
@@ -346,7 +424,12 @@ describe('rewards', () => {
   it('turns points into Jetons by their square root, plus daily and learning Jetons', () => {
     let s = newDungeon([p(2), m(2), w(3), m(3)], inOrder);
     for (const id of ['w3', 'm3', 'm2', 'p2']) s = play(s, id, true, id.startsWith('m'));
-    const r = gameReward(s, { firstToday: true, streaks: 0, learntBefore: 4, learntAfter: 11 });
+    const r = gameReward(dungeonOutcome(s), {
+      firstToday: true,
+      streaks: 0,
+      learntBefore: 4,
+      learntAfter: 11,
+    });
     expect(Object.fromEntries(r.lines.map((l) => [l.reason, l.points]))).toEqual({
       room: 1,
       cleanRoom: 2,
@@ -355,11 +438,36 @@ describe('rewards', () => {
       health: 20,
     });
     expect(r).toMatchObject({ points: 35, fromPoints: 5, daily: 2, learning: 2, jetons: 9 });
-    const lost = gameReward(
-      { ...s, status: 'lost' },
-      { firstToday: false, streaks: 1, learntBefore: 0, learntAfter: 0 },
-    );
+    const lost = gameReward(dungeonOutcome({ ...s, status: 'lost' }), {
+      firstToday: false,
+      streaks: 1,
+      learntBefore: 0,
+      learntAfter: 0,
+    });
     expect(lost).toMatchObject({ points: 8, fromPoints: 2, daily: 0, jetons: 2 });
+  });
+
+  it('pays the Bogey for cards played, a win and columns saved', () => {
+    const s = newBogey([], inOrder);
+    const won: BogeyState = {
+      ...s,
+      status: 'won',
+      columns: [[], [], [], [], [], [], [], [], [], []],
+      stats: { ...s.stats, placed: 30 },
+    };
+    const r = gameReward(bogeyOutcome(won), {
+      firstToday: true,
+      streaks: 1,
+      learntBefore: 0,
+      learntAfter: 0,
+    });
+    expect(Object.fromEntries(r.lines.map((l) => [l.reason, l.points]))).toEqual({
+      placed: 23,
+      streak: 3,
+      win: 10,
+      column: 6,
+    });
+    expect(r.daily).toBe(2);
   });
 
   it('counts streak runs', () => {

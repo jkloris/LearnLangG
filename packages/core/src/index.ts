@@ -56,6 +56,7 @@ export * from './breeding/husbandry.js';
 
 // card game (dungeon of word cards, custom decks, Jetons)
 export * from './cards/dungeon.js';
+export * from './cards/bogey.js';
 export * from './cards/custom.js';
 export * from './cards/csv.js';
 export * from './cards/study.js';

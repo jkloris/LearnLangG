@@ -1,7 +1,18 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, signal, type OnInit } from '@angular/core';
 import {
   avoidRoom,
+  bogeyDeck,
+  bogeyOutcome,
+  bogeyTableCount,
   canAvoid,
+  discardCard,
+  dungeonOutcome,
+  endTurn,
+  newBogey,
+  placeBogey,
+  placesFor,
+  playFromHand,
   cardsLeft,
   chooseOptions,
   createRng,
@@ -22,6 +33,8 @@ import {
   weaponIsChosen,
   weaponWorks,
   type AnswerMode,
+  type BogeyState,
+  type BogeyTarget,
   type CardGamePack,
   type Direction,
   type DungeonState,
@@ -40,6 +53,9 @@ import { FocusDirective } from './focus.directive';
 import { GameService } from './game.service';
 
 type DirectionChoice = Direction | 'random';
+
+/** The games at the café table: two dungeons and the Bogey. */
+type GameKind = DungeonVariant | 'bogey';
 
 /** A property of a value of unknown shape (exercise prompts and solutions vary by type). */
 function field(value: unknown, key: string): unknown {
@@ -66,6 +82,8 @@ interface Question {
   readonly card: PlayingCard;
   readonly word: Assigned;
   readonly options: readonly Option[];
+  /** The Bogey: where the card goes if its word is known. */
+  readonly target?: BogeyTarget;
   /** The theme word's exercise (graded by the zoo, so it counts there). */
   readonly exercise?: Exercise;
   readonly started: number;
@@ -85,13 +103,16 @@ const POINT_NAMES: Readonly<Record<PointReason, string>> = {
   cleanRoom: 'Rooms without a scratch',
   perfectKill: 'Clean weapon kills',
   streak: 'Streaks of right answers',
-  win: 'Dungeon cleared',
+  win: 'Game won',
   health: 'Health left',
+  placed: 'Cards played',
+  column: 'Columns under twelve',
 };
 
-const VARIANT_NAMES: Readonly<Record<DungeonVariant, string>> = {
+const VARIANT_NAMES: Readonly<Record<GameKind, string>> = {
   scoundrel: 'Scoundrel',
   donsol: 'Donsol',
+  bogey: 'The Bogey',
 };
 
 const MODE_NAMES: Readonly<Record<AnswerMode, string>> = {
@@ -107,7 +128,7 @@ const MODE_NAMES: Readonly<Record<AnswerMode, string>> = {
  */
 @Component({
   selector: 'app-cafe',
-  imports: [CardsManagerComponent, FocusDirective],
+  imports: [CardsManagerComponent, FocusDirective, NgTemplateOutlet],
   template: `
     @if (pack(); as p) {
       <div class="head">
@@ -250,6 +271,22 @@ const MODE_NAMES: Readonly<Record<AnswerMode, string>> = {
                     twice in a row, unless its monsters are already beaten.
                   </li>
                 </ul>
+              } @else if (variant() === 'bogey') {
+                <p>
+                  Build columns on the table: each of one suit, going down (ranks may be skipped;
+                  König highest, Ass lowest). Any card can start a new column, up to twelve.
+                </p>
+                <ul>
+                  <li>
+                    You hold five cards with words. Answer a card's word to play it; a wrong answer
+                    discards it. You may also discard cards or keep them for later.
+                  </li>
+                  <li>
+                    When you end your turn, the Bogey turns up the next card (no word): you pick its
+                    column. If it fits nowhere, the game is lost. Then your hand is refilled.
+                  </li>
+                  <li>When the deck runs out, the discards are shuffled into a new one.</li>
+                </ul>
               } @else {
                 <p>
                   Each room deals four cards; play three of them, the fourth stays for the next
@@ -274,7 +311,12 @@ const MODE_NAMES: Readonly<Record<AnswerMode, string>> = {
                 </ul>
               }
               <p>
-                Clear the deck to win. Jetons come from rooms, clean fights, streaks and learning.
+                @if (variant() === 'bogey') {
+                  Put all 52 cards on the table to win; fewer columns is the better win. Jetons come
+                  from cards played, streaks, a win and learning.
+                } @else {
+                  Clear the deck to win. Jetons come from rooms, clean fights, streaks and learning.
+                }
               </p>
             </details>
             <div class="toolbar">
@@ -307,18 +349,7 @@ const MODE_NAMES: Readonly<Record<AnswerMode, string>> = {
                 <span>Deck {{ d.deck.length }}</span>
                 <span>Room {{ d.stats.rooms + 1 }}</span>
                 <span>Streak {{ d.stats.streak }}</span>
-                <span class="helpers">
-                  @for (h of helpers(); track h.id) {
-                    <button
-                      type="button"
-                      [disabled]="!helperUsable(h.id)"
-                      [title]="h.info"
-                      (click)="useHelper(h.id)"
-                    >
-                      {{ h.name.target }} ×{{ h.count }}
-                    </button>
-                  }
-                </span>
+                <span class="helpers"><ng-container [ngTemplateOutlet]="helpersTpl" /></span>
               </div>
 
               <div class="board">
@@ -380,114 +411,8 @@ const MODE_NAMES: Readonly<Record<AnswerMode, string>> = {
                 </div>
               </div>
 
-              @if (question(); as q) {
-                <div class="question">
-                  <p class="prompt">
-                    {{ q.word.direction === 'toTarget' ? 'In German:' : 'In English:' }}
-                    <strong [class.de]="q.word.direction === 'fromTarget'">
-                      {{ promptText(q.word) }}
-                    </strong>
-                    @if (q.word.study.target.notes.length > 0 && q.word.direction === 'toTarget') {
-                      <small class="muted">({{ q.word.study.target.notes.join(', ') }})</small>
-                    }
-                  </p>
-
-                  @if (answered(); as a) {
-                    <div class="feedback" [class.good]="a.known" [class.bad]="!a.known">
-                      <strong>{{ a.known ? 'Right!' : 'Not this time.' }}</strong>
-                      @if (a.text) {
-                        <span>{{ a.text }}</span>
-                      }
-                      <span
-                        >Solution: <span class="de">{{ a.solution }}</span></span
-                      >
-                    </div>
-                    <div class="toolbar">
-                      @if (a.retry && owned('zweite-chance') > 0) {
-                        <button type="button" (click)="secondChance()">
-                          Zweite Chance (×{{ owned('zweite-chance') }})
-                        </button>
-                      }
-                      @if (a.known && q.card.role === 'monster' && d.weapon && weaponChosen()) {
-                        @if (weaponOk(q.card)) {
-                          <button type="button" class="primary" appFocus (click)="play(true)">
-                            Fight with the weapon
-                          </button>
-                        }
-                        <button type="button" (click)="play(false)">Fight barehanded</button>
-                      } @else {
-                        <button type="button" class="primary" appFocus (click)="play(false)">
-                          {{ playLabel(q.card, a.known) }}
-                        </button>
-                      }
-                    </div>
-                  } @else {
-                    @switch (mode()) {
-                      @case ('choose') {
-                        <div class="options">
-                          @for (o of q.options; track o.value; let i = $index) {
-                            <button
-                              type="button"
-                              [class.de]="q.word.direction === 'toTarget'"
-                              [disabled]="hidden().includes(o.value)"
-                              (click)="choose(o)"
-                            >
-                              {{ i + 1 }}. {{ o.text }}
-                            </button>
-                          }
-                        </div>
-                      }
-                      @case ('type') {
-                        <form class="typed" (submit)="$event.preventDefault(); type()">
-                          <input
-                            appFocus
-                            class="de"
-                            autocomplete="off"
-                            spellcheck="false"
-                            [value]="typed()"
-                            (input)="typed.set($any($event.target).value)"
-                            [placeholder]="hint() ? hint() + '…' : 'auf Deutsch'"
-                          />
-                          <button type="submit" [disabled]="typed().trim().length === 0">
-                            Check
-                          </button>
-                        </form>
-                        @if (synonym(); as s) {
-                          <p class="muted">
-                            “{{ s }}” is another card's word for this — which word is meant here?
-                          </p>
-                        }
-                      }
-                      @case ('self') {
-                        @if (revealed()) {
-                          <p class="reveal">
-                            <span class="de">{{ solutionText(q.word) }}</span>
-                          </p>
-                          <div class="toolbar">
-                            <button type="button" class="primary" (click)="judge(true)">
-                              I knew it
-                            </button>
-                            <button type="button" (click)="judge(false)">I didn’t</button>
-                          </div>
-                        } @else {
-                          <div class="toolbar">
-                            <button
-                              type="button"
-                              class="primary"
-                              appFocus
-                              (click)="revealed.set(true)"
-                            >
-                              Turn the card
-                            </button>
-                          </div>
-                        }
-                      }
-                    }
-                    <button type="button" class="link" (click)="cancelQuestion()">
-                      another card
-                    </button>
-                  }
-                </div>
+              @if (question()) {
+                <ng-container [ngTemplateOutlet]="questionTpl" />
               } @else {
                 <div class="toolbar">
                   <span class="muted">
@@ -510,15 +435,135 @@ const MODE_NAMES: Readonly<Record<AnswerMode, string>> = {
               }
             </div>
           }
+
+          @if (bogey(); as b) {
+            <div class="table">
+              <div class="status">
+                <span>Deck {{ b.deck.length }}</span>
+                <span>Discards {{ b.discard.length }}</span>
+                <span>Columns {{ b.columns.length }}/{{ b.rules.maxColumns }}</span>
+                <span>Streak {{ b.stats.streak }}</span>
+                <span class="helpers"><ng-container [ngTemplateOutlet]="helpersTpl" /></span>
+              </div>
+
+              <div class="bogey-board">
+                <div class="pile">
+                  <div class="back" [innerHTML]="sleeve() ?? ''">
+                    @if (!sleeve()) {
+                      <span class="plain">?</span>
+                    }
+                  </div>
+                  <small>{{ b.deck.length }} left</small>
+                  @if (peek(); as pk) {
+                    <div class="card mini" [style.color]="suitColor(pk)">
+                      {{ rankName(pk) }} {{ suitSymbol(pk) }}
+                      <small>next</small>
+                    </div>
+                  }
+                  @if (b.bogey; as bc) {
+                    <div class="card mini bogey-card" [style.color]="suitColor(bc)">
+                      {{ rankName(bc) }} {{ suitSymbol(bc) }}
+                      <small>Bogey</small>
+                    </div>
+                  }
+                </div>
+                <div class="columns">
+                  @for (col of b.columns; track $index; let i = $index) {
+                    <button
+                      type="button"
+                      class="column"
+                      [class.target]="isTarget(i)"
+                      [disabled]="!isTarget(i)"
+                      (click)="pickTarget(i)"
+                    >
+                      @for (c of col; track c.id) {
+                        <span class="chip" [style.color]="suitColor(c)"
+                          >{{ rankName(c) }}{{ suitSymbol(c) }}</span
+                        >
+                      }
+                    </button>
+                  }
+                  @if (b.columns.length < b.rules.maxColumns) {
+                    <button
+                      type="button"
+                      class="column new"
+                      [class.target]="isTarget('new')"
+                      [disabled]="!isTarget('new')"
+                      (click)="pickTarget('new')"
+                    >
+                      + new
+                    </button>
+                  }
+                </div>
+              </div>
+
+              <div class="room hand">
+                @for (c of b.hand; track c.id) {
+                  <div class="slot">
+                    <button
+                      type="button"
+                      class="card"
+                      [class.open]="selected() === c.id || question()?.card?.id === c.id"
+                      [class.stuck]="!handPlayable(c)"
+                      [disabled]="!!b.bogey || !!answered() || !handPlayable(c)"
+                      [title]="handPlayable(c) ? '' : 'Fits on no column now'"
+                      [style.color]="suitColor(c)"
+                      (click)="selectHand(c)"
+                    >
+                      <span class="corner">{{ rankName(c) }}<br />{{ suitSymbol(c) }}</span>
+                      <span class="big">{{ suitSymbol(c) }}</span>
+                      <span class="word de">{{ wordPrompt(c) }}</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="link"
+                      [disabled]="!!b.bogey || !!question()"
+                      (click)="discardHand(c)"
+                    >
+                      discard
+                    </button>
+                  </div>
+                }
+              </div>
+
+              @if (question()) {
+                <ng-container [ngTemplateOutlet]="questionTpl" />
+              } @else {
+                <div class="toolbar">
+                  <span class="muted">
+                    @if (b.bogey; as bc) {
+                      The Bogey turns up {{ rankName(bc) }}{{ suitSymbol(bc) }}: pick its column.
+                    } @else if (selected()) {
+                      Pick a column for it.
+                    } @else {
+                      Play, discard or keep your cards, then end the turn.
+                    }
+                  </span>
+                  <button
+                    type="button"
+                    class="primary"
+                    [disabled]="!!b.bogey"
+                    (click)="endBogeyTurn()"
+                  >
+                    End turn
+                  </button>
+                  <button type="button" class="link" (click)="giveUp()">give up</button>
+                </div>
+              }
+              @if (message(); as m) {
+                <p class="msg">{{ m }}</p>
+              }
+            </div>
+          }
         }
 
         @case ('end') {
-          @if (dungeon(); as d) {
+          @if (summary(); as sm) {
             <div class="end">
-              <h3>{{ d.status === 'won' ? 'Dungeon cleared!' : 'The dungeon won this time.' }}</h3>
+              <h3>{{ sm.title }}</h3>
               <p class="muted">
-                {{ d.stats.known }} of {{ d.stats.answers }} words right · best streak
-                {{ d.stats.bestStreak }} · {{ cardsLeft(d) }} cards left
+                {{ sm.known }} of {{ sm.answers }} words right · best streak {{ sm.bestStreak }} ·
+                {{ sm.detail }}
               </p>
               @if (reward(); as r) {
                 <table>
@@ -572,6 +617,120 @@ const MODE_NAMES: Readonly<Record<AnswerMode, string>> = {
       <p>No card game here.</p>
       <button type="button" (click)="game.closeCafe()">Back</button>
     }
+
+    <ng-template #helpersTpl>
+      @for (h of helpers(); track h.id) {
+        <button
+          type="button"
+          [disabled]="!helperUsable(h.id)"
+          [title]="h.info"
+          (click)="useHelper(h.id)"
+        >
+          {{ h.name.target }} ×{{ h.count }}
+        </button>
+      }
+    </ng-template>
+
+    <ng-template #questionTpl>
+      @if (question(); as q) {
+        <div class="question">
+          <p class="prompt">
+            {{ q.word.direction === 'toTarget' ? 'In German:' : 'In English:' }}
+            <strong [class.de]="q.word.direction === 'fromTarget'">
+              {{ promptText(q.word) }}
+            </strong>
+            @if (q.word.study.target.notes.length > 0 && q.word.direction === 'toTarget') {
+              <small class="muted">({{ q.word.study.target.notes.join(', ') }})</small>
+            }
+          </p>
+
+          @if (answered(); as a) {
+            <div class="feedback" [class.good]="a.known" [class.bad]="!a.known">
+              <strong>{{ a.known ? 'Right!' : 'Not this time.' }}</strong>
+              @if (a.text) {
+                <span>{{ a.text }}</span>
+              }
+              <span
+                >Solution: <span class="de">{{ a.solution }}</span></span
+              >
+            </div>
+            <div class="toolbar">
+              @if (a.retry && owned('zweite-chance') > 0) {
+                <button type="button" (click)="secondChance()">
+                  Zweite Chance (×{{ owned('zweite-chance') }})
+                </button>
+              }
+              @if (a.known && q.card.role === 'monster' && dungeon()?.weapon && weaponChosen()) {
+                @if (weaponOk(q.card)) {
+                  <button type="button" class="primary" appFocus (click)="play(true)">
+                    Fight with the weapon
+                  </button>
+                }
+                <button type="button" (click)="play(false)">Fight barehanded</button>
+              } @else {
+                <button type="button" class="primary" appFocus (click)="play(false)">
+                  {{ playLabel(q.card, a.known) }}
+                </button>
+              }
+            </div>
+          } @else {
+            @switch (mode()) {
+              @case ('choose') {
+                <div class="options">
+                  @for (o of q.options; track o.value; let i = $index) {
+                    <button
+                      type="button"
+                      [class.de]="q.word.direction === 'toTarget'"
+                      [disabled]="hidden().includes(o.value)"
+                      (click)="choose(o)"
+                    >
+                      {{ i + 1 }}. {{ o.text }}
+                    </button>
+                  }
+                </div>
+              }
+              @case ('type') {
+                <form class="typed" (submit)="$event.preventDefault(); type()">
+                  <input
+                    appFocus
+                    class="de"
+                    autocomplete="off"
+                    spellcheck="false"
+                    [value]="typed()"
+                    (input)="typed.set($any($event.target).value)"
+                    [placeholder]="hint() ? hint() + '…' : 'auf Deutsch'"
+                  />
+                  <button type="submit" [disabled]="typed().trim().length === 0">Check</button>
+                </form>
+                @if (synonym(); as s) {
+                  <p class="muted">
+                    “{{ s }}” is another card's word for this — which word is meant here?
+                  </p>
+                }
+              }
+              @case ('self') {
+                @if (revealed()) {
+                  <p class="reveal">
+                    <span class="de">{{ solutionText(q.word) }}</span>
+                  </p>
+                  <div class="toolbar">
+                    <button type="button" class="primary" (click)="judge(true)">I knew it</button>
+                    <button type="button" (click)="judge(false)">I didn’t</button>
+                  </div>
+                } @else {
+                  <div class="toolbar">
+                    <button type="button" class="primary" appFocus (click)="revealed.set(true)">
+                      Turn the card
+                    </button>
+                  </div>
+                }
+              }
+            }
+            <button type="button" class="link" (click)="cancelQuestion()">another card</button>
+          }
+        </div>
+      }
+    </ng-template>
   `,
   styles: `
     :host {
@@ -772,6 +931,68 @@ const MODE_NAMES: Readonly<Record<AnswerMode, string>> = {
       padding: 0 0.3rem;
       font-weight: 700;
     }
+    .bogey-board {
+      display: grid;
+      grid-template-columns: 6rem 1fr;
+      gap: 0.75rem;
+      margin-top: 0.75rem;
+      align-items: start;
+    }
+    .columns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+      align-items: flex-start;
+    }
+    .column {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.05rem;
+      min-width: 2.9rem;
+      min-height: 3rem;
+      padding: 0.2rem;
+      border-radius: 6px;
+      background: #fffdf7;
+      border: 2px solid transparent;
+      font: inherit;
+      font-weight: 700;
+      line-height: 1.1;
+    }
+    .column:disabled {
+      cursor: default;
+      color: inherit;
+      opacity: 1;
+    }
+    .column.new {
+      justify-content: center;
+      background: #fff2;
+      color: #f4f1e8;
+      border: 2px dashed #fff8;
+      font-weight: 400;
+    }
+    .column.target {
+      border-color: #ffd54a;
+      box-shadow: 0 0 0 2px #ffd54a;
+      cursor: pointer;
+    }
+    .bogey-card {
+      outline: 3px solid #b48cff;
+    }
+    .hand {
+      margin-top: 0.75rem;
+    }
+    .slot {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .slot .link {
+      color: #f4f1e8;
+    }
+    .card.stuck {
+      opacity: 0.7;
+    }
     .question {
       margin-top: 0.75rem;
       background: #fffdf7;
@@ -839,8 +1060,33 @@ const MODE_NAMES: Readonly<Record<AnswerMode, string>> = {
       font-weight: 700;
     }
     @media (max-width: 640px) {
-      .board {
+      .board,
+      .bogey-board {
         grid-template-columns: 1fr;
+      }
+      .bogey-board .pile {
+        flex-direction: row;
+        justify-content: center;
+      }
+      .hand {
+        gap: 0.3rem;
+        flex-wrap: nowrap;
+      }
+      .hand .slot {
+        flex: 1 1 0;
+        min-width: 0;
+      }
+      .hand .card {
+        width: 100%;
+        min-width: 0;
+        height: 6.5rem;
+        padding: 0.2rem;
+      }
+      .hand .card .big {
+        font-size: 1.4rem;
+      }
+      .hand .card .word {
+        font-size: 0.7rem;
       }
       .card {
         width: 6.2rem;
@@ -867,7 +1113,7 @@ export class CafeComponent implements OnInit {
   readonly appDeck = APP_DECK;
   readonly modes: readonly AnswerMode[] = ['choose', 'type', 'self'];
   readonly modeNames = MODE_NAMES;
-  readonly variants: readonly DungeonVariant[] = ['scoundrel', 'donsol'];
+  readonly variants: readonly GameKind[] = ['scoundrel', 'donsol', 'bogey'];
   readonly variantNames = VARIANT_NAMES;
   pointName(reason: PointReason): string {
     if (reason === 'perfectKill' && !this.weaponChosen()) return 'Clean shield blocks';
@@ -877,12 +1123,15 @@ export class CafeComponent implements OnInit {
 
   readonly tab = signal<'play' | 'words'>('play');
   readonly phase = signal<'setup' | 'play' | 'end'>('setup');
-  readonly variant = signal<DungeonVariant>('scoundrel');
+  readonly variant = signal<GameKind>('scoundrel');
   readonly chosen = signal<readonly string[]>([APP_DECK]);
   readonly mode = signal<AnswerMode>('choose');
   readonly direction = signal<DirectionChoice>('toTarget');
 
   readonly dungeon = signal<DungeonState | undefined>(undefined);
+  readonly bogey = signal<BogeyState | undefined>(undefined);
+  /** The Bogey: a hand card waiting for its column. */
+  readonly selected = signal<string | undefined>(undefined);
   private readonly words = signal<ReadonlyMap<string, Assigned>>(new Map());
   private queue: StudyCard[] = [];
   private gamePool: readonly StudyCard[] = [];
@@ -953,8 +1202,46 @@ export class CafeComponent implements OnInit {
   });
 
   /** Scoundrel's weapon is used by choice; Donsol's shield blocks by itself. */
-  readonly weaponChosen = computed(() => weaponIsChosen(DUNGEON_RULES[this.variant()]));
+  readonly weaponChosen = computed(() => {
+    const v = this.variant();
+    return v === 'bogey' || weaponIsChosen(DUNGEON_RULES[v]);
+  });
   readonly weaponWord = computed(() => (this.weaponChosen() ? 'weapon' : 'shield'));
+
+  /** Where the Bogey's card, or the chosen hand card, may go. */
+  readonly targets = computed<readonly BogeyTarget[]>(() => {
+    const b = this.bogey();
+    if (!b || this.question()) return [];
+    if (b.bogey) return placesFor(b, b.bogey);
+    const card = b.hand.find((c) => c.id === this.selected());
+    return card ? placesFor(b, card) : [];
+  });
+
+  readonly summary = computed(() => {
+    const d = this.dungeon();
+    const b = this.bogey();
+    const stats = d?.stats ?? b?.stats;
+    if (!stats) return undefined;
+    const title = d
+      ? d.status === 'won'
+        ? 'Dungeon cleared!'
+        : 'The dungeon won this time.'
+      : b?.status === 'won'
+        ? `All cards down, in ${b.columns.length} columns!`
+        : 'The Bogey got you this time.';
+    const detail = d
+      ? `${cardsLeft(d)} cards left`
+      : b
+        ? `${bogeyTableCount(b)} of 52 cards on the table`
+        : '';
+    return {
+      title,
+      detail,
+      known: stats.known,
+      answers: stats.answers,
+      bestStreak: stats.bestStreak,
+    };
+  });
 
   readonly avoidable = computed(() => {
     const d = this.dungeon();
@@ -990,13 +1277,24 @@ export class CafeComponent implements OnInit {
     this.message.set('');
     this.closeQuestion();
     const variant = this.variant();
-    this.setDungeon(newDungeon(variantDeck(pack.suits, variant), this.rng, DUNGEON_RULES[variant]));
+    this.selected.set(undefined);
+    if (variant === 'bogey') {
+      this.dungeon.set(undefined);
+      this.setBogey(newBogey(bogeyDeck(pack.suits), this.rng));
+    } else {
+      this.bogey.set(undefined);
+      this.setDungeon(
+        newDungeon(variantDeck(pack.suits, variant), this.rng, DUNGEON_RULES[variant]),
+      );
+    }
     this.phase.set('play');
   }
 
   again(): void {
     this.phase.set('setup');
     this.dungeon.set(undefined);
+    this.bogey.set(undefined);
+    this.selected.set(undefined);
   }
 
   close(): void {
@@ -1040,6 +1338,105 @@ export class CafeComponent implements OnInit {
 
   cancelQuestion(): void {
     this.closeQuestion();
+    this.selected.set(undefined);
+  }
+
+  // ------------------------------------------------------------ the bogey
+
+  isTarget(t: BogeyTarget): boolean {
+    return this.targets().includes(t);
+  }
+
+  handPlayable(card: PlayingCard): boolean {
+    const b = this.bogey();
+    return !!b && placesFor(b, card).length > 0;
+  }
+
+  /** A hand card: straight to its question if it fits one place, else pick a column first. */
+  selectHand(card: PlayingCard): void {
+    const b = this.bogey();
+    if (!b || b.bogey || this.answered()) return;
+    this.closeQuestion();
+    this.message.set('');
+    const places = placesFor(b, card);
+    if (places.length === 0) return;
+    const [only] = places;
+    if (places.length === 1 && only !== undefined) {
+      this.askToPlace(card, only);
+    } else {
+      this.selected.set(this.selected() === card.id ? undefined : card.id);
+    }
+  }
+
+  pickTarget(t: BogeyTarget): void {
+    const b = this.bogey();
+    if (!b || !this.isTarget(t)) return;
+    if (b.bogey) {
+      this.placeBogeyCard(t);
+      return;
+    }
+    const card = b.hand.find((c) => c.id === this.selected());
+    if (card) this.askToPlace(card, t);
+  }
+
+  discardHand(card: PlayingCard): void {
+    const b = this.bogey();
+    if (!b || this.question()) return;
+    const r = discardCard(b, card.id);
+    if (!r.ok) return;
+    this.selected.set(undefined);
+    this.message.set(`${this.rankName(card)}${this.suitSymbol(card)} discarded.`);
+    this.setBogey(r.state);
+  }
+
+  endBogeyTurn(): void {
+    const b = this.bogey();
+    if (!b || this.question()) return;
+    const r = endTurn(b, this.rng);
+    if (!r.ok) return;
+    this.selected.set(undefined);
+    this.peek.set(undefined);
+    const card = r.state.bogey;
+    this.setBogey(r.state);
+    if (!card) {
+      this.message.set('The deck is empty: play on with your hand.');
+      return;
+    }
+    const name = `${this.rankName(card)}${this.suitSymbol(card)}`;
+    if (r.state.status === 'lost') {
+      this.message.set(`The Bogey turns up ${name}: it fits nowhere.`);
+      this.finish();
+      return;
+    }
+    const places = placesFor(r.state, card);
+    const [only] = places;
+    if (places.length === 1 && only !== undefined) {
+      this.placeBogeyCard(only, `The Bogey's ${name} goes to the only place it fits.`);
+    } else {
+      this.message.set('');
+    }
+  }
+
+  private placeBogeyCard(t: BogeyTarget, note = ''): void {
+    const b = this.bogey();
+    if (!b) return;
+    const r = placeBogey(b, t, this.rng);
+    if (!r.ok) return;
+    this.message.set(note);
+    this.setBogey(r.state);
+    if (r.state.status !== 'playing') this.finish();
+  }
+
+  private askToPlace(card: PlayingCard, target: BogeyTarget): void {
+    const word = this.words().get(card.id);
+    if (!word) return;
+    this.selected.set(undefined);
+    this.question.set({ ...this.makeQuestion(card, word), target });
+  }
+
+  private setBogey(b: BogeyState): void {
+    this.bogey.set(b);
+    this.syncWords(b.hand);
   }
 
   choose(option: Option): void {
@@ -1101,6 +1498,23 @@ export class CafeComponent implements OnInit {
   play(useWeapon: boolean, note = ''): void {
     const q = this.question();
     const a = this.answered();
+    const b = this.bogey();
+    if (q && a && b) {
+      const r = playFromHand(b, q.card.id, q.target ?? 'new', a.known);
+      if (!r.ok) return;
+      this.answers.push(a.known);
+      this.played.push(q.word);
+      const name = `${this.rankName(q.card)}${this.suitSymbol(q.card)}`;
+      this.message.set(
+        a.known
+          ? [note, `${name} is on the table.`].filter(Boolean).join(' ')
+          : `Unknown word: ${name} is discarded.`,
+      );
+      this.closeQuestion();
+      this.setBogey(r.state);
+      if (r.state.status !== 'playing') this.finish();
+      return;
+    }
     const d = this.dungeon();
     if (!q || !a || !d) return;
     const result = playCard(d, q.card.id, { known: a.known, useWeapon });
@@ -1127,7 +1541,8 @@ export class CafeComponent implements OnInit {
     this.answered.set(undefined);
     this.typed.set('');
     this.revealed.set(false);
-    this.question.set(this.makeQuestion(q.card, q.word, false));
+    const again = this.makeQuestion(q.card, q.word, false);
+    this.question.set(q.target === undefined ? again : { ...again, target: q.target });
   }
 
   useHelper(id: string): void {
@@ -1137,7 +1552,7 @@ export class CafeComponent implements OnInit {
     const q = this.question();
     switch (prize.effect.kind) {
       case 'peek':
-        this.peek.set(this.dungeon()?.deck[0]);
+        this.peek.set((this.dungeon() ?? this.bogey())?.deck[0]);
         break;
       case 'hint':
         if (!q) break;
@@ -1157,7 +1572,9 @@ export class CafeComponent implements OnInit {
   helperUsable(id: string): boolean {
     const kind = this.pack()?.prizes.find((p) => p.id === id)?.effect.kind;
     const q = this.question();
-    if (kind === 'peek') return !this.peek() && (this.dungeon()?.deck.length ?? 0) > 0;
+    if (kind === 'peek') {
+      return !this.peek() && ((this.dungeon() ?? this.bogey())?.deck.length ?? 0) > 0;
+    }
     if (kind === 'hint') {
       return (
         !!q &&
@@ -1220,6 +1637,7 @@ export class CafeComponent implements OnInit {
   }
 
   playLabel(card: PlayingCard, known: boolean): string {
+    if (this.bogey()) return known ? 'Play it' : 'Discard it';
     if (card.role === 'monster') return known ? 'Fight' : 'Take the blow';
     if (!known)
       return card.role === 'weapon' ? `The ${this.weaponWord()} is lost` : 'The potion spills';
@@ -1230,12 +1648,17 @@ export class CafeComponent implements OnInit {
 
   private setDungeon(d: DungeonState): void {
     this.dungeon.set(d);
+    this.syncWords(d.room);
+  }
+
+  /** Words for the cards in play (new ones get the next word; gone ones lose theirs). */
+  private syncWords(cards: readonly PlayingCard[]): void {
     const words = new Map(this.words());
-    for (const c of d.room) {
+    for (const c of cards) {
       if (!words.has(c.id)) words.set(c.id, this.nextWord());
     }
     for (const id of [...words.keys()]) {
-      if (!d.room.some((c) => c.id === id)) words.delete(id);
+      if (!cards.some((c) => c.id === id)) words.delete(id);
     }
     this.words.set(words);
   }
@@ -1371,14 +1794,18 @@ export class CafeComponent implements OnInit {
 
   private finish(): void {
     const d = this.dungeon();
-    if (!d || this.phase() !== 'play') return;
+    const b = this.bogey();
+    if ((!d && !b) || this.phase() !== 'play') return;
+    const economy = this.game.core.cardEconomy;
+    const outcome = d ? dungeonOutcome(d, economy) : b ? bogeyOutcome(b, economy) : undefined;
+    if (!outcome) return;
     this.closeQuestion();
     this.phase.set('end');
     const played = this.played;
     const streaks = streakRuns(this.answers, this.game.core.cardEconomy.streakLength);
     void this.cards.markLearnt(played).then(({ before, after }) => {
       const money = this.game.state()?.resources[this.money()] ?? 0;
-      const { reward, action } = this.game.core.finishCards(d, {
+      const { reward, action } = this.game.core.finishCards(outcome, {
         streaks,
         learntBefore: before,
         learntAfter: after,

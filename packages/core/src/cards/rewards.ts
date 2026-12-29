@@ -1,12 +1,15 @@
+import type { BogeyState } from './bogey.js';
 import type { DungeonState } from './dungeon.js';
 
 /**
- * What the card game costs and pays. A game costs money (more as the zoo
- * grows). It earns points (rooms, clean rooms, perfect kills, answer streaks,
- * a win), and the points turn into Jetons by their square root: playing well
+ * What the card games cost and pay. A game costs money (more as the zoo
+ * grows). It earns points (dungeons: rooms, clean rooms, perfect kills; the
+ * Bogey: cards played, columns saved; any: answer streaks, a win), and the
+ * points turn into Jetons by their square root: playing well
  * pays more, but a strong player doesn't earn ten times what a learner does.
  * Learning pays too (cards reaching mastery), and the first game of the day.
- * Tuned by simulation so a pack takes about five games for a typical player.
+ * Tuned by simulation so a pack takes about five games for a typical player,
+ * and every game pays about the same per word answered (about 0.19 Jetons).
  */
 export interface CardEconomy {
   /** Entry fee = feeBase + feePerParcel × parcels owned. */
@@ -23,11 +26,17 @@ export interface CardEconomy {
     readonly win: number;
     /** Points per health left after a win. */
     readonly health: number;
+    /** The Bogey: per card the player put on the table. */
+    readonly placed: number;
+    /** The Bogey: per column under the limit at a win. */
+    readonly column: number;
   };
   readonly streakLength: number;
   /** The first game of the day pays this once it finishes `dailyRooms` rooms. */
   readonly daily: number;
   readonly dailyRooms: number;
+  /** The Bogey: cards played that earn the daily bonus without a win. */
+  readonly dailyPlaced: number;
   /** A card and direction reaching this mastery counts towards a learning Jeton. */
   readonly milestoneMastery: number;
   /** One Jeton per this many cards reaching the mark. */
@@ -43,10 +52,20 @@ export const DEFAULT_CARD_ECONOMY: CardEconomy = {
   feeBase: 0,
   feePerParcel: 10,
   winRefund: 0.5,
-  points: { room: 1, cleanRoom: 2, perfectKill: 1, streak: 3, win: 10, health: 1 },
+  points: {
+    room: 1,
+    cleanRoom: 2,
+    perfectKill: 1,
+    streak: 3,
+    win: 10,
+    health: 1,
+    placed: 0.75,
+    column: 3,
+  },
   streakLength: 10,
   daily: 2,
   dailyRooms: 5,
+  dailyPlaced: 15,
   milestoneMastery: 0.5,
   milestoneEvery: 5,
   packPrice: 25,
@@ -63,7 +82,52 @@ export function entryFee(parcels: number, economy: CardEconomy = DEFAULT_CARD_EC
   return economy.feeBase + economy.feePerParcel * parcels;
 }
 
-export type PointReason = 'room' | 'cleanRoom' | 'perfectKill' | 'streak' | 'win' | 'health';
+export type PointReason =
+  'room' | 'cleanRoom' | 'perfectKill' | 'placed' | 'column' | 'streak' | 'win' | 'health';
+
+/** What a finished game counts, whichever game it was. */
+export interface GameOutcome {
+  readonly won: boolean;
+  /** Counts that earn points (streaks come from the answers, see `streakRuns`). */
+  readonly counts: Partial<Record<Exclude<PointReason, 'streak'>, number>>;
+  /** Far enough for the first game of the day to pay its bonus. */
+  readonly daily: boolean;
+}
+
+export function dungeonOutcome(
+  state: DungeonState,
+  economy: CardEconomy = DEFAULT_CARD_ECONOMY,
+): GameOutcome {
+  const s = state.stats;
+  const won = state.status === 'won';
+  return {
+    won,
+    counts: {
+      room: s.rooms,
+      cleanRoom: s.cleanRooms,
+      perfectKill: s.perfectKills,
+      win: won ? 1 : 0,
+      health: won ? state.health : 0,
+    },
+    daily: won || s.rooms >= economy.dailyRooms,
+  };
+}
+
+export function bogeyOutcome(
+  state: BogeyState,
+  economy: CardEconomy = DEFAULT_CARD_ECONOMY,
+): GameOutcome {
+  const won = state.status === 'won';
+  return {
+    won,
+    counts: {
+      placed: state.stats.placed,
+      column: won ? state.rules.maxColumns - state.columns.length : 0,
+      win: won ? 1 : 0,
+    },
+    daily: won || state.stats.placed >= economy.dailyPlaced,
+  };
+}
 
 export interface PointLine {
   readonly reason: PointReason;
@@ -90,32 +154,31 @@ export interface RewardContext {
   readonly learntAfter: number;
 }
 
+const REASONS: readonly PointReason[] = [
+  'room',
+  'cleanRoom',
+  'perfectKill',
+  'placed',
+  'streak',
+  'win',
+  'health',
+  'column',
+];
+
 /** The Jetons a finished game pays, with the points behind them. */
 export function gameReward(
-  state: DungeonState,
+  outcome: GameOutcome,
   context: RewardContext,
   economy: CardEconomy = DEFAULT_CARD_ECONOMY,
 ): GameReward {
-  const s = state.stats;
-  const pts = economy.points;
-  const lines: PointLine[] = [];
-  const add = (reason: PointReason, count: number, each: number) => {
-    if (count > 0 && each > 0) lines.push({ reason, count, points: count * each });
-  };
-  add('room', s.rooms, pts.room);
-  add('cleanRoom', s.cleanRooms, pts.cleanRoom);
-  add('perfectKill', s.perfectKills, pts.perfectKill);
-  add('streak', context.streaks, pts.streak);
-  if (state.status === 'won') {
-    add('win', 1, pts.win);
-    add('health', state.health, pts.health);
-  }
+  const lines: PointLine[] = REASONS.flatMap((reason) => {
+    const count = reason === 'streak' ? context.streaks : (outcome.counts[reason] ?? 0);
+    const each = economy.points[reason];
+    return count > 0 && each > 0 ? [{ reason, count, points: Math.round(count * each) }] : [];
+  });
   const points = lines.reduce((sum, l) => sum + l.points, 0);
   const fromPoints = Math.floor(Math.sqrt(points));
-  const daily =
-    context.firstToday && (state.status === 'won' || s.rooms >= economy.dailyRooms)
-      ? economy.daily
-      : 0;
+  const daily = context.firstToday && outcome.daily ? economy.daily : 0;
   const every = economy.milestoneEvery;
   const learning = Math.max(
     0,

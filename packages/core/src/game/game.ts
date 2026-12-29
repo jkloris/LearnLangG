@@ -112,12 +112,13 @@ import {
   type HusbandryRequest,
 } from '../breeding/husbandry.js';
 import { appChoiceExercise } from '../cards/app-words.js';
-import type { DungeonState } from '../cards/dungeon.js';
+
 import {
   DEFAULT_CARD_ECONOMY,
   entryFee,
   gameReward,
   type CardEconomy,
+  type GameOutcome,
   type GameReward,
 } from '../cards/rewards.js';
 import {
@@ -1206,25 +1207,21 @@ export class Game {
     return this.current.cards.lastDay < Math.floor(this.current.tick / this.balance.dayTicks);
   }
 
-  /** What a finished dungeon pays. */
+  /** What a finished card game pays. */
   cardReward(
-    dungeon: DungeonState,
+    outcome: GameOutcome,
     context: { streaks: number; learntBefore: number; learntAfter: number },
   ): GameReward {
-    return gameReward(dungeon, { ...context, firstToday: this.cardFirstToday() }, this.cardEconomy);
+    return gameReward(outcome, { ...context, firstToday: this.cardFirstToday() }, this.cardEconomy);
   }
 
   /** Ends the running game: its Jetons are paid in. */
   finishCards(
-    dungeon: DungeonState,
+    outcome: GameOutcome,
     context: { streaks: number; learntBefore: number; learntAfter: number },
   ): { reward: GameReward; action: ActionResult } {
-    const reward = this.cardReward(dungeon, context);
-    const action = this.dispatch({
-      type: 'cardsEnd',
-      jetons: reward.jetons,
-      won: dungeon.status === 'won',
-    });
+    const reward = this.cardReward(outcome, context);
+    const action = this.dispatch({ type: 'cardsEnd', jetons: reward.jetons, won: outcome.won });
     return { reward, action };
   }
 
