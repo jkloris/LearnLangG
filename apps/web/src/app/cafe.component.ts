@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, inject, signal, type OnInit } from '@angular/core';
+import { Component, computed, effect, inject, signal, type OnInit } from '@angular/core';
 import {
   avoidRoom,
   bogeyDeck,
@@ -38,7 +38,6 @@ import {
   type CardGamePack,
   type Direction,
   type DungeonState,
-  type DungeonVariant,
   type Exercise,
   type GameReward,
   type PlayEffect,
@@ -49,13 +48,14 @@ import {
 import { CardArtService } from './card-art';
 import { CardsManagerComponent } from './cards-manager.component';
 import { APP_DECK, CardsService } from './cards.service';
+import {
+  loadCafeSettings,
+  saveCafeSettings,
+  type DirectionChoice,
+  type GameKind,
+} from './cafe-settings';
 import { FocusDirective } from './focus.directive';
 import { GameService } from './game.service';
-
-type DirectionChoice = Direction | 'random';
-
-/** The games at the café table: two dungeons and the Bogey. */
-type GameKind = DungeonVariant | 'bogey';
 
 /** A property of a value of unknown shape (exercise prompts and solutions vary by type). */
 function field(value: unknown, key: string): unknown {
@@ -1123,10 +1123,28 @@ export class CafeComponent implements OnInit {
 
   readonly tab = signal<'play' | 'words'>('play');
   readonly phase = signal<'setup' | 'play' | 'end'>('setup');
-  readonly variant = signal<GameKind>('scoundrel');
-  readonly chosen = signal<readonly string[]>([APP_DECK]);
-  readonly mode = signal<AnswerMode>('choose');
-  readonly direction = signal<DirectionChoice>('toTarget');
+  /** The last chosen options (kept in this browser). */
+  private readonly saved = loadCafeSettings({
+    variant: 'scoundrel',
+    decks: [APP_DECK],
+    mode: 'choose',
+    direction: 'toTarget',
+  });
+  readonly variant = signal<GameKind>(this.saved.variant);
+  readonly chosen = signal<readonly string[]>(this.saved.decks);
+  readonly mode = signal<AnswerMode>(this.saved.mode);
+  readonly direction = signal<DirectionChoice>(this.saved.direction);
+
+  constructor() {
+    effect(() => {
+      saveCafeSettings({
+        variant: this.variant(),
+        decks: this.chosen(),
+        mode: this.mode(),
+        direction: this.direction(),
+      });
+    });
+  }
 
   readonly dungeon = signal<DungeonState | undefined>(undefined);
   readonly bogey = signal<BogeyState | undefined>(undefined);
@@ -1249,7 +1267,11 @@ export class CafeComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    void this.cards.load();
+    // Saved decks that were deleted since are dropped.
+    void this.cards.load().then(() => {
+      const decks = new Set([APP_DECK, ...this.cards.decks().map((d) => d.id)]);
+      this.chosen.update((c) => c.filter((id) => decks.has(id)));
+    });
     if (this.game.state()?.cards.playing) {
       // A game left open (reload): its fee is spent; close it unpaid.
       this.game.dispatch({ type: 'cardsEnd', jetons: 0, won: false });
