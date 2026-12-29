@@ -647,6 +647,30 @@ drills whose every wrong choice says why:
   gestern); report ranges no longer overlap. Four director's requests use the
   future, the Perfekt, the Präteritum and comparisons.
 
+### ADR-042 Orders: choose the verb and the place, then say it
+
+The Orders panel was one long list of English instructions, one per action and kind,
+and the game decided which home or site was meant (the hungriest, the oldest site).
+
+- **Every place gets its own order.** `commandOptions` now gives one order per action
+  and concrete target: each home with those animals, each site, each building the zoo
+  can afford to upgrade, each home with room for a new animal. Kinds stay where there
+  is no place (hiring, supplies, a new building at a free spot). The most pressing
+  place still comes first, so `commandOption(template, kind)` (event replies, tests)
+  keeps its old choice. An order's `id` includes the place, and its `kind` is the
+  template's action.
+- **The sentence is for exactly that order.** The template is picked by level as before
+  (ADR-021: A1–B1, `levelWeight`, stable until the next order). The seed includes the
+  place, so two lion homes may get different sentences.
+- **A short, fixed list of verbs** (web: `ORDER_VERBS`, `VERB_OF` in `presentation.ts`):
+  Füttern, Pflegen, Arbeitsplan, Bauen, Ausbauen, Vorführen, Umziehen, Tiere kaufen,
+  Einstellen, Bestellen. The panel always shows all ten and greys out those with
+  nothing to do. Choosing one lists its places (map things first), then the player
+  builds the sentence.
+- **Clicking a thing on the map** shows only that thing's verbs, near the top of the
+  inspector, for every structure (sites and buildings too, not only homes). A verb
+  with one order there starts the sentence at once.
+
 ## Known limitations
 
 - Masculine/neuter genitive singular exists only where stored (animals have it). A

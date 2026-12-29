@@ -92,9 +92,9 @@ describe('construction sites', () => {
       expect(
         orders
           .filter((o) => o.templateId.startsWith('bahn-'))
-          .every((o) => o.id.endsWith(':zoobahn')),
+          .every((o) => o.id.split(':')[1] === 'zoobahn'),
       ).toBe(true);
-      const order = orders.find((o) => o.id.endsWith(':zoobahn'));
+      const order = orders.find((o) => o.id.split(':')[1] === 'zoobahn');
       asked.push(order?.templateId ?? '');
       const r = applyCommand(s, order?.action ?? { type: 'planDay' }, GOOD, ctx);
       s = r.ok ? r.state : ok(applyAction(s, { type: 'advance', ticks: 24 }, ctx));

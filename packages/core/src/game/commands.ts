@@ -10,7 +10,7 @@ import {
   type CommandTarget,
 } from '../theme/commands.js';
 import type { LoadedTheme } from '../theme/loaded-theme.js';
-import type { CommandTemplate, Slot } from '../theme/theme-pack.js';
+import type { CommandAction, CommandTemplate, Slot } from '../theme/theme-pack.js';
 import { slotCandidates } from '../theme/validate.js';
 import { matchesDescriptors } from './events.js';
 import { upgradeCost } from './economy.js';
@@ -27,10 +27,12 @@ import {
 } from './state.js';
 import { balanceOf } from './balance.js';
 
-/** One order the player can give right now. */
+/** One order the player can give right now: an action for one target (a home, a site, a kind). */
 export interface CommandOption {
   readonly id: string;
   readonly templateId: string;
+  /** The template's action: what kind of order it is. */
+  readonly kind: CommandAction;
   /** Base-language instruction, e.g. "Give the hungry lions some meat!" */
   readonly instruction: string;
   readonly targetItem: ItemId;
@@ -38,7 +40,7 @@ export interface CommandOption {
   readonly bindings: Bindings;
   readonly cefr: Cefr;
   readonly action: GameAction;
-  /** The structure the order is about (for feeding/care), if any. */
+  /** The structure the order is about (a home, site or building), if any. */
   readonly homeUid?: string;
 }
 
@@ -116,122 +118,107 @@ const ROUTINE_OF = {
 const isCare = (action: string): action is CareKind =>
   (CARE_KINDS as readonly string[]).includes(action);
 
-/** The concrete action a command would trigger, or null if it isn't possible now. */
-function subjectFor(
+/** An order about the `target` animals of one home. */
+function atHome(state: GameState, target: CommandTarget, uid: string, action: GameAction): Subject {
+  return { action, residents: residentsOf(state, uid, target), homeUid: uid };
+}
+
+/**
+ * Every concrete thing a command could be about now (each home, site or
+ * building it applies to), the most pressing first; empty if none.
+ */
+function subjectsFor(
   template: CommandTemplate,
   target: CommandTarget,
   state: GameState,
   theme: LoadedTheme,
-): Subject | null {
+): Subject[] {
   const kind = template.action;
   if (isCare(kind)) {
     const { need, from } = CARE_NEED[kind];
-    const home = homesOf(state, target, need).find((h) => h.need >= from)?.uid;
-    return home
-      ? {
-          action: { type: 'care', homeUid: home, kind },
-          residents: residentsOf(state, home, target),
-          homeUid: home,
-        }
-      : null;
+    return homesOf(state, target, need)
+      .filter((h) => h.need >= from)
+      .map((h) => atHome(state, target, h.uid, { type: 'care', homeUid: h.uid, kind }));
   }
   switch (kind) {
     case 'feedRoutine':
     case 'waterRoutine':
     case 'cleanRoutine': {
       const routine = ROUTINE_OF[kind];
-      if ((state.practice[routine] ?? 0) < balanceOf(theme.pack).routineAfter) return null;
-      const home = homesOf(state, target, () => 0).find(
-        (h) => !state.routines.some((r) => r.homeUid === h.uid && r.kind === routine),
-      )?.uid;
-      return home
-        ? {
-            action: { type: 'setRoutine', homeUid: home, kind: routine },
-            residents: residentsOf(state, home, target),
-            homeUid: home,
-          }
-        : null;
+      if ((state.practice[routine] ?? 0) < balanceOf(theme.pack).routineAfter) return [];
+      return homesOf(state, target, () => 0)
+        .filter((h) => !state.routines.some((r) => r.homeUid === h.uid && r.kind === routine))
+        .map((h) =>
+          atHome(state, target, h.uid, { type: 'setRoutine', homeUid: h.uid, kind: routine }),
+        );
     }
-    case 'feed': {
-      const home = homesOf(state, target, (occ) => mean(occ, 'hunger'))[0]?.uid;
-      return home
-        ? {
-            action: { type: 'feed', homeUid: home },
-            residents: residentsOf(state, home, target),
-            homeUid: home,
-          }
-        : null;
-    }
+    case 'feed':
+      return homesOf(state, target, (occ) => mean(occ, 'hunger')).map((h) =>
+        atHome(state, target, h.uid, { type: 'feed', homeUid: h.uid }),
+      );
     case 'hire': {
       const def = theme.agent(target.id);
-      if (!def || !state.unlocked.agents.includes(def.id)) return null;
-      return { action: { type: 'addAgent', agent: def.id }, residents: [] };
+      if (!def || !state.unlocked.agents.includes(def.id)) return [];
+      return [{ action: { type: 'addAgent', agent: def.id }, residents: [] }];
     }
     case 'addAgent': {
       const def = theme.agent(target.id);
-      if (!def || !state.unlocked.agents.includes(def.id)) return null;
-      const home = state.structures.find((s) => houseProblem(state, theme, def.id, s) === null);
-      return home
-        ? {
-            action: { type: 'addAgent', agent: def.id, homeUid: home.uid },
-            residents: occupants(state, home.uid),
-            homeUid: home.uid,
-          }
-        : null;
+      if (!def || !state.unlocked.agents.includes(def.id)) return [];
+      return state.structures
+        .filter((s) => houseProblem(state, theme, def.id, s) === null)
+        .map((home) => ({
+          action: { type: 'addAgent', agent: def.id, homeUid: home.uid },
+          residents: occupants(state, home.uid),
+          homeUid: home.uid,
+        }));
     }
     case 'build': {
-      if (!state.unlocked.structures.includes(target.id)) return null;
+      if (!state.unlocked.structures.includes(target.id)) return [];
       const spot = findFreeSpot(state, theme, target.id);
       return spot
-        ? { action: { type: 'build', structure: target.id, ...spot }, residents: [] }
-        : null;
+        ? [{ action: { type: 'build', structure: target.id, ...spot }, residents: [] }]
+        : [];
     }
     case 'buy':
-      return { action: { type: 'buy', resource: target.id, amount: BUY_AMOUNT }, residents: [] };
-    case 'construct': {
-      // The oldest site of this kind (most likely the one the player is waiting for).
-      const site = state.structures.find((s) => s.defId === target.id && s.site !== undefined);
-      return site
-        ? {
-            action: { type: 'construct', uid: site.uid },
-            residents: [],
-            homeUid: site.uid,
-          }
-        : null;
-    }
-    case 'upgrade': {
-      // The first finished one of this kind the zoo can afford to improve.
-      const s = state.structures.find((x) => {
-        const cost =
-          x.defId === target.id && x.site === undefined ? upgradeCost(theme, x) : undefined;
-        return cost !== undefined && canAfford(state, cost);
-      });
-      return s ? { action: { type: 'upgrade', uid: s.uid }, residents: [], homeUid: s.uid } : null;
-    }
+      return [{ action: { type: 'buy', resource: target.id, amount: BUY_AMOUNT }, residents: [] }];
+    case 'construct':
+      // Oldest site first (most likely the one the player is waiting for).
+      return state.structures
+        .filter((s) => s.defId === target.id && s.site !== undefined)
+        .map((site) => ({
+          action: { type: 'construct', uid: site.uid },
+          residents: [],
+          homeUid: site.uid,
+        }));
+    case 'upgrade':
+      // Finished ones of this kind the zoo can afford to improve.
+      return state.structures
+        .filter((x) => {
+          const cost =
+            x.defId === target.id && x.site === undefined ? upgradeCost(theme, x) : undefined;
+          return cost !== undefined && canAfford(state, cost);
+        })
+        .map((x) => ({ action: { type: 'upgrade', uid: x.uid }, residents: [], homeUid: x.uid }));
     case 'show': {
       const shown = state.today.shows ?? [];
-      const home = homesOf(state, target, () => 0).find((h) => !shown.includes(h.uid))?.uid;
-      return home
-        ? {
-            action: { type: 'show', homeUid: home },
-            residents: residentsOf(state, home, target),
-            homeUid: home,
-          }
-        : null;
+      return homesOf(state, target, () => 0)
+        .filter((h) => !shown.includes(h.uid))
+        .map((h) => atHome(state, target, h.uid, { type: 'show', homeUid: h.uid }));
     }
     case 'relocate':
-      return relocation(state, theme, target);
+      return relocations(state, theme, target);
   }
 }
 
 /**
- * Moving `target` animals into a bigger home: an empty one of the right kind
- * with room for all of them, larger than where they live now (the largest).
+ * Moving `target` animals into a bigger home: for each home they live in, an
+ * empty one of the right kind with room for all of them, larger than theirs
+ * (the largest).
  */
-function relocation(state: GameState, theme: LoadedTheme, target: CommandTarget): Subject | null {
-  for (const { uid } of homesOf(state, target, () => 0)) {
+function relocations(state: GameState, theme: LoadedTheme, target: CommandTarget): Subject[] {
+  return homesOf(state, target, () => 0).flatMap(({ uid }): Subject[] => {
     const from = state.structures.find((s) => s.uid === uid);
-    if (!from) continue;
+    if (!from) return [];
     const moving = residentsOf(state, uid, target);
     const to = state.structures
       .filter(
@@ -243,15 +230,16 @@ function relocation(state: GameState, theme: LoadedTheme, target: CommandTarget)
           areaOf(theme, s) > areaOf(theme, from),
       )
       .sort((a, b) => areaOf(theme, b) - areaOf(theme, a))[0];
-    if (to) {
-      return {
-        action: { type: 'relocate', agent: target.id, from: uid, to: to.uid },
-        residents: moving,
-        homeUid: to.uid,
-      };
-    }
-  }
-  return null;
+    return to
+      ? [
+          {
+            action: { type: 'relocate', agent: target.id, from: uid, to: to.uid },
+            residents: moving,
+            homeUid: to.uid,
+          },
+        ]
+      : [];
+  });
 }
 
 /**
@@ -309,9 +297,10 @@ export function levelWeight(level: Cefr, learner: Cefr): number {
 }
 
 /**
- * Every order that makes sense now: one per action and target. The sentence
- * for it is picked among the fitting templates by level, stable until the next
- * order (so the list doesn't change under the player's mouse).
+ * Every order that makes sense now: one per action and concrete target (each
+ * home, site or building; a kind where there is no place, like hiring). The
+ * sentence for it is picked among the fitting templates by level, stable until
+ * the next order (so the list doesn't change under the player's mouse).
  */
 export function commandOptions(
   state: GameState,
@@ -330,27 +319,28 @@ export function commandOptions(
     const first = templates[0];
     if (!first) continue;
     for (const target of commandTargets(theme.pack, first.action)) {
-      const subject = subjectFor(first, target, state, theme);
-      if (!subject) continue;
-      const seed = `${day}:${action}:${target.id}`;
-      const fitting = templates.flatMap((template) => {
-        if (!templateFits(template, target.id)) return [];
-        const bindings = bindCommand(template, target, subject, theme, `${seed}:${template.id}`);
-        return bindings ? [{ template, bindings }] : [];
-      });
-      const total = fitting.reduce((s, f) => s + levelWeight(f.template.cefr, learner), 0);
-      const pick = (orders: number): number => {
-        let roll = ((stableHash(`${seed}:${orders}`) % 10_000) / 10_000) * total;
-        const i = fitting.findIndex((f) => (roll -= levelWeight(f.template.cefr, learner)) < 0);
-        return i < 0 ? fitting.length - 1 : i;
-      };
-      // A new sentence after every order given, never the one the order before had.
-      const orders = state.counters.orders ?? 0;
-      let index = pick(orders);
-      if (fitting.length > 1 && index === pick(orders - 1)) index = (index + 1) % fitting.length;
-      const chosen = fitting[index];
-      if (!chosen) continue;
-      options.push(toOption(chosen.template, target, chosen.bindings, subject, theme));
+      for (const subject of subjectsFor(first, target, state, theme)) {
+        const where = subject.homeUid === undefined ? '' : `:${subject.homeUid}`;
+        const seed = `${day}:${action}:${target.id}${where}`;
+        const fitting = templates.flatMap((template) => {
+          if (!templateFits(template, target.id)) return [];
+          const bindings = bindCommand(template, target, subject, theme, `${seed}:${template.id}`);
+          return bindings ? [{ template, bindings }] : [];
+        });
+        const total = fitting.reduce((s, f) => s + levelWeight(f.template.cefr, learner), 0);
+        const pick = (orders: number): number => {
+          let roll = ((stableHash(`${seed}:${orders}`) % 10_000) / 10_000) * total;
+          const i = fitting.findIndex((f) => (roll -= levelWeight(f.template.cefr, learner)) < 0);
+          return i < 0 ? fitting.length - 1 : i;
+        };
+        // A new sentence after every order given, never the one the order before had.
+        const orders = state.counters.orders ?? 0;
+        let index = pick(orders);
+        if (fitting.length > 1 && index === pick(orders - 1)) index = (index + 1) % fitting.length;
+        const chosen = fitting[index];
+        if (!chosen) continue;
+        options.push(toOption(chosen.template, target, chosen.bindings, subject, theme));
+      }
     }
   }
   return options;
@@ -364,8 +354,9 @@ function toOption(
   theme: LoadedTheme,
 ): CommandOption {
   return {
-    id: `${template.id}:${target.id}`,
+    id: `${template.id}:${target.id}${subject.homeUid === undefined ? '' : `:${subject.homeUid}`}`,
     templateId: template.id,
+    kind: template.action,
     instruction: renderBase(theme, template.text[theme.baseLang], bindings),
     targetItem: target.itemId,
     bindings,
@@ -375,7 +366,10 @@ function toOption(
   };
 }
 
-/** A specific command for a specific target, if it applies now (tests, event replies). */
+/**
+ * A specific command for a specific target kind, if it applies now (tests,
+ * event replies), about the most pressing place.
+ */
 export function commandOption(
   state: GameState,
   theme: LoadedTheme,
@@ -390,7 +384,7 @@ export function commandOption(
   if (!template || !target || !starsReached(state, template) || !templateFits(template, targetId)) {
     return undefined;
   }
-  const subject = subjectFor(template, target, state, theme);
+  const [subject] = subjectsFor(template, target, state, theme);
   if (!subject) return undefined;
   const day = Math.floor(state.tick / dayTicks);
   const seed = `${day}:${template.action}:${target.id}:${template.id}`;

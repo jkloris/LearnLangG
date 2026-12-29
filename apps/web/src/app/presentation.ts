@@ -19,6 +19,7 @@ import {
   type ArticlePickerExercise,
   type CareKind,
   type CommandAction,
+  type CommandOption,
   type DomainEvent,
   type EntityKind,
   type ErrorCode,
@@ -124,10 +125,109 @@ export const COMMAND_ICONS: Readonly<Record<CommandAction, string>> = {
   relocate: '🚚',
 };
 
-/** The icon for a command template (by its id). */
-export function commandIcon(theme: LoadedTheme, templateId: string): string {
-  const action = theme.pack.commands.find((c) => c.id === templateId)?.action;
-  return action ? COMMAND_ICONS[action] : '•';
+/** The short, fixed list of things to order: each groups some kinds of order. */
+export type VerbId =
+  | 'feed'
+  | 'care'
+  | 'routine'
+  | 'build'
+  | 'upgrade'
+  | 'show'
+  | 'relocate'
+  | 'addAgent'
+  | 'hire'
+  | 'buy';
+
+export interface OrderVerb {
+  readonly id: VerbId;
+  /** Target-language verb, as on a staff notice board. */
+  readonly de: string;
+  readonly en: string;
+  readonly icon: string;
+}
+
+export const ORDER_VERBS: readonly OrderVerb[] = [
+  { id: 'feed', de: 'Füttern', en: 'Feed', icon: '🍖' },
+  { id: 'care', de: 'Pflegen', en: 'Care', icon: '🧹' },
+  { id: 'routine', de: 'Arbeitsplan', en: 'Routine', icon: '🔁' },
+  { id: 'build', de: 'Bauen', en: 'Build', icon: '🏗️' },
+  { id: 'upgrade', de: 'Ausbauen', en: 'Upgrade', icon: '⬆' },
+  { id: 'show', de: 'Vorführen', en: 'Show', icon: '🎪' },
+  { id: 'relocate', de: 'Umziehen', en: 'Move', icon: '🚚' },
+  { id: 'addAgent', de: 'Tiere kaufen', en: 'Buy animals', icon: '🐾' },
+  { id: 'hire', de: 'Einstellen', en: 'Hire', icon: '👷' },
+  { id: 'buy', de: 'Bestellen', en: 'Order supplies', icon: '🛒' },
+];
+
+/** Which verb each kind of order belongs to (every kind has one). */
+export const VERB_OF: Readonly<Record<CommandAction, VerbId>> = {
+  feed: 'feed',
+  water: 'care',
+  clean: 'care',
+  vet: 'care',
+  enrich: 'care',
+  calm: 'care',
+  feedRoutine: 'routine',
+  waterRoutine: 'routine',
+  cleanRoutine: 'routine',
+  construct: 'build',
+  build: 'build',
+  upgrade: 'upgrade',
+  show: 'show',
+  relocate: 'relocate',
+  addAgent: 'addAgent',
+  hire: 'hire',
+  buy: 'buy',
+};
+
+/** What a care or routine order does, in a word (the verb alone doesn't say). */
+const KIND_WORD: Partial<Readonly<Record<CommandAction, string>>> = {
+  water: 'Wasser',
+  clean: 'Putzen',
+  vet: 'Tierarzt',
+  enrich: 'Spielzeug',
+  calm: 'Ruhe',
+  feedRoutine: 'Füttern',
+  waterRoutine: 'Wasser',
+  cleanRoutine: 'Putzen',
+};
+
+/** A structure by name, numbered when the zoo has several of its kind ("das Gehege 2"). */
+export function placeName(theme: LoadedTheme, uid: string, state: GameState | undefined): string {
+  const s = state?.structures.find((x) => x.uid === uid);
+  if (!s) return uid;
+  const same = state?.structures.filter((x) => x.defId === s.defId) ?? [];
+  const name = entityName(theme, 'structure', s.defId);
+  return same.length > 1 ? `${name} ${same.indexOf(s) + 1}` : name;
+}
+
+/** What and where an order is about, for picking it from a list ("Wasser · der Löwe · das Gehege 2"). */
+export function orderLabel(
+  theme: LoadedTheme,
+  o: CommandOption,
+  state: GameState | undefined,
+): string {
+  const thing = targetName(theme, o.targetItem);
+  const a = o.action;
+  const parts: string[] = [];
+  const word = KIND_WORD[o.kind];
+  if (word) parts.push(word);
+  switch (a.type) {
+    case 'relocate':
+      parts.push(thing, `${placeName(theme, a.from, state)} → ${placeName(theme, a.to, state)}`);
+      break;
+    case 'construct':
+    case 'upgrade':
+      parts.push(placeName(theme, a.uid, state));
+      break;
+    case 'build':
+      parts.push(`neu: ${thing}`);
+      break;
+    default:
+      parts.push(thing);
+      if (o.homeUid !== undefined) parts.push(placeName(theme, o.homeUid, state));
+  }
+  return parts.join(' · ');
 }
 
 export const stars = (n: number): string => '★'.repeat(n) + '☆'.repeat(Math.max(0, 5 - n));

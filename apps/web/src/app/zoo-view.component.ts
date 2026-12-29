@@ -162,13 +162,11 @@ export function toolFor(def: StructureDef): Tool {
               🚧 <strong>Construction site.</strong> The workers need {{ left }} more
               {{ left === 1 ? 'order' : 'orders' }} in German before it works{{
                 i.capacity > 0 ? ' and animals can move in' : ''
-              }}. Each order takes some of your keepers' time for the day.
+              }}. Each order takes some of your keepers' time for the day: use 🏗️ Bauen below.
             </p>
-            <button type="button" class="primary" (click)="ui.panel.set('commands')">
-              📋 Give the order
-            </button>
           </div>
         }
+        <app-commands [homeUid]="i.s.uid" [compact]="true" />
         @if (i.cut) {
           <p class="bad small">
             No path connects this to the entrance (bottom middle): visitors barely use it. Lay a
@@ -295,8 +293,6 @@ export function toolFor(def: StructureDef): Tool {
           </details>
         }
         @if (i.occupants.length > 0) {
-          <h4>Orders</h4>
-          <app-commands [homeUid]="i.s.uid" [compact]="true" />
           <h4>Daily routines</h4>
           <ul class="routines small">
             @for (r of i.routines; track r.kind) {

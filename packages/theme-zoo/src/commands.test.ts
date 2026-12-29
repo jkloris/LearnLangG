@@ -99,6 +99,31 @@ describe('zoo commands', () => {
     expect(withLion).not.toContain('addAgent:affe'); // enclosure is the lions'
   });
 
+  it('offers an order for each place it is about, the most pressing first', () => {
+    const act = (state: GameState, action: Parameters<typeof applyAction>[1]): GameState => {
+      const r = applyAction(state, action, ctx);
+      if (!r.ok) throw new Error(r.error);
+      return r.state;
+    };
+    let s = act(zooWithLion(), { type: 'build', structure: 'gehege', x: 8, y: 0 });
+    const second = s.structures.at(-1)?.uid ?? '';
+    s = act(s, { type: 'addAgent', agent: 'loewe', homeUid: second });
+    s = {
+      ...s,
+      agents: s.agents.map((a) =>
+        a.homeUid === second ? { ...a, stats: { ...a.stats, hunger: 90 } } : a,
+      ),
+    };
+    const feeds = commandOptions(s, theme).filter((o) => o.kind === 'feed');
+    expect(feeds.map((o) => o.action)).toEqual([
+      { type: 'feed', homeUid: second },
+      { type: 'feed', homeUid: 's1' },
+    ]);
+    expect(new Set(feeds.map((o) => o.id)).size).toBe(2);
+    // A single order by kind is about the hungriest home.
+    expect(option('feed-now', 'loewe', s).action).toEqual({ type: 'feed', homeUid: second });
+  });
+
   it('offers one sentence per order, stable within a day, mostly at A2/B1', () => {
     const s = zooWithLion();
     const first = commandOptions(s, theme, 'B1');

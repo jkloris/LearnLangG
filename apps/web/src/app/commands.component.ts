@@ -7,7 +7,15 @@ import type {
 } from '@sprachzoo/core';
 import { GameService } from './game.service';
 import { FocusDirective } from './focus.directive';
-import { commandIcon, ERROR_LABELS } from './presentation';
+import {
+  COMMAND_ICONS,
+  ERROR_LABELS,
+  ORDER_VERBS,
+  orderLabel,
+  VERB_OF,
+  type OrderVerb,
+  type VerbId,
+} from './presentation';
 import { TileBuilderComponent } from './tile-builder.component';
 
 interface Outcome {
@@ -17,9 +25,11 @@ interface Outcome {
 }
 
 /**
- * Give orders in German by arranging word tiles. How well the sentence is
- * built decides what happens: right → done now, small slip → done later,
- * wrong word → misunderstood (and it costs money).
+ * Give orders in German. First choose what to do from a short, fixed list of
+ * verbs, then where (or click a thing on the map: the inspector shows only its
+ * verbs). Then say it: the sentence for exactly that order is built from word
+ * tiles. How well decides what happens: right → done now, small slip → done
+ * later, wrong word → misunderstood (and it costs money).
  */
 @Component({
   selector: 'app-commands',
@@ -39,17 +49,46 @@ interface Outcome {
         @if (pending() > 0) {
           <p class="muted">{{ pending() }} order(s) in progress…</p>
         }
-        @if (options().length === 0) {
+        @if (here() && verbs().length > 0) {
+          <h4>Orders</h4>
+        }
+        @if (!here() && options().length === 0) {
           <p class="muted">No orders possible right now.</p>
         }
-        <div class="choices column">
-          @for (o of options(); track o.id) {
-            <button type="button" class="command" (click)="start(o)">
-              <span class="icon" aria-hidden="true">{{ icon(o.templateId) }}</span>
-              {{ o.instruction }} <small class="level">{{ o.cefr }}</small>
+        <div class="verbs">
+          @for (v of verbs(); track v.id) {
+            <button
+              type="button"
+              class="verb"
+              [class.on]="verb() === v.id"
+              [disabled]="count(v.id) === 0"
+              [title]="v.en"
+              (click)="pickVerb(v)"
+            >
+              <span class="icon" aria-hidden="true">{{ v.icon }}</span>
+              <span class="de">{{ v.de }}</span>
+              @if (!here() && count(v.id) > 0) {
+                <small class="count">{{ count(v.id) }}</small>
+              }
             </button>
           }
         </div>
+        @if (verb(); as v) {
+          <div class="choices column">
+            @for (o of ofVerb(v); track o.id) {
+              <button type="button" class="command" (click)="start(o)">
+                <span class="icon" aria-hidden="true">{{ icon(o) }}</span>
+                <span class="de">{{ orderText(o) }}</span>
+                <small class="level">{{ o.cefr }}</small>
+              </button>
+            } @empty {
+              <p class="muted">Nothing to do for that right now.</p>
+            }
+          </div>
+        }
+        @if (!here() && !compact()) {
+          <p class="muted small">Or click something on the map to see what can be done there.</p>
+        }
       } @else {
         @let a = active()!;
         <p class="prompt">
@@ -96,6 +135,28 @@ interface Outcome {
       }
     </section>
   `,
+  styles: `
+    .verbs {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+      gap: 0.35rem;
+      margin: 0.4rem 0;
+    }
+    .verb {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      min-width: 0;
+      text-align: left;
+    }
+    .verb.on {
+      outline: 3px solid var(--accent);
+    }
+    .verb .count {
+      margin-left: auto;
+      opacity: 0.7;
+    }
+  `,
 })
 export class CommandsComponent implements OnDestroy {
   private readonly game = inject(GameService);
@@ -119,8 +180,34 @@ export class CommandsComponent implements OnDestroy {
     const actions = this.actions();
     return this.game.core
       .commandOptions()
-      .filter((o) => home === undefined || o.homeUid === home)
+      .filter((o) => home === undefined || about(o, home))
       .filter((o) => actions === undefined || actions.includes(o.action.type));
+  });
+
+  /** In the inspector: only this thing's verbs. In the panel: the whole fixed list. */
+  readonly here = computed(() => this.homeUid() !== undefined);
+  readonly verbs = computed<readonly OrderVerb[]>(() =>
+    this.here() ? ORDER_VERBS.filter((v) => this.count(v.id) > 0) : ORDER_VERBS,
+  );
+
+  /** The verb picked, for the thing it was picked for (a new selection starts afresh). */
+  private readonly picked = signal<{ verb: VerbId; home: string | undefined } | undefined>(
+    undefined,
+  );
+  readonly verb = computed(() => {
+    const p = this.picked();
+    return p && p.home === this.homeUid() ? p.verb : undefined;
+  });
+
+  /** Orders by verb; things on the map (a home, a site) before kinds (a new building). */
+  private readonly byVerb = computed(() => {
+    const map = new Map<VerbId, CommandOption[]>();
+    const placed = (o: CommandOption): number => (o.homeUid === undefined ? 1 : 0);
+    for (const o of [...this.options()].sort((a, b) => placed(a) - placed(b))) {
+      const v = VERB_OF[o.kind];
+      map.set(v, [...(map.get(v) ?? []), o]);
+    }
+    return map;
   });
 
   private started = 0;
@@ -171,8 +258,31 @@ export class CommandsComponent implements OnDestroy {
     this.game.holdTime.set(false);
   }
 
-  icon(templateId: string): string {
-    return commandIcon(this.game.theme, templateId);
+  count(verb: VerbId): number {
+    return this.byVerb().get(verb)?.length ?? 0;
+  }
+
+  ofVerb(verb: VerbId): readonly CommandOption[] {
+    return this.byVerb().get(verb) ?? [];
+  }
+
+  /** A verb: its places to choose from; on a thing with just one such order, say it at once. */
+  pickVerb(v: OrderVerb): void {
+    const home = this.homeUid();
+    const [only, ...more] = this.ofVerb(v.id);
+    if (home !== undefined && only && more.length === 0) {
+      this.start(only);
+      return;
+    }
+    this.picked.set(this.verb() === v.id ? undefined : { verb: v.id, home });
+  }
+
+  icon(o: CommandOption): string {
+    return COMMAND_ICONS[o.kind];
+  }
+
+  orderText(o: CommandOption): string {
+    return orderLabel(this.game.theme, o, this.game.state());
   }
 
   label(code: GradeResult['errors'][number]['code']): string {
@@ -183,6 +293,11 @@ export class CommandsComponent implements OnDestroy {
     if (this.timer !== undefined) clearInterval(this.timer);
     this.timer = undefined;
   }
+}
+
+/** Whether an order is about a structure (a move is about both homes). */
+function about(o: CommandOption, uid: string): boolean {
+  return o.homeUid === uid || (o.action.type === 'relocate' && o.action.from === uid);
 }
 
 function describe(
