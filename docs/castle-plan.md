@@ -37,12 +37,12 @@ Playable demo of the rules so far: https://claude.ai/artifact/SKTxfREZyj5c8EgHTG
 
 ### What "shared knowledge" means [Decided]
 
-| Layer | Shared? | Rule |
-|---|---|---|
-| German level (CEFR) | Yes | Computed from the whole answer log, not one game's words |
-| Word memory (FSRS) | Yes, for the same word | Common words come from a shared German lexicon (section 9) |
-| Grammar skill per concept | Yes | Kept even when the item belongs to the other game's pack |
-| Unlocks, gates, rival castles | No | Need **proof inside this game**: a short "Prove it" check |
+| Layer                         | Shared?                | Rule                                                       |
+| ----------------------------- | ---------------------- | ---------------------------------------------------------- |
+| German level (CEFR)           | Yes                    | Computed from the whole answer log, not one game's words   |
+| Word memory (FSRS)            | Yes, for the same word | Common words come from a shared German lexicon (section 9) |
+| Grammar skill per concept     | Yes                    | Kept even when the item belongs to the other game's pack   |
+| Unlocks, gates, rival castles | No                     | Need **proof inside this game**: a short "Prove it" check  |
 
 Knowledge learnt in one game makes the other easier (no relearning, right difficulty from the start). It never grants progress there: nothing unlocks, builds or opens without proof in that game. This applies in both directions; see section 9 for what that means for the zoo.
 
@@ -54,11 +54,11 @@ Knowledge learnt in one game makes the other easier (no relearning, right diffic
 
 **[Decided]** Academy sessions and tests never advance the world. Only "End turn" does. Moving groups and End turn never need an exercise.
 
-| Phase | What happens |
-|---|---|
-| 1. Income | Producers deliver, processors convert, soldiers eat, storage limits apply |
-| 2. Player phase | Learning, actions and army moves, in any order |
-| 3. End turn | Delayed orders finish, enemies move, battles are fought, new raids are announced |
+| Phase           | What happens                                                                     |
+| --------------- | -------------------------------------------------------------------------------- |
+| 1. Income       | Producers deliver, processors convert, soldiers eat, storage limits apply        |
+| 2. Player phase | Learning, actions and army moves, in any order                                   |
+| 3. End turn     | Delayed orders finish, enemies move, battles are fought, new raids are announced |
 
 - **[Decided]** 3 actions per turn (the demo default). The balance bot may still tune it. Placing a tile, building, repairing, recruiting and harvesting by hand each cost one action.
 - **[Decided]** A practice session at 70 % or more gives +1 action, up to +3 a turn.
@@ -85,12 +85,12 @@ Knowledge learnt in one game makes the other easier (no relearning, right diffic
 
 ### Closing features
 
-| Feature | Closed when | Effect |
-|---|---|---|
-| City | No open city edges remain | Full wall ring; more plots open |
-| Road | Both ends terminate | Gold per turn, scaled by length |
-| Monastery | All 8 surrounding tiles placed | +1 Wissen per turn |
-| Field | Never | Plains next to a closed city give +1 Getreide each |
+| Feature   | Closed when                    | Effect                                             |
+| --------- | ------------------------------ | -------------------------------------------------- |
+| City      | No open city edges remain      | Full wall ring; more plots open                    |
+| Road      | Both ends terminate            | Gold per turn, scaled by length                    |
+| Monastery | All 8 surrounding tiles placed | +1 Wissen per turn                                 |
+| Field     | Never                          | Plains next to a closed city give +1 Getreide each |
 
 **[Decided]** Open city edges are gaps in the wall. Raiders walk straight through them.
 
@@ -114,12 +114,12 @@ Knowledge learnt in one game makes the other easier (no relearning, right diffic
 
 Production buildings stand on matching land; city buildings on city plots.
 
-| Land | Producer | Output |
-|---|---|---|
-| Forest | Holzfäller | +2 Holz |
-| Hills | Steinbruch | +2 Stein |
-| Mountain | Eisenmine | +1 Eisen |
-| Plains | Bauernhof, Mühle | +2 Getreide; Mühle turns Getreide into Mehl |
+| Land     | Producer         | Output                                      |
+| -------- | ---------------- | ------------------------------------------- |
+| Forest   | Holzfäller       | +2 Holz                                     |
+| Hills    | Steinbruch       | +2 Stein                                    |
+| Mountain | Eisenmine        | +1 Eisen                                    |
+| Plains   | Bauernhof, Mühle | +2 Getreide; Mühle turns Getreide into Mehl |
 
 ### Chains [Proposed, from the user's request for Stronghold-style chains]
 
@@ -175,10 +175,10 @@ Rejected: a delivery radius per city, +1 action per closed city.
 
 ### Soldier types [Decided]
 
-| Type | Strength | Needs |
-|---|---|---|
-| Swordsmen | ×1.15 everywhere | Schwert |
-| Archers | ×0.85 attacking, ×1 in the field or a siege, ×1.4 defending a city | Bogen |
+| Type      | Strength                                                           | Needs   |
+| --------- | ------------------------------------------------------------------ | ------- |
+| Swordsmen | ×1.15 everywhere                                                   | Schwert |
+| Archers   | ×0.85 attacking, ×1 in the field or a siege, ×1.4 defending a city | Bogen   |
 
 **[Decided]** Two extra rules for now: archers shoot once before round 1, and swordsmen are needed to hold a gap (archers alone can't stop raiders walking through an open edge). Cavalry is parked (section 12). Neither rule is in the demo yet.
 
@@ -211,16 +211,16 @@ Rejected: a delivery radius per city, +1 action per closed city.
 - Small slip: done at the end of the turn.
 - Wrong: misunderstood, nothing paid, action not used.
 
-| Activity | Exercise |
-|---|---|
-| Getting a tile | Tile test on weak points |
-| Extra actions | Practice session |
-| Harvest by hand, refreshers | One typed word |
-| Build, repair, recruit | Sentence building |
-| Building a compound (Waffenschmiede) | Name its gender from the parts |
-| Battles | Battle order, then quick questions |
-| Scouting | Short reading task |
-| Unlocks known from elsewhere | "Prove it": typed words or three grammar drills |
+| Activity                             | Exercise                                        |
+| ------------------------------------ | ----------------------------------------------- |
+| Getting a tile                       | Tile test on weak points                        |
+| Extra actions                        | Practice session                                |
+| Harvest by hand, refreshers          | One typed word                                  |
+| Build, repair, recruit               | Sentence building                               |
+| Building a compound (Waffenschmiede) | Name its gender from the parts                  |
+| Battles                              | Battle order, then quick questions              |
+| Scouting                             | Short reading task                              |
+| Unlocks known from elsewhere         | "Prove it": typed words or three grammar drills |
 
 **[Decided]** extras from the brainstorm, all in the demo:
 

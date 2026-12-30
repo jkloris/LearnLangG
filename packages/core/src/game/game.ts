@@ -1,25 +1,17 @@
 import type { Clock } from '../shared/clock.js';
-import { createRng, type Rng } from '../shared/rng.js';
-import { sequentialIds, type IdGenerator } from '../shared/ids.js';
-import { ExerciseRegistry, type Exercise, type LanguageEnv } from '../language/exercise.js';
+import type { Rng } from '../shared/rng.js';
+import type { IdGenerator } from '../shared/ids.js';
+import { Tutor } from './tutor.js';
+import type { ExerciseRegistry, Exercise, LanguageEnv } from '../language/exercise.js';
 import type { ItemId } from '../language/ids.js';
-import { createArticlePicker } from '../exercises/article-picker.js';
-import {
-  comprehensionExercise,
-  createReadingComprehension,
-} from '../exercises/reading-comprehension.js';
-import {
-  createSentenceBuilder,
-  type SentenceBuilderExercise,
-} from '../exercises/sentence-builder.js';
-import { createTranslateWord } from '../exercises/translate-word.js';
-import { cefrRank, type Cefr } from '../language/items.js';
-import { LanguageEngine, type SubmissionResult } from '../engine/language-engine.js';
+import { comprehensionExercise } from '../exercises/reading-comprehension.js';
+import type { SentenceBuilderExercise } from '../exercises/sentence-builder.js';
+import type { Cefr } from '../language/items.js';
+import type { SubmissionResult } from '../engine/language-engine.js';
 import type { AnswerLog } from '../learner/answer-log.js';
 import type { AnswerContext, AnswerRecord } from '../learner/answer-record.js';
-import { LearnerModel } from '../learner/learner-model.js';
-import { createFsrsScheduler } from '../learner/scheduler.js';
-import { WeaknessService } from '../learner/weakness-service.js';
+import type { LearnerModel } from '../learner/learner-model.js';
+import type { WeaknessService } from '../learner/weakness-service.js';
 import type { EventInstance, LoadedTheme } from '../theme/loaded-theme.js';
 import type { EntityKind, Research } from '../theme/theme-pack.js';
 import { rulesFor, ruleStatus, type RuleStatus, type UnlockState } from '../theme/unlocks.js';
@@ -33,14 +25,6 @@ import {
   type QuestionView,
 } from './daily.js';
 import { sentenceWords } from '../theme/sentence.js';
-import { createGapFill, GAP_FILL } from '../exercises/gap-fill.js';
-import { createWordChoice, WORD_CHOICE } from '../exercises/word-choice.js';
-import { createWordForm, WORD_FORM } from '../exercises/word-form.js';
-import { createTableFill, tableFillExercise } from '../exercises/table-fill.js';
-import type { ExerciseTypeId } from '../language/ids.js';
-import { topicOf, type GrammarTopic } from '../language/profile.js';
-import { splitGap } from '../theme/sentence.js';
-import { parseTemplate } from '../theme/template.js';
 import type { Drill } from '../theme/theme-pack.js';
 import { slotCandidates } from '../theme/validate.js';
 import {
@@ -50,16 +34,8 @@ import {
   levelWeight,
   type CommandOption,
 } from './commands.js';
+import { tileExercise, type Bindings } from './sentences.js';
 import {
-  bindSlots,
-  gapFillExercise,
-  renderBase,
-  tileExercise,
-  type Bindings,
-} from './sentences.js';
-import type { ItemChooser } from './events.js';
-import {
-  chooseExerciseType,
   DEFAULT_MINIGAME,
   languageOutcome,
   minigameDifficulty,
@@ -196,15 +172,9 @@ export interface Briefing {
  * `answer` (log → learner model). Event slots prefer the learner's weak items.
  */
 export class Game {
-  readonly env: LanguageEnv;
-  readonly registry: ExerciseRegistry;
-  readonly model: LearnerModel;
-  readonly weakness: WeaknessService;
+  readonly tutor: Tutor;
   readonly balance: Balance;
-  private readonly engine: LanguageEngine;
-  private readonly languageRng: Rng;
   private readonly commandIds: IdGenerator;
-  private readonly drillIds: IdGenerator;
   private readonly listeners = new Set<StateListener>();
   private readonly activityIds: IdGenerator;
   private readonly loadedActivities: readonly LoadedActivity[];
@@ -220,50 +190,28 @@ export class Game {
   ) {
     const { theme, clock, log } = options;
     const seed = options.state?.rngState ?? options.seed ?? 1;
-    this.env = { target: theme.profile, baseLang: theme.baseLang, items: theme.items };
-    this.registry = new ExerciseRegistry()
-      .register(createTranslateWord())
-      .register(createArticlePicker())
-      .register(createReadingComprehension())
-      .register(createSentenceBuilder())
-      .register(createGapFill())
-      .register(createWordChoice())
-      .register(createWordForm())
-      .register(createTableFill())
-      .register(createServiceOrder());
+    this.tutor = Tutor.fromRecords(
+      {
+        theme,
+        clock,
+        log,
+        game: ZOO_GAME,
+        seed,
+        extraTypes: [createServiceOrder()],
+        ...(options.minigame ? { minigame: options.minigame } : {}),
+        ...(options.minLevel ? { minLevel: options.minLevel } : {}),
+      },
+      records,
+    );
     this.loadedActivities = (options.activities ?? []).map((a) =>
       loadActivity(a, (id) => theme.items.get(itemId(id)) !== undefined),
     );
     this.breedingPacks = (options.breeding ?? []).map((b) => BreedingPackSchema.parse(b));
     this.cardPack = options.cardGame ? CardGamePackSchema.parse(options.cardGame) : undefined;
-    this.model = LearnerModel.replay(records, {
-      items: theme.items,
-      scheduler: createFsrsScheduler(),
-    });
-    this.languageRng = createRng(seed ^ 0x5bd1e995);
-    this.weakness = new WeaknessService({
-      model: this.model,
-      items: theme.items,
-      clock,
-      rng: this.languageRng,
-    });
-    // Ids must stay unique across sessions because the log persists.
-    const session = clock.now().toString(36);
-    this.commandIds = sequentialIds(`c${session}-`);
-    this.drillIds = sequentialIds(`d${session}-`);
-    this.activityIds = sequentialIds(`a${session}-`);
-    this.husbandryIds = sequentialIds(`h${session}-`);
-    this.cardIds = sequentialIds(`k${session}-`);
-    this.engine = new LanguageEngine({
-      env: this.env,
-      registry: this.registry,
-      log,
-      model: this.model,
-      clock,
-      rng: this.languageRng,
-      exerciseIds: sequentialIds(`x${session}-`),
-      recordIds: sequentialIds(`r${session}-`),
-    });
+    this.commandIds = this.tutor.ids('c');
+    this.activityIds = this.tutor.ids('a');
+    this.husbandryIds = this.tutor.ids('h');
+    this.cardIds = this.tutor.ids('k');
     this.balance = balanceOf(theme.pack);
     this.current =
       options.state ?? initializeUnlocks(createInitialState(theme, seed), this.simContext());
@@ -272,6 +220,34 @@ export class Game {
   static async create(options: GameOptions): Promise<Game> {
     const records = await options.log.query();
     return new Game(options, records);
+  }
+
+  get env(): LanguageEnv {
+    return this.tutor.env;
+  }
+
+  get registry(): ExerciseRegistry {
+    return this.tutor.registry;
+  }
+
+  get model(): LearnerModel {
+    return this.tutor.model;
+  }
+
+  get weakness(): WeaknessService {
+    return this.tutor.weakness;
+  }
+
+  private get languageRng(): Rng {
+    return this.tutor.rng;
+  }
+
+  private get drillIds(): IdGenerator {
+    return this.tutor.drillIds;
+  }
+
+  private get minigameConfig(): MinigameConfig {
+    return this.tutor.minigameConfig;
   }
 
   get theme(): LoadedTheme {
@@ -318,61 +294,42 @@ export class Game {
   }
 
   simContext(): SimContext {
+    // Unlocks count only what was shown in the zoo (or proven there).
     return {
       theme: this.theme,
-      vocabMastery: (set) => this.vocabMastery(set),
-      wordMastery: (ids) => this.wordMastery(ids),
-      grammarSkill: (concept) => this.grammarSkill(concept),
-      chooseItem: this.chooseItem,
+      vocabMastery: (set) => this.tutor.provenVocabMastery(set),
+      wordMastery: (ids) => this.tutor.provenWordMastery(ids),
+      grammarSkill: (concept) => this.tutor.provenGrammarSkill(concept),
+      chooseItem: this.tutor.chooseItem,
       templateWeight: (t) => levelWeight(t.cefr, this.learnerLevel()),
       breeding: this.breedingPacks,
       ...(this.cardPack ? { cards: { pack: this.cardPack, economy: this.cardEconomy } } : {}),
     };
   }
 
-  /**
-   * The learner's rough CEFR level from mean word mastery. Events above it
-   * become rarer, so texts stay mostly understandable (adaptive difficulty).
-   */
+  /** The learner's rough CEFR level (shared between games). */
   learnerLevel(): Cefr {
-    const words = this.theme.items.words().map((w) => w.id);
-    const m = this.model.masteryOf(words, this.options.clock.now());
-    const measured: Cefr = m < 0.15 ? 'A1' : m < 0.4 ? 'A2' : m < 0.7 ? 'B1' : 'B2';
-    return maxLevel(measured, this.options.minLevel ?? 'B1');
+    return this.tutor.learnerLevel();
   }
-
-  private readonly chooseItem: ItemChooser = (candidates, rng) => {
-    const preferred = this.weakness.pickItemsForContext('event', 0.5, { candidates, limit: 3 });
-    const sorted = [...preferred].sort();
-    return rng.pick(sorted.length > 0 ? sorted : candidates);
-  };
 
   // ---------------------------------------------------------------- learner
 
   vocabMastery(setId: string): number {
-    return this.theme.setMastery(this.model, setId, this.options.clock.now());
+    return this.tutor.vocabMastery(setId);
   }
 
   itemMastery(id: ItemId): number {
-    return this.model.mastery(id, this.options.clock.now());
+    return this.tutor.itemMastery(id);
   }
 
   /** Mean mastery (0..1) of these words; unseen ones count as 0. */
   wordMastery(ids: readonly ItemId[]): number {
-    return this.model.masteryOf(ids, this.options.clock.now());
+    return this.tutor.wordMastery(ids);
   }
 
-  /**
-   * Skill (0..1) in a grammar concept: the share of right answers, scaled
-   * down until there are `GRAMMAR_SKILL_ANSWERS` of them, so a lucky answer or
-   * two does not count as knowing it.
-   */
+  /** Grammar skill (0..1) from the whole log (all games). */
   grammarSkill(concept: string): number {
-    const s = this.weakness
-      .getWeakestConcepts(500, { kinds: ['concept'], minAttempts: 1 })
-      .find((c) => (c.concept ?? c.key) === concept);
-    if (!s) return 0;
-    return (1 - s.errorRate) * Math.min(1, s.attempts / GRAMMAR_SKILL_ANSWERS);
+    return this.tutor.grammarSkill(concept);
   }
 
   unlockProgress(): RuleStatus[] {
@@ -429,9 +386,9 @@ export class Game {
   private unlockState(): UnlockState {
     const state = this.current;
     return {
-      vocabMastery: (set) => this.vocabMastery(set),
-      wordMastery: (ids) => this.wordMastery(ids),
-      grammarSkill: (concept) => this.grammarSkill(concept),
+      vocabMastery: (set) => this.tutor.provenVocabMastery(set),
+      wordMastery: (ids) => this.tutor.provenWordMastery(ids),
+      grammarSkill: (concept) => this.tutor.provenGrammarSkill(concept),
       resource: (id) => state.resources[id] ?? 0,
       structureCount: (id) => state.structures.filter((s) => s.defId === id).length,
       stars: () => state.bestStars,
@@ -447,76 +404,23 @@ export class Game {
     responseTimeMs: number,
     hintsUsed = 0,
   ): Promise<SubmissionResult> {
-    return this.engine.submit({ exercise, response, context, responseTimeMs, hintsUsed });
+    return this.tutor.answer(exercise, response, context, responseTimeMs, hintsUsed);
   }
 
   /** Marks the exercise's words as mastered: the learner says they know them. */
-  async markMastered(exercise: Exercise, context: AnswerContext): Promise<AnswerRecord> {
-    return this.engine.declareKnown(exercise, context);
+  markMastered(exercise: Exercise, context: AnswerContext): Promise<AnswerRecord> {
+    return this.tutor.markMastered(exercise, context);
   }
 
   // ---------------------------------------------------------------- minigames
 
-  private get minigameConfig(): MinigameConfig {
-    return this.options.minigame ?? DEFAULT_MINIGAME;
-  }
-
-  /**
-   * Whether placing/feeding something named by `itemId` should ask a question:
-   * not for words the learner already knows well, so routine building stays quick.
-   */
   quizNeeded(itemId: ItemId): boolean {
-    return this.itemMastery(itemId) < this.minigameConfig.skipMastery;
+    return this.tutor.quizNeeded(itemId);
   }
 
-  /**
-   * A timed exercise about `itemId`, adapted to how well the learner knows it.
-   * Rotates between recognition, article, spelling and (when a grammar drill can
-   * feature the word) a sentence with a gap, never the same kind twice in a row.
-   */
   planMinigame(itemId: ItemId): MinigamePlan | undefined {
-    const config = this.minigameConfig;
-    const difficulty = minigameDifficulty(this.itemMastery(itemId), config);
-    const last = this.lastType.get(itemId);
-    const drills = this.drillsFeaturing(itemId);
-    const plan = (exercise: Exercise, factor = 1): MinigamePlan => {
-      this.lastType.set(itemId, exercise.typeId);
-      return {
-        exercise,
-        difficulty,
-        timeLimitMs: factor * minigameTimeLimit(difficulty, config),
-      };
-    };
-    if (drills.length > 0 && last !== GAP_FILL && this.languageRng.next() < config.drillShare) {
-      const { drill, slot } = this.languageRng.pick(drills);
-      const exercise = this.drillExercise(drill, { [slot]: itemId }, difficulty);
-      return plan(exercise, exercise.typeId === GAP_FILL ? 1 : 2);
-    }
-    // Known words are produced (typed), not picked from a list, and their
-    // forms (plural, cases, verb forms) are asked; well-known words mostly forms.
-    const mastery = this.itemMastery(itemId);
-    const known = mastery >= config.recognitionBelow;
-    const formWeight = config.typeWeights[WORD_FORM] ?? 0;
-    const weights = {
-      ...config,
-      typeWeights: {
-        ...config.typeWeights,
-        ...(known ? { [WORD_CHOICE]: 0 } : { [WORD_FORM]: 0 }),
-        ...(mastery >= config.skipMastery ? { [WORD_FORM]: 3 * formWeight } : {}),
-      },
-    };
-    const type = chooseExerciseType(
-      itemId,
-      this.env,
-      this.registry,
-      this.languageRng,
-      weights,
-      last,
-    );
-    return type ? plan(this.engine.createExercise(type, itemId, difficulty)) : undefined;
+    return this.tutor.planMinigame(itemId);
   }
-
-  private readonly lastType = new Map<ItemId, ExerciseTypeId>();
 
   /**
    * The quiz for putting a furnishing into a habitat: a preposition sentence
@@ -551,271 +455,41 @@ export class Game {
     return { exercise, difficulty, timeLimitMs: minigameTimeLimit(difficulty, config) };
   }
 
-  /** Gap-fill drills whose gap slot can hold the item. */
-  private drillsFeaturing(itemId: ItemId): { drill: Drill; slot: string }[] {
-    return this.theme.pack.drills.flatMap((drill) => {
-      const source = drill.text[this.theme.targetLang] ?? '';
-      const { gap } = splitGap(source);
-      if (gap === undefined) return [];
-      const slot = parseTemplate(gap).find((t) => t.kind === 'slot');
-      if (slot?.kind !== 'slot') return [];
-      const spec = drill.slots[slot.slot];
-      const sets = new Map(this.theme.pack.vocabSets.map((s) => [s.id, s]));
-      return spec && slotCandidates(spec, sets).includes(itemId)
-        ? [{ drill, slot: slot.slot }]
-        : [];
-    });
-  }
-
-  /** The exercise for a grammar drill: gap-fill with a [gap], word tiles without. */
   drillExercise(drill: Drill, fixed: Bindings = {}, difficulty?: number): Exercise {
-    const bindings = bindSlots(drill.slots, this.theme, this.languageRng, this.chooseItem, fixed);
-    const d =
-      difficulty ??
-      minigameDifficulty(
-        this.model.masteryOf(Object.values(bindings), this.options.clock.now()),
-        this.minigameConfig,
-      );
-    const target = drill.text[this.theme.targetLang] ?? '';
-    const base = drill.text[this.theme.baseLang];
-    const note = drill.note?.[this.theme.baseLang];
-    const why = drill.why
-      ? Object.fromEntries(
-          Object.entries(drill.why).flatMap(([choice, text]) => {
-            const t = text[this.theme.baseLang];
-            return t === undefined ? [] : [[choice, t]];
-          }),
-        )
-      : undefined;
-    if (splitGap(target).gap !== undefined) {
-      return gapFillExercise(
-        this.theme,
-        {
-          target,
-          base,
-          concept: drill.concept,
-          ...(drill.code ? { code: drill.code } : {}),
-          ...(note !== undefined ? { note } : {}),
-          ...(why !== undefined ? { why } : {}),
-        },
-        bindings,
-        this.languageRng,
-        this.drillIds,
-        d,
-      );
-    }
-    return tileExercise(
-      this.theme,
-      { target, instruction: renderBase(this.theme, base, bindings), concepts: [drill.concept] },
-      bindings,
-      this.languageRng,
-      this.drillIds,
-      d,
-    );
+    return this.tutor.drillExercise(drill, fixed, difficulty);
   }
 
-  /**
-   * A vocabulary session: due, weak and some new words, each as a minigame.
-   * With `focus` (e.g. the words an unlock needs) it practises those words,
-   * least known first, filled up with the usual picks.
-   */
   academySession(count = 10, focus: readonly ItemId[] = []): MinigamePlan[] {
-    const now = this.options.clock.now();
-    const focused = [...new Set(focus)]
-      .filter((id) => this.theme.items.get(id) !== undefined)
-      .sort((a, b) => this.model.mastery(a, now) - this.model.mastery(b, now))
-      .slice(0, count);
-    const words = this.theme.items
-      .words()
-      .map((w) => w.id)
-      .filter((id) => !focused.includes(id));
-    const rest =
-      focused.length >= count
-        ? []
-        : this.weakness.pickItemsForContext('academy', 0.5, {
-            candidates: words,
-            limit: count - focused.length,
-          });
-    return [...focused, ...rest].map((id) => this.planMinigame(id)).filter((p) => p !== undefined);
+    return this.tutor.academySession(count, focus);
   }
 
-  /**
-   * A grammar session: drills at the learner's level, weighted towards the
-   * concepts with the highest error rates, no drill twice, and `tables` form
-   * tables to fill in among them.
-   */
   grammarSession(count = 8, tables = 2): MinigamePlan[] {
-    const tablePlans = this.pickTables(tables);
-    const drills = this.drillPlans(count - tablePlans.length);
-    // Tables go between the sentences, not all at the start.
-    const out = [...drills];
-    tablePlans.forEach((p, i) => out.splice(Math.min(out.length, 2 + i * 3), 0, p));
-    return out;
+    return this.tutor.grammarSession(count, tables);
   }
 
-  /**
-   * A table exercise (e.g. the definite article by case and gender) with more
-   * blanks the better the learner does in its topic. Undefined if no topic has
-   * a table with that id.
-   */
   tablePlan(tableId: string, concept?: string): MinigamePlan | undefined {
-    // A table can serve several topics (pronouns); concept says which one.
-    const topic = (this.theme.profile.topics ?? []).find(
-      (t) =>
-        (concept === undefined || t.concept === concept) && t.tables?.some((x) => x.id === tableId),
-    );
-    const table = topic?.tables?.find((x) => x.id === tableId);
-    if (!topic || !table) return undefined;
-    const stats = this.grammarTopics().find((t) => t.topic === topic);
-    const known = stats && stats.attempts > 0 ? 1 - stats.errorRate : 0;
-    const difficulty = minigameDifficulty(known, this.minigameConfig);
-    const exercise = tableFillExercise(
-      table,
-      topic.concept,
-      this.theme.baseLang,
-      this.languageRng,
-      this.drillIds,
-      difficulty,
-    );
-    const blanks = Object.keys(exercise.solution.answers).length;
-    return { exercise, difficulty, timeLimitMs: blanks * 15_000 };
+    return this.tutor.tablePlan(tableId, concept);
   }
 
-  /**
-   * The grammar topic the learner gets wrong most and can practise (it has
-   * drills or tables): at least `minAttempts` answers and `minErrorRate` wrong.
-   */
-  weakSpot(
-    minAttempts = 4,
-    minErrorRate = 0.25,
-  ):
-    | { readonly topic: GrammarTopic; readonly attempts: number; readonly errorRate: number }
-    | undefined {
-    return this.grammarTopics()
-      .filter(
-        (t) =>
-          t.attempts >= minAttempts &&
-          t.errorRate >= minErrorRate &&
-          this.canPractise(t.topic.concept),
-      )
-      .sort((a, b) => b.errorRate - a.errorRate)[0];
+  weakSpot(minAttempts = 4, minErrorRate = 0.25): ReturnType<Tutor['weakSpot']> {
+    return this.tutor.weakSpot(minAttempts, minErrorRate);
   }
 
-  /** Whether a concept has drills or tables to practise it with. */
   canPractise(concept: string): boolean {
-    return (
-      this.theme.pack.drills.some((d) => d.concept === concept) ||
-      (topicOf(this.theme.profile, concept)?.tables?.length ?? 0) > 0
-    );
+    return this.tutor.canPractise(concept);
   }
 
-  /**
-   * A session on one grammar concept: its drills (each once, any level) and
-   * one of its tables, the table in the middle. Empty if there is nothing to
-   * practise it with.
-   */
   focusSession(concept: string, count = 6): MinigamePlan[] {
-    const tables = topicOf(this.theme.profile, concept)?.tables ?? [];
-    const drills = this.languageRng.shuffle(
-      this.theme.pack.drills.filter((d) => d.concept === concept),
-    );
-    const tableCount = Math.min(tables.length, drills.length === 0 ? 2 : 1);
-    const plans: MinigamePlan[] = drills.slice(0, count - tableCount).map((drill) => {
-      const exercise = this.drillExercise(drill);
-      return {
-        exercise,
-        difficulty: exercise.difficulty,
-        timeLimitMs:
-          (exercise.typeId === GAP_FILL ? 1 : 2) *
-          minigameTimeLimit(exercise.difficulty, this.minigameConfig),
-      };
-    });
-    for (const table of this.languageRng.shuffle([...tables]).slice(0, tableCount)) {
-      const plan = this.tablePlan(table.id, concept);
-      if (plan) plans.splice(Math.ceil(plans.length / 2), 0, plan);
-    }
-    return plans;
+    return this.tutor.focusSession(concept, count);
   }
 
-  /** Tables from topics at or below the learner's level, weak topics more likely. */
-  private pickTables(count: number): MinigamePlan[] {
-    const level = this.learnerLevel();
-    let pool = this.grammarTopics().flatMap((t) =>
-      cefrRank(t.topic.level) <= cefrRank(level)
-        ? (t.topic.tables ?? []).map((table) => ({
-            id: table.id,
-            concept: t.topic.concept,
-            weight: 1 + 3 * (t.met ? t.errorRate : 0.3),
-          }))
-        : [],
-    );
-    const plans: MinigamePlan[] = [];
-    while (plans.length < count && pool.length > 0) {
-      const total = pool.reduce((s, x) => s + x.weight, 0);
-      let roll = this.languageRng.next() * total;
-      const pick = pool.find((x) => (roll -= x.weight) < 0) ?? pool[pool.length - 1];
-      if (!pick) break;
-      // The same table under two topics is still one table.
-      pool = pool.filter((x) => x.id !== pick.id);
-      const plan = this.tablePlan(pick.id, pick.concept);
-      if (plan) plans.push(plan);
-    }
-    return plans;
+  grammarTopics(): ReturnType<Tutor['grammarTopics']> {
+    return this.tutor.grammarTopics();
   }
 
-  private drillPlans(count: number): MinigamePlan[] {
-    const level = this.learnerLevel();
-    const errorRate = new Map(
-      this.weakness
-        .getWeakestConcepts(50, { kinds: ['concept'] })
-        .map((c) => [c.concept ?? c.key, c.errorRate]),
-    );
-    let pool = [...this.theme.pack.drills];
-    const plans: MinigamePlan[] = [];
-    const weight = (d: Drill): number =>
-      levelWeight(d.cefr, level) * (1 + 3 * (errorRate.get(d.concept) ?? 0.3));
-    while (plans.length < count && pool.length > 0) {
-      const total = pool.reduce((s, d) => s + weight(d), 0);
-      let roll = this.languageRng.next() * total;
-      const drill = pool.find((d) => (roll -= weight(d)) < 0) ?? pool[pool.length - 1];
-      if (!drill) break;
-      pool = pool.filter((d) => d !== drill);
-      const exercise = this.drillExercise(drill);
-      plans.push({
-        exercise,
-        difficulty: exercise.difficulty,
-        timeLimitMs:
-          (exercise.typeId === GAP_FILL ? 1 : 2) *
-          minigameTimeLimit(exercise.difficulty, this.minigameConfig),
-      });
-    }
-    return plans;
-  }
-
-  /**
-   * The language's grammar topics with how often each was assessed and its
-   * error rate (smoothed; 0.2-ish before any data). `met` once assessed at all.
-   */
-  grammarTopics(): {
-    readonly topic: GrammarTopic;
-    readonly attempts: number;
-    readonly errorRate: number;
-    readonly met: boolean;
-  }[] {
-    const stats = new Map(
-      this.weakness
-        .getWeakestConcepts(500, { kinds: ['concept'], minAttempts: 1 })
-        .map((c) => [c.concept ?? c.key, c]),
-    );
-    return (this.theme.profile.topics ?? []).map((topic) => {
-      const s = stats.get(topic.concept);
-      return {
-        topic,
-        attempts: s?.attempts ?? 0,
-        errorRate: s?.errorRate ?? 0,
-        met: (s?.attempts ?? 0) > 0,
-      };
-    });
+  /** Words known from another game but not shown in the zoo yet ("Prove it"). */
+  unproven(ids: readonly ItemId[]): ItemId[] {
+    return this.tutor.unproven(ids);
   }
 
   // ---------------------------------------------------------------- commands
@@ -1305,10 +979,7 @@ export class Game {
   }
 }
 
-/** Answers in a grammar concept before its skill counts in full (`Game.grammarSkill`). */
-const GRAMMAR_SKILL_ANSWERS = 6;
-
 const CEFR_ORDER: readonly Cefr[] = ['A1', 'A2', 'B1', 'B2'];
 
-const maxLevel = (a: Cefr, b: Cefr): Cefr =>
-  CEFR_ORDER.indexOf(a) >= CEFR_ORDER.indexOf(b) ? a : b;
+/** The tag of the zoo's answers in the shared log. */
+export const ZOO_GAME = 'zoo';

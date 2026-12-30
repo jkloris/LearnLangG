@@ -189,7 +189,7 @@ describe('Game: quizzes and grammar sessions', () => {
   it('asks word forms only once the meaning is known, mostly for well-known words', async () => {
     const game = await create();
     const kinds = (mastery: number): string[] => {
-      const spy = Object.create(game) as Game;
+      const spy = Object.create(game.tutor) as Game['tutor'];
       Object.defineProperty(spy, 'itemMastery', { value: () => mastery });
       return Array.from(
         { length: 40 },
@@ -348,7 +348,7 @@ describe('Game: quizzes and grammar sessions', () => {
   it('skips quizzes for well-known words', async () => {
     const game = await create();
     expect(game.quizNeeded('loewe' as ItemId)).toBe(true);
-    const spy = Object.create(game) as Game;
+    const spy = Object.create(game.tutor) as Game['tutor'];
     Object.defineProperty(spy, 'itemMastery', { value: () => 0.8 });
     expect(spy.quizNeeded('loewe' as ItemId)).toBe(false);
   });

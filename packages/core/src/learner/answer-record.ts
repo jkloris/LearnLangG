@@ -47,6 +47,12 @@ export const AnswerRecordSchema = z.strictObject({
    * error statistics alone.
    */
   declared: z.boolean().optional(),
+  /**
+   * The game the answer was given in (e.g. `zoo`, `castle`). Knowledge is
+   * shared between games; unlocks count only their own game's answers.
+   * Missing on records from before there were two games: those are the zoo's.
+   */
+  game: z.string().min(1).optional(),
 });
 export type AnswerRecord = z.infer<typeof AnswerRecordSchema>;
 

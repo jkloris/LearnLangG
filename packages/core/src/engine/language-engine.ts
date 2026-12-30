@@ -17,6 +17,8 @@ export interface LanguageEngineDeps {
   readonly rng: Rng;
   readonly exerciseIds: IdGenerator;
   readonly recordIds: IdGenerator;
+  /** Tag for every record: the game the answers are given in. */
+  readonly game?: string;
 }
 
 export interface Submission {
@@ -65,6 +67,7 @@ export class LanguageEngine {
       result: { verdict: grade.verdict, score: grade.score, severity: grade.severity },
       errors: [...grade.errors],
       assessedConcepts: [...grade.assessedConcepts],
+      ...(this.deps.game !== undefined ? { game: this.deps.game } : {}),
     };
     await log.append(record);
     model.apply(record);
@@ -89,6 +92,7 @@ export class LanguageEngine {
       errors: [],
       assessedConcepts: [],
       declared: true,
+      ...(this.deps.game !== undefined ? { game: this.deps.game } : {}),
     };
     await log.append(record);
     model.apply(record);

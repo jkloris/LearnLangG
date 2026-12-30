@@ -80,9 +80,12 @@ export class LearnerModel {
     const policy = this.deps.ratingPolicy ?? DEFAULT_RATING_POLICY;
     const day = dayIndex(record.timestamp);
 
+    let known = 0;
     for (const id of new Set(record.itemIds)) {
       const item = this.deps.items.get(id);
-      if (!item) continue; // content removed from the pack; keep old records harmless
+      // Another game's word, or content removed from the pack: no card here.
+      if (!item) continue;
+      known++;
 
       const prev = this.progressById.get(id);
       if (record.declared === true) {
@@ -110,8 +113,10 @@ export class LearnerModel {
 
       for (const { key, failed } of observe(record, item)) this.bump(key, day, failed);
     }
-    // Grammar-only answers (tables, fixed-choice sentences) still count for their concepts.
-    if (record.itemIds.length === 0 && record.declared !== true) {
+    // Grammar-only answers (tables, fixed-choice sentences), and answers about
+    // words this pack doesn't have (another game's), still count for their
+    // concepts: grammar is shared between games.
+    if (known === 0 && record.declared !== true) {
       for (const { key, failed } of observeConcepts(record)) this.bump(key, day, failed);
     }
 

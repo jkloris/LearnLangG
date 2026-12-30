@@ -1,6 +1,8 @@
 import { computed, Injectable, signal, type OnDestroy } from '@angular/core';
 import {
   createBackup,
+  effectiveScope,
+  restoredAnswers,
   createSave,
   parseBackup,
   type Backup,
@@ -206,7 +208,7 @@ export class GameService implements OnDestroy {
   /** The zoo and the whole answer history, as one file's content. */
   async backup(): Promise<Backup> {
     return createBackup(
-      createSave(this.core.state, this.theme, Date.now()),
+      { zoo: createSave(this.core.state, this.theme, Date.now()) },
       await this.allAnswers(),
       Date.now(),
     );
@@ -217,12 +219,19 @@ export class GameService implements OnDestroy {
    * file first: a bad file changes nothing.
    */
   async restore(raw: unknown): Promise<boolean> {
-    const parsed = parseBackup(raw, this.theme);
-    if (!parsed.ok) {
-      this.note(`Could not restore the backup: ${parsed.error}`, 'bad');
+    const parsed = parseBackup(raw);
+    const zoo = parsed.ok ? parseSave(parsed.backup.saves.zoo, this.theme) : undefined;
+    if (!parsed.ok || !zoo?.ok) {
+      const error = !parsed.ok ? parsed.error : zoo && !zoo.ok ? zoo.error : 'no zoo in the file';
+      this.note(`Could not restore the backup: ${error}`, 'bad');
       return false;
     }
-    const { save, answers } = parsed.backup;
+    const save = zoo.save;
+    const answers = restoredAnswers(
+      await this.allAnswers(),
+      parsed.backup,
+      effectiveScope(parsed.backup, { kind: 'all' }),
+    );
     clearTimeout(this.saveTimer);
     this.saveTimer = undefined;
     let log: AnswerLog;
