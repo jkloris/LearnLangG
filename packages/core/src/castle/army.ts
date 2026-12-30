@@ -433,11 +433,36 @@ function endBattle(d: CastleDraft, result: 'won' | 'lost'): void {
   d.events.push({ type: 'battleOver', kind: b.kind, won });
 }
 
+/** Cover land (forest, hills) makes whoever stands on it 25 % harder to beat. */
+export function coverOf(c: CastleContent, s: CastleState, k: string): number {
+  const t = s.tiles[k];
+  return t && c.land(t.land)?.cover && hasOpenLand(c.tileTypes, t) ? 0.25 : 0;
+}
+
+/** Defenders' bonus in a city: +10 % behind the wall (not through a gap), plus its best tower. */
+export function cityDefenceBonus(
+  c: CastleContent,
+  s: CastleState,
+  at: string,
+  a: Analysis,
+  viaGap: boolean,
+): number {
+  const city = citiesAt(c, s, at, a)[0];
+  const tower = city
+    ? Math.max(
+        0,
+        ...cityBuildings(c, s, city.id, a)
+          .filter((x) => working(x.building))
+          .map((x) => c.building(x.building.id)?.defence ?? 0),
+      )
+    : 0;
+  return (viaGap ? 0 : 0.1) + tower;
+}
+
 /** The player's group attacks raiders on its tile (or where it just moved). */
 export function attack(d: CastleDraft, group: Group, enemy: Enemy): void {
   const { c, s } = d;
-  const t = s.tiles[enemy.at];
-  const cover = t && c.land(t.land)?.cover && hasOpenLand(c.tileTypes, t) ? 0.25 : 0;
+  const cover = coverOf(c, s, enemy.at);
   openBattle(d, {
     kind: 'attack',
     units: group.units,
@@ -483,8 +508,7 @@ export function nextBattle(d: CastleDraft): void {
       const gs = fieldGroupsAt(c, s, p.at ?? enemy.at);
       if (gs.length === 0) continue;
       const units = unitsOf(gs);
-      const t = s.tiles[p.at ?? enemy.at];
-      const cover = t && c.land(t.land)?.cover && hasOpenLand(c.tileTypes, t) ? 0.25 : 0;
+      const cover = coverOf(c, s, p.at ?? enemy.at);
       openBattle(d, {
         kind: 'field',
         units,
@@ -506,16 +530,7 @@ export function nextBattle(d: CastleDraft): void {
         continue;
       }
       const units = unitsOf(gs);
-      const city = citiesAt(c, s, at, a)[0];
-      const tower = city
-        ? Math.max(
-            0,
-            ...cityBuildings(c, s, city.id, a)
-              .filter((x) => working(x.building))
-              .map((x) => c.building(x.building.id)?.defence ?? 0),
-          )
-        : 0;
-      const bonus = (p.viaGap ? 0 : 0.1) + tower;
+      const bonus = cityDefenceBonus(c, s, at, a, p.viaGap ?? false);
       const holds = Object.entries(units).some(([id, n]) => n > 0 && c.unit(id)?.holdsGaps);
       openBattle(d, {
         kind: 'city',

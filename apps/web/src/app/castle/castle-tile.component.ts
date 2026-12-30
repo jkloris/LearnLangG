@@ -1,8 +1,10 @@
 import { Component, computed, inject } from '@angular/core';
 import {
   analysisOf,
+  cityDefenceBonus,
   cityIdOf,
   connections,
+  coverOf,
   featuresAt,
   groupsAt,
   hasOpenLand,
@@ -13,6 +15,9 @@ import {
   powerOf,
   soldiers,
   working,
+  type Analysis,
+  type CastleState,
+  type Enemy,
   type Group,
   type LiftBlock,
 } from '@sprachzoo/core';
@@ -179,13 +184,7 @@ const LIFT: Readonly<Record<LiftBlock, string>> = {
             <p>
               <b>Group of {{ g.n }}</b> · {{ g.mix }}{{ g.moved ? ' · moved' : '' }}
             </p>
-            <p class="muted">
-              {{
-                t.walled
-                  ? 'Inside the walls: it defends this city when raiders break in.'
-                  : 'In the open: raiders who walk onto this tile fight it.'
-              }}
-            </p>
+            <p class="muted">{{ g.where }}</p>
             <p class="row">
               <button type="button" class="small" [disabled]="g.moved" (click)="move(g.id)">
                 {{ g.moved ? 'Moved' : ui.selGroup() === g.id ? 'Cancel move' : 'Move' }}
@@ -198,14 +197,17 @@ const LIFT: Readonly<Record<LiftBlock, string>> = {
               >
                 Split
               </button>
-              @for (e of t.foes; track e.id) {
-                @if (!g.moved) {
+              @if (!g.moved) {
+                @for (e of g.attacks; track e.id) {
                   <button type="button" class="small dark" (click)="sally(g.id, e.id)">
-                    Attack {{ e.strength }} raiders
+                    Attack {{ e.strength }} raiders · you ×{{ e.ours }}, they ×{{ e.theirs }}
                   </button>
                 }
               }
             </p>
+            @if (!g.moved && g.attackNote) {
+              <p class="muted">{{ g.attackNote }}</p>
+            }
           </div>
         }
         @if (t.groups.length > 1) {
@@ -312,8 +314,10 @@ export class CastleTileComponent {
     const barracks = Object.values(t.buildings).some(
       (b) => working(b) && c.building(b.id)?.barracks,
     );
-    const groups = groupsAt(s, k).map((g) => this.groupInfo(g));
     const adjacent = new Set([k, ...[0, 1, 2, 3].map((d) => neighbour(k, d))]);
+    const foes = s.enemies.filter((e) => adjacent.has(e.at));
+    const walled = isWalled(c, t);
+    const groups = groupsAt(s, k).map((g) => this.groupInfo(s, a, k, g, walled, foes));
     return {
       name: `${ty?.name.en ?? t.type}${open && land ? `, ${land.name.en}` : ''}`,
       cities,
@@ -322,7 +326,7 @@ export class CastleTileComponent {
       land: open ? land?.name.en : undefined,
       producer,
       cut: !!placed && c.building(placed.id)?.on !== 'city' && connections(c, s, k, a).length === 0,
-      walled: isWalled(c, t),
+      walled,
       wall: wallText(t.wall),
       wallState: t.wall,
       harvest: open && land?.harvest ? goodName(this.castle, land.harvest.good) : undefined,
@@ -332,21 +336,58 @@ export class CastleTileComponent {
         return why === undefined ? undefined : LIFT[why];
       })(),
       groups,
-      foes: s.enemies.filter((e) => adjacent.has(e.at)),
       here: s.enemies.filter((e) => e.at === k),
     };
   });
 
-  private groupInfo(g: Group) {
+  /**
+   * A group with its strength where it stands, and what attacking would mean.
+   * Uses the same helpers as the battle rules (army.ts), so the numbers match.
+   */
+  private groupInfo(
+    s: CastleState,
+    a: Analysis,
+    k: string,
+    g: Group,
+    walled: boolean,
+    foes: readonly Enemy[],
+  ) {
     const c = this.castle.content;
+    const x = (n: number): string => n.toFixed(2);
     const mix = Object.entries(g.units)
       .map(([u, n]) => `${n} ${unitName(this.castle, u)}`)
       .join(', ');
+    const city = powerOf(c, g.units, 'city');
+    const field = powerOf(c, g.units, 'field');
+    const attack = powerOf(c, g.units, 'attack');
+    const overWall = city * (1 + cityDefenceBonus(c, s, k, a, false));
+    const viaGap = city * (1 + cityDefenceBonus(c, s, k, a, true));
+    const cover = coverOf(c, s, k);
+    const here = walled ? overWall : field * (1 + cover);
+    const where = walled
+      ? `Inside the walls: it defends this city when raiders break in, at ×${x(overWall)} if they break through the wall, ×${x(viaGap)} if they walk in through a gap.`
+      : `In the open: raiders who walk onto this tile fight it, at ×${x(field * (1 + cover))}${cover > 0 ? ' (this land gives cover)' : ''}.`;
+    const inCover = foes.some((e) => coverOf(c, s, e.at) > 0);
+    const attackNote =
+      foes.length === 0
+        ? ''
+        : (walled
+            ? `Attacking leaves the walls: your group fights at ×${x(attack)} instead of defending at ×${x(overWall)}. Waiting inside is usually stronger.`
+            : `In an attack your group fights at ×${x(attack)}.`) +
+          (inCover ? ' Raiders on forest or hills have cover (+25 %).' : '');
     return {
       id: g.id,
       n: soldiers(g.units),
       moved: g.moved,
-      mix: `${mix} · strength ×${powerOf(c, g.units, 'field').toFixed(2)}`,
+      mix: `${mix} · strength ×${x(here)}`,
+      where,
+      attacks: foes.map((e) => ({
+        id: e.id,
+        strength: e.strength,
+        ours: x(attack),
+        theirs: x(1 + coverOf(c, s, e.at)),
+      })),
+      attackNote,
     };
   }
 

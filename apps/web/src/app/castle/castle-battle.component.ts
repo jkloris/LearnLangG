@@ -95,7 +95,7 @@ export class CastleBattleComponent {
     const notes: Readonly<Record<string, string>> = {
       field: 'Out in the open: nobody has walls to hide behind.',
       city: 'Your soldiers defend the city from inside its walls.',
-      attack: 'Your group charges the raiders.',
+      attack: 'Your group leaves its walls and charges: archers are weaker in an attack.',
       siege: 'Your army storms the rival’s walls.',
     };
     let answered = 0;
@@ -128,7 +128,12 @@ export class CastleBattleComponent {
       title: titles[b.kind] ?? 'Battle',
       note:
         (notes[b.kind] ?? '') +
-        (b.bonus > 0 ? ` Defence bonus: +${Math.round(b.bonus * 100)} %.` : ''),
+        (b.bonus > 0 ? ` Defence bonus: +${Math.round(b.bonus * 100)} %.` : '') +
+        (b.bonus < 0
+          ? b.kind === 'siege'
+            ? ` Their walls: +${Math.round(-b.bonus * 100)} % for them.`
+            : ` The raiders stand in cover: +${Math.round(-b.bonus * 100)} % for them.`
+          : ''),
       foeName: b.kind === 'siege' ? 'Defenders' : 'Raiders',
       ours: b.ours,
       oursStart: b.oursStart,

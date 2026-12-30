@@ -367,7 +367,10 @@ export function homeMapSvg(c: CastleContent, s: CastleState, v: HomeView, b: Bou
   }
   for (const k of v.reach ?? []) {
     const [x, y] = coords(k);
-    out += `<rect x="${ox(x) + 2}" y="${oy(y) + 2}" width="60" height="60" rx="5" fill="rgba(80,150,255,.28)" stroke="#7fb2ff" stroke-width="1.5"/>`;
+    // Moving onto raiders attacks them: mark those squares red.
+    out += s.enemies.some((e) => e.at === k)
+      ? `<rect x="${ox(x) + 2}" y="${oy(y) + 2}" width="60" height="60" rx="5" fill="rgba(220,60,50,.3)" stroke="#ff8a80" stroke-width="2"/><text x="${ox(x) + 32}" y="${oy(y) + 60}" font-size="9" text-anchor="middle" fill="#fff" font-weight="700">attack</text>`
+      : `<rect x="${ox(x) + 2}" y="${oy(y) + 2}" width="60" height="60" rx="5" fill="rgba(80,150,255,.28)" stroke="#7fb2ff" stroke-width="1.5"/>`;
   }
   if (v.selTile !== undefined && s.tiles[v.selTile]) {
     const [x, y] = coords(v.selTile);

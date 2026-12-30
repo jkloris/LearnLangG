@@ -13,6 +13,9 @@ import {
   plotsAt,
   analysisOf,
   analyze,
+  coverOf,
+  neighbour,
+  powerOf,
   renderTarget,
   ORDER_KINDS,
   type CastleAction,
@@ -288,6 +291,26 @@ describe('raids and battles', () => {
     const claimed = act(s, { type: 'claimReward', reward: 'move' });
     expect(claimed.tokens.move).toBe(1);
     expect(claimed.treasury.gold).toBeGreaterThan(s.treasury.gold ?? 0);
+  });
+
+  it('attacking out of the walls fights at attack strength against raiders in cover', () => {
+    const start = createCastleState(content, ctx(), 1);
+    // Raiders on each tile next to the keep, so both open and cover land are tried.
+    const spots = [0, 1, 2, 3].map((d) => neighbour(KEEP_KEY, d)).filter((k) => start.tiles[k]);
+    expect(spots.length).toBeGreaterThan(0);
+    for (const at of spots) {
+      const s = { ...start, enemies: start.enemies.map((e) => ({ ...e, at })) };
+      const enemy = s.enemies[0];
+      const group = s.groups[0];
+      if (!enemy || !group) throw new Error('no raid or army');
+      const b = act(s, { type: 'sally', group: group.id, enemy: enemy.id }).battle;
+      expect(b?.kind).toBe('attack');
+      expect(b?.ourPower).toBeCloseTo(powerOf(content, group.units, 'attack'));
+      expect(b?.foePower).toBeCloseTo(1 + coverOf(content, s, enemy.at));
+      // Inside the walls the same soldiers would defend harder.
+      expect(powerOf(content, group.units, 'city')).toBeGreaterThan(b?.ourPower ?? 0);
+    }
+    expect(spots.some((k) => coverOf(content, start, k) > 0)).toBe(true);
   });
 
   it('archers alone cannot hold a gap', () => {
