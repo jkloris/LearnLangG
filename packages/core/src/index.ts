@@ -87,3 +87,4 @@ export * from './game/backup.js';
 export * from './game/sentences.js';
 export * from './game/state.js';
 export * from './game/tutor.js';
+export * from './castle/index.js';

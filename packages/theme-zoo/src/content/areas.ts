@@ -1,4 +1,5 @@
 import type { ThemePackInput } from '@sprachzoo/core';
+import { lexicon } from '@sprachzoo/lang-de';
 import { adjective, animal, noun, verb, type ItemInput } from './helpers.js';
 import { image } from './assets.js';
 import { TIER } from './unlocks.js';
@@ -21,9 +22,7 @@ const farm: Area = {
   id: 'farm',
   name: { de: 'Auf dem Bauernhof', en: 'Farm' },
   words: [
-    noun('bauernhof', 'Bauernhof', 'm', 'Bauernhöfe', { sg: 'farm', pl: 'farms' }, 'farm', {
-      genSg: 'Bauernhofs',
-    }),
+    lexicon.bauernhof,
     noun('stall', 'Stall', 'm', 'Ställe', { sg: 'barn', pl: 'barns' }, 'farm', {
       cefr: 'A2',
       genSg: 'Stalls',

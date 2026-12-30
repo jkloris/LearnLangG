@@ -1,4 +1,5 @@
 import type { ThemePackInput } from '@sprachzoo/core';
+import { lexicon } from '@sprachzoo/lang-de';
 import { adjective, noun, phrase, verb, type ItemInput } from './helpers.js';
 
 // Concept ids used for tags (defined by @sprachzoo/lang-de).
@@ -56,8 +57,8 @@ export const food: ItemInput[] = [
     cefr: 'A2',
     mass: true,
   }),
-  noun('wasser', 'Wasser', 'n', null, { sg: 'water' }, 'food'),
-  noun('brot', 'Brot', 'n', 'Brote', { sg: 'bread', pl: 'loaves' }, 'food', { mass: true }),
+  lexicon.wasser,
+  lexicon.brot,
   noun('karotte', 'Karotte', 'f', 'Karotten', { sg: 'carrot', pl: 'carrots' }, 'food', {
     cefr: 'A2',
   }),
@@ -78,7 +79,7 @@ export const weather: ItemInput[] = [
   noun('hitze', 'Hitze', 'f', null, { sg: 'heat' }, 'weather', { cefr: 'A2' }),
   noun('kaelte', 'Kälte', 'f', null, { sg: 'cold' }, 'weather', { cefr: 'A2' }),
   noun('wolke', 'Wolke', 'f', 'Wolken', { sg: 'cloud', pl: 'clouds' }, 'weather'),
-  noun('baum', 'Baum', 'm', 'Bäume', { sg: 'tree', pl: 'trees' }, 'weather'),
+  lexicon.baum,
   noun('teich', 'Teich', 'm', 'Teiche', { sg: 'pond', pl: 'ponds' }, 'weather', { cefr: 'A2' }),
   noun('sand', 'Sand', 'm', null, { sg: 'sand' }, 'weather', { cefr: 'A2' }),
   noun('felsen', 'Felsen', 'm', 'Felsen', { sg: 'rock', pl: 'rocks' }, 'weather', { cefr: 'B1' }),
@@ -154,18 +155,18 @@ export const building: ItemInput[] = [
   noun('kiosk', 'Kiosk', 'm', 'Kioske', { sg: 'kiosk', pl: 'kiosks' }, 'building', {
     cefr: 'A2',
   }),
-  noun('weg', 'Weg', 'm', 'Wege', { sg: 'path', pl: 'paths' }, 'building', { also: ['the way'] }),
+  lexicon.weg,
   noun('zaun', 'Zaun', 'm', 'Zäune', { sg: 'fence', pl: 'fences' }, 'building', { cefr: 'A2' }),
-  noun('holz', 'Holz', 'n', null, { sg: 'wood' }, 'building'),
-  noun('stein', 'Stein', 'm', 'Steine', { sg: 'stone', pl: 'stones' }, 'building'),
+  lexicon.holz,
+  lexicon.stein,
   noun('glas', 'Glas', 'n', null, { sg: 'glass' }, 'building'),
   noun('metall', 'Metall', 'n', 'Metalle', { sg: 'metal', pl: 'metals' }, 'building', {
     cefr: 'A2',
   }),
-  noun('mauer', 'Mauer', 'f', 'Mauern', { sg: 'wall', pl: 'walls' }, 'building', { cefr: 'A2' }),
-  noun('tor', 'Tor', 'n', 'Tore', { sg: 'gate', pl: 'gates' }, 'building'),
+  lexicon.mauer,
+  lexicon.tor,
   noun('dach', 'Dach', 'n', 'Dächer', { sg: 'roof', pl: 'roofs' }, 'building'),
-  noun('geld', 'Geld', 'n', null, { sg: 'money' }, 'building'),
+  lexicon.geld,
   noun('zufriedenheit', 'Zufriedenheit', 'f', null, { sg: 'satisfaction' }, 'building', {
     cefr: 'B1',
   }),
@@ -289,7 +290,7 @@ export const care: ItemInput[] = [
     forms: { part: 'gebracht' },
     governs: 'dat+acc',
   }),
-  verb('bauen', 'bauen', { inf: 'build', s: 'builds', past: 'built' }, 'care'),
+  lexicon.bauen,
   verb('kaufen', 'kaufen', { inf: 'buy', s: 'buys', past: 'bought' }, 'care'),
   verb('bestellen', 'bestellen', { inf: 'order', s: 'orders', past: 'ordered' }, 'care', {
     cefr: 'A2',
@@ -302,10 +303,7 @@ export const care: ItemInput[] = [
     prefix: 'auf',
     also: ['to clean up'],
   }),
-  verb('reparieren', 'reparieren', { inf: 'repair', s: 'repairs', past: 'repaired' }, 'care', {
-    cefr: 'A2',
-    also: ['to fix'],
-  }),
+  lexicon.reparieren,
   verb('oeffnen', 'öffnen', { inf: 'open', s: 'opens', past: 'opened' }, 'care', { cefr: 'A2' }),
   verb('schliessen', 'schließen', { inf: 'close', s: 'closes', past: 'closed' }, 'care', {
     cefr: 'A2',
@@ -451,10 +449,7 @@ export const visitors: ItemInput[] = [
 
 /** Running the zoo: research, looks (skins), money matters and new life. */
 export const zooLife: ItemInput[] = [
-  noun('wissen', 'Wissen', 'n', null, { sg: 'knowledge' }, 'building', {
-    cefr: 'A2',
-    genSg: 'Wissens',
-  }),
+  lexicon.wissen,
   noun(
     'forschung',
     'Forschung',

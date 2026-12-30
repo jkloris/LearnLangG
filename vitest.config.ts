@@ -11,6 +11,7 @@ export default defineConfig({
       '@sprachzoo/core': src('core'),
       '@sprachzoo/lang-de': src('lang-de'),
       '@sprachzoo/theme-zoo': src('theme-zoo'),
+      '@sprachzoo/theme-castle': src('theme-castle'),
     },
   },
   test: {
