@@ -279,7 +279,7 @@ export const CastleBalanceSchema = z.strictObject({
   soldiersPerFood: z.number().int().positive().default(8),
   /** A raid's size: base + tiles × perTile + up to spread − 1 more. */
   raidBase: z.number().int().nonnegative().default(4),
-  raidPerTile: z.number().nonnegative().default(0.6),
+  raidPerTile: z.number().nonnegative().default(0.4),
   raidSpread: z.number().int().positive().default(3),
   /** Raids set out about this many turns away. */
   raidEta: z.number().int().positive().default(5),

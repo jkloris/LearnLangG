@@ -5,6 +5,7 @@ import {
   cityIdOf,
   citiesByAge,
   deliveryCity,
+  featureOfCity,
   plotsAt,
   storageOf,
   working,
@@ -52,15 +53,12 @@ export function standingBuildings(c: CastleContent, s: CastleState, a: Analysis)
   return out;
 }
 
-function closedRoads(a: Analysis): number {
-  return a.features.filter((f) => f.kind === 'R' && f.closed).length;
-}
-
 export function income(c: CastleContent, s: CastleState): Flow[] {
   const a = analysisOf(c, s);
   const flows: Flow[] = [];
   const standing = standingBuildings(c, s, a);
-  const roads = closedRoads(a);
+  const finished = a.features.filter((f) => f.kind === 'R' && f.closed);
+  const roads = finished.length;
 
   // Producers.
   const made = new Map<
@@ -133,7 +131,16 @@ export function income(c: CastleContent, s: CastleState): Flow[] {
     addGood(c, s, undefined, 'gold', roadGold);
     flows.push({ kind: 'roads', good: 'gold', amount: roadGold, count: roads });
   }
-  const market = standing.reduce((sum, x) => sum + x.building.marketGold, 0) * roads;
+  // Markets and trade towns earn from the finished roads that reach their city.
+
+  const roadsAt = (cityId: string | undefined): number => {
+    if (cityId === undefined) return 0;
+    const f = featureOfCity(s, a, cityId);
+    const tiles = f === undefined ? undefined : a.features[f]?.tiles;
+    if (!tiles) return 0;
+    return finished.filter((r) => [...r.tiles].some((k) => tiles.has(k))).length;
+  };
+  const market = standing.reduce((sum, x) => sum + x.building.marketGold * roadsAt(x.city), 0);
   if (market > 0) {
     addGood(c, s, undefined, 'gold', market);
     flows.push({ kind: 'market', good: 'gold', amount: market });
@@ -146,9 +153,10 @@ export function income(c: CastleContent, s: CastleState): Flow[] {
   }
   for (const city of citiesByAge(s)) {
     const effect = c.role(city.role ?? '')?.effect;
-    if (effect === 'trade' && roads > 0) {
-      addGood(c, s, undefined, 'gold', roads);
-      flows.push({ kind: 'trade', city: city.id, good: 'gold', amount: roads });
+    const trade = effect === 'trade' ? roadsAt(city.id) : 0;
+    if (trade > 0) {
+      addGood(c, s, undefined, 'gold', trade);
+      flows.push({ kind: 'trade', city: city.id, good: 'gold', amount: trade });
     }
     if (effect === 'monastery') {
       addGood(c, s, undefined, knowledge, 1);
