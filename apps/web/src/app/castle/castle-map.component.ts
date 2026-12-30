@@ -65,8 +65,6 @@ interface Held {
       (wheel)="wheel($event)"
       (pointerdown)="down($event)"
       (pointermove)="move($event)"
-      (pointerup)="up($event)"
-      (pointercancel)="up($event)"
       (dblclick)="dbl($event)"
       (contextmenu)="$event.preventDefault()"
     >
@@ -106,7 +104,13 @@ interface Held {
       </button>
     </div>
   `,
-  host: { class: 'castle-map' },
+  // A finger lifted over something else (the tile that opened under it) still counts.
+  host: {
+    class: 'castle-map',
+    '[class.home]': "ui.tab() === 'home'",
+    '(window:pointerup)': 'up($event)',
+    '(window:pointercancel)': 'up($event)',
+  },
 })
 export class CastleMapComponent implements AfterViewInit, OnDestroy {
   readonly castle = inject(CastleService);
@@ -124,8 +128,11 @@ export class CastleMapComponent implements AfterViewInit, OnDestroy {
   /** A press on a tile that may become a hold. */
   private press:
     { id: number; x: number; y: number; k: string; show: number; fire: number } | undefined;
-  /** The hold opened a tile: the click that follows does nothing. */
-  private swallow = false;
+  /**
+   * The hold opened a tile: the click the lifted finger makes is dropped,
+   * wherever it lands (the opened tile is under the finger by then).
+   */
+  private swallow: ((e: Event) => void) | undefined;
   readonly held = signal<Held | undefined>(undefined);
 
   readonly placing = computed(() => {
@@ -281,6 +288,23 @@ export class CastleMapComponent implements AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.release();
+    this.unswallow();
+  }
+
+  private swallowClick(): void {
+    this.unswallow();
+    const drop = (e: Event): void => {
+      e.stopPropagation();
+      e.preventDefault();
+      this.unswallow();
+    };
+    this.swallow = drop;
+    document.addEventListener('click', drop, true);
+  }
+
+  private unswallow(): void {
+    if (this.swallow) document.removeEventListener('click', this.swallow, true);
+    this.swallow = undefined;
   }
 
   /** Scrolls the map so a tile is not hidden under the sheet at its bottom. */
@@ -341,9 +365,11 @@ export class CastleMapComponent implements AfterViewInit, OnDestroy {
   }
 
   down(e: PointerEvent): void {
-    // A new press: the click after an earlier hold may have landed elsewhere.
-    this.swallow = false;
+    // A new press: the click after an earlier hold, if any, has come and gone.
+    this.unswallow();
     if (e.pointerType === 'touch') {
+      // The first finger down: no other finger is on the screen, whatever was missed.
+      if (e.isPrimary) this.forget();
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (this.pointers.size === 2) {
         this.pinch = { dist: this.spread(), zoom: this.ui.zoom() };
@@ -396,12 +422,19 @@ export class CastleMapComponent implements AfterViewInit, OnDestroy {
     }, HOLD_SHOW_MS);
     const fire = window.setTimeout(() => {
       this.release();
-      this.swallow = true;
+      this.forget();
+      this.swallowClick();
       // A short buzz where phones have one (not Safari).
       if ('vibrate' in navigator) navigator.vibrate(15);
       this.open(k, x, y);
     }, HOLD_MS);
     this.press = { id, x, y, k, show, fire };
+  }
+
+  /** Drops every finger (the opened tile takes over the screen). */
+  private forget(): void {
+    this.pointers.clear();
+    this.pinch = undefined;
   }
 
   private release(): void {
@@ -456,10 +489,6 @@ export class CastleMapComponent implements AfterViewInit, OnDestroy {
   }
 
   click(e: MouseEvent): void {
-    if (this.swallow) {
-      this.swallow = false;
-      return;
-    }
     if (this.dragged) {
       this.dragged = false;
       return;

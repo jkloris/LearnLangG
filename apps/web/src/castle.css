@@ -1086,6 +1086,13 @@
   user-select: none;
 }
 
+/* Room on the home map to scroll the bottom row up above the tile sheet. */
+.castle-map.home .svg-host::after {
+  content: '';
+  display: block;
+  height: 12rem;
+}
+
 /* A held tile grows under the finger and wobbles just before it opens. */
 .castle-map .held {
   position: absolute;
@@ -1355,6 +1362,10 @@
 
   .castle-map .maptip {
     right: 3.6rem;
+  }
+
+  .castle-map.home .svg-host::after {
+    height: 50vh;
   }
 
   .castle-map .zoom {
