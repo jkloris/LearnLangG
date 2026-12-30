@@ -103,9 +103,10 @@ interface Coming {
             it, and tap a gold square. Close cities before raids arrive: red dashes are gaps in the
             wall that let raiders straight in. Tap a tile, then “Open the tile” to build on its
             plots: producers go on matching land, deliver by road to a city gate and need their word
-            refreshed now and then. Orders are given in German: right, it happens now; a small slip,
-            at the end of the turn; wrong, nothing happens and the action is kept. End turn lets the
-            raiders move and brings in the goods.
+            refreshed now and then. A closed city can take a role: a trade town earns gold from its
+            roads, a fortress has stronger walls, a monastery town brings Wissen. Orders are given
+            in German: right, it happens now; a small slip, at the end of the turn; wrong, nothing
+            happens and the action is kept. End turn lets the raiders move and brings in the goods.
           </p>
         </details>
       </div>

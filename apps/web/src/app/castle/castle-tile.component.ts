@@ -22,6 +22,7 @@ import {
   buildingName,
   cityName,
   goodName,
+  roleHint,
   roleName,
   unitEnglish,
   unitName,
@@ -59,24 +60,40 @@ const LIFT: Readonly<Record<LiftBlock, string>> = {
             Plots: {{ c.used }} built, {{ c.free }} free{{
               c.locked ? ', ' + c.locked + ' open once it is closed' : ''
             }}.
-            @if (c.role) {
-              <span class="tag">{{ c.role }}</span>
+            @if (c.role; as r) {
+              <span class="tag">{{ r.name }}</span>
             }
           </p>
-          @if (c.closed && !c.role && c.id) {
-            <p class="row">
+          @if (c.role; as r) {
+            <p class="muted">{{ r.name }}: {{ r.hint }}.</p>
+          } @else if (c.closed && c.id) {
+            <p class="muted">Give the city a role (once, said in German):</p>
+            <ul class="role-options">
               @for (r of roles; track r.id) {
-                <button
-                  type="button"
-                  class="small"
-                  [class.noact]="noActions()"
-                  (click)="role(c.id, r.id)"
-                  [title]="r.title"
-                >
-                  Make it a {{ r.name }} · 1 action
-                </button>
+                <li>
+                  <button
+                    type="button"
+                    class="small"
+                    [class.noact]="noActions()"
+                    (click)="role(c.id, r.id)"
+                  >
+                    {{ r.name }} · 1 action
+                  </button>
+                  <span class="muted">{{ r.hint }}</span>
+                </li>
               }
-            </p>
+            </ul>
+          } @else if (!c.closed) {
+            <details class="role-later">
+              <summary>Close its wall to give it a role: {{ roleNames }}</summary>
+              <ul>
+                @for (r of roles; track r.id) {
+                  <li>
+                    <b>{{ r.name }}:</b> {{ r.hint }}.
+                  </li>
+                }
+              </ul>
+            </details>
           }
         }
         @for (r of t.roads; track $index) {
@@ -222,13 +239,9 @@ export class CastleTileComponent {
   readonly roles = this.castle.content.pack.roles.map((r) => ({
     id: r.id,
     name: roleName(this.castle, r.id),
-    title:
-      r.effect === 'trade'
-        ? 'Gold for every finished road that reaches the city'
-        : r.effect === 'fortress'
-          ? 'Stronger walls and defenders'
-          : 'Knowledge every turn',
+    hint: roleHint(this.castle, r.id),
   }));
+  readonly roleNames = this.roles.map((r) => r.name).join(', ');
   readonly units = this.castle.content.pack.units.map((u) => ({
     id: u.id,
     name: unitName(this.castle, u.id),
@@ -272,7 +285,10 @@ export class CastleTileComponent {
         used,
         free,
         locked,
-        role: city?.role === undefined ? undefined : roleName(this.castle, city.role),
+        role:
+          city?.role === undefined
+            ? undefined
+            : { name: roleName(this.castle, city.role), hint: roleHint(this.castle, city.role) },
       };
     });
     const roads = featuresAt(c.tileTypes, s.tiles, k, 'R', a).map((f) => {

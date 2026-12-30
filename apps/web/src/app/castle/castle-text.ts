@@ -69,6 +69,20 @@ export function roleName(n: CastleNames, id: string): string {
   return n.content.role(id)?.name.en ?? id;
 }
 
+/** What a city role does, in a few words (the rules: economy.ts, map.ts isFortress). */
+export function roleHint(n: CastleNames, id: string): string {
+  const role = n.content.role(id);
+  const effect =
+    role?.effect === 'trade'
+      ? 'gold every turn for each finished road that reaches the city'
+      : role?.effect === 'fortress'
+        ? 'its walls count one state better (damaged holds like intact, broken like damaged)'
+        : role?.effect === 'monastery'
+          ? '+1 Wissen every turn'
+          : '';
+  return `${effect}; its words come first in tile tests`;
+}
+
 export function castleName(n: CastleNames, id: string): string {
   return n.content.castle(id)?.name ?? id;
 }

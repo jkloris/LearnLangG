@@ -23,7 +23,10 @@ import {
 
 const analysisCache = new WeakMap<object, Analysis>();
 
-/** Cities and roads of the current tiles (cached per tiles object). */
+/**
+ * Cities and roads of the current tiles, cached per tiles object: code that
+ * adds or removes a tile must give the state a new tiles object.
+ */
 export function analysisOf(c: CastleContent, s: CastleState): Analysis {
   const hit = analysisCache.get(s.tiles);
   if (hit) return hit;

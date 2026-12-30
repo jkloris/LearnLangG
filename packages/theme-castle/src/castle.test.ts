@@ -12,6 +12,7 @@ import {
   parseCastleSave,
   plotsAt,
   analysisOf,
+  analyze,
   renderTarget,
   ORDER_KINDS,
   type CastleAction,
@@ -102,6 +103,25 @@ describe('a new castle', () => {
     expect(s.hand).toHaveLength(1);
     expect(s.enemies).toHaveLength(1);
     expect(s.enemies[0]?.text.de).toMatch(/Räuber/u);
+  });
+
+  it('sees the new map right after placing or lifting a tile', () => {
+    const fresh = (x: CastleState): void => {
+      expect(analysisOf(content, x).features).toEqual(analyze(content.tileTypes, x.tiles).features);
+      for (const f of analyze(content.tileTypes, x.tiles).features)
+        if (f.kind === 'C') for (const n of f.nodes) expect(x.cityOf[n]).toBeDefined();
+    };
+    const a = createCastleState(content, ctx(), 7);
+    const spot = legalSpot(a);
+    if (!spot) throw new Error('no spot');
+    const placed = act(a, { type: 'place', index: 0, ...spot });
+    fresh(placed);
+    const lifted = act(
+      { ...placed, tokens: { ...placed.tokens, move: 1 } },
+      { type: 'lift', at: spot.at },
+    );
+    expect(lifted.tiles[spot.at]).toBeUndefined();
+    fresh(lifted);
   });
 
   it('is deterministic', () => {

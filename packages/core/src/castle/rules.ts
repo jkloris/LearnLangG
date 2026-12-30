@@ -488,7 +488,8 @@ function apply(d: CastleDraft, action: CastleAction): void {
       if (!isLegal(c.tileTypes, s.tiles, face, action.at)) fail('illegal');
       spend(d);
       const before = closedSignatures(d);
-      s.tiles[action.at] = { ...face, wall: 0, buildings: {} };
+      // A new tiles object: the map analysis is cached per tiles object.
+      s.tiles = { ...s.tiles, [action.at]: { ...face, wall: 0, buildings: {} } };
       s.hand.splice(action.index, 1);
       s.notes.placed++;
       d.events.push({ type: 'placed', at: action.at });
@@ -502,6 +503,7 @@ function apply(d: CastleDraft, action: CastleAction): void {
       if (!t) fail('cannotLift');
       const before = closedSignatures(d);
       s.tokens.move--;
+      s.tiles = { ...s.tiles };
       dropKey(s.tiles, action.at);
       s.hand.push({ type: t.type, rot: t.rot, land: t.land });
       d.events.push({ type: 'lifted', at: action.at });
