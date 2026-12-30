@@ -297,8 +297,27 @@ export const CastleBalanceSchema = z.strictObject({
   wallRepair: AmountsSchema.default({}),
   buildingRepair: AmountsSchema.default({}),
   victoryReward: AmountsSchema.default({}),
+  /** What a token costs in the knowledge good (Wissen). */
+  tokenPrice: z
+    .strictObject({
+      reroll: z.number().int().positive(),
+      choose: z.number().int().positive(),
+      move: z.number().int().positive(),
+    })
+    .default({ reroll: 2, choose: 3, move: 3 }),
 });
 export type CastleBalance = z.infer<typeof CastleBalanceSchema>;
+
+/** A step the castle takes: needs a learner level, paid from the treasury. */
+export const EraSchema = z.strictObject({
+  id: ContentIdSchema,
+  /** The learner level the step needs. */
+  level: z.enum(['A2', 'B1', 'B2']),
+  /** Treasury goods only (Wissen, gold). */
+  cost: AmountsSchema,
+  name: LocalizedSchema,
+});
+export type Era = z.infer<typeof EraSchema>;
 
 export const CastlePackSchema = z.strictObject({
   tiles: z.array(TileTypeSchema).min(1),
@@ -325,6 +344,8 @@ export const CastlePackSchema = z.strictObject({
   food: z.array(ContentIdSchema).default([]),
   /** The treasury good monasteries give. */
   knowledge: ContentIdSchema.default('wissen'),
+  /** Eras in order; the castle starts before the first. */
+  eras: z.array(EraSchema).default([]),
   /** Where city buildings stand, for orders (in der Stadt). */
   cityPlace: ItemIdSchema,
   /** Raiders, the enemy (der Räuber). */

@@ -196,6 +196,8 @@ export const CastleStateSchema = z.strictObject({
   battle: BattleSchema.optional(),
   /** Victory rewards still to choose. */
   rewards: z.number().int().nonnegative(),
+  /** Eras reached (pack.eras); 0 before the first. */
+  era: z.number().int().nonnegative().default(0),
   quietUntil: z.number().int().nonnegative(),
   nextRaid: z.number().int().nonnegative(),
   nextId: z.number().int().positive(),

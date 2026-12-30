@@ -140,6 +140,12 @@ export function castleErrorText(e: CastleError): string {
   return ERRORS[e];
 }
 
+/** An era's name in the target language. */
+export function eraName(n: CastleNames, id: string): string {
+  const era = n.content.pack.eras.find((x) => x.id === id);
+  return era?.name[n.theme.targetLang] ?? id;
+}
+
 const TOKENS: Readonly<Record<string, string>> = {
   move: 'a move token (lift a tile back into your hand)',
   reroll: 'a reroll token (swap a tile in your hand)',
@@ -176,7 +182,9 @@ export function describeCastleEvent(
         text:
           e.reason === 'deadlock'
             ? 'No tile can ever fill the spot next to a city gap: you got a move token to lift a tile'
-            : `You got ${TOKENS[e.token] ?? e.token}`,
+            : e.reason === 'bought'
+              ? `You bought ${TOKENS[e.token] ?? e.token}`
+              : `You got ${TOKENS[e.token] ?? e.token}`,
         tone: 'good',
       };
     case 'tileDrawn':
@@ -278,6 +286,8 @@ export function describeCastleEvent(
       return { text: `The siege of ${castleName(n, e.castle)} failed`, tone: 'bad' };
     case 'armyHome':
       return { text: `${e.soldiers} soldiers are home again`, tone: 'good' };
+    case 'eraReached':
+      return { text: `A new era begins: ${eraName(n, e.era)}`, tone: 'good' };
     case 'placed':
     case 'battleQueued':
     case 'groupMoved':

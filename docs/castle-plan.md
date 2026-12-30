@@ -82,6 +82,7 @@ Knowledge learnt in one game makes the other easier (no relearning, right diffic
 - **[Decided]** There must always be a way to close a city. A spot where no tile can ever fit is marked.
 - **[Decided]** A stuck city is fixed with a **move token**: lift a placed tile back into the hand. Not allowed for the keep tile, tiles with buildings or soldiers, or tiles in a closed city. There is no wall patch.
 - **[Decided]** Move tokens are earned by winning a battle, and one is given free whenever a city gets a gap facing a deadlocked spot (a spot where no tile can ever fit).
+- **[Decided]** Wissen buys tokens: reroll 2, choice 3, move 3 (`balance.tokenPrice`). Buying takes no action and no German, since the Wissen was earned with German.
 
 ### Closing features
 
@@ -229,6 +230,7 @@ Rejected: a delivery radius per city, +1 action per closed city.
 - compound nouns;
 - letters from the rival lord (Graf Konrad), harder at higher levels;
 - eras named by the German level.
+- **[Prepared]** Era steps: `pack.eras` lists eras in order, each with a learner level and a treasury cost (Wissen, gold). `advanceEra` pays it once the level is reached, and the Kingdom tab then shows a "Next era" card. The list is empty until the eras are defined, so for now the era is still named by the level and does nothing else.
 
 ## 9. Code: what changes
 

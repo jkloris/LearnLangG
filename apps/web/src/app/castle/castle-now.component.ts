@@ -1,9 +1,9 @@
 import { Component, computed, inject } from '@angular/core';
-import { etaOf } from '@sprachzoo/core';
+import { etaOf, type Token } from '@sprachzoo/core';
 import { CastleService } from './castle.service';
 import { CastleHandComponent } from './castle-hand.component';
 import { CastleInfoComponent } from './castle-guide.component';
-import { landName, pct, turnsText, word } from './castle-text';
+import { goodName, landName, pct, turnsText, word } from './castle-text';
 import { CastleUi } from './castle-ui';
 
 interface Coming {
@@ -79,6 +79,26 @@ interface Coming {
       </div>
 
       <div class="card">
+        <h2>
+          {{ wissenName }} <span class="muted">{{ wissen() }}</span>
+          <app-castle-info id="wissen" />
+        </h2>
+        <p class="row">
+          @for (b of shop; track b.token) {
+            <button
+              type="button"
+              class="small"
+              [disabled]="wissen() < b.price"
+              [title]="b.hint"
+              (click)="buy(b.token)"
+            >
+              {{ b.label }} · {{ b.price }}
+            </button>
+          }
+        </p>
+      </div>
+
+      <div class="card">
         <h2>Coming up <app-castle-info id="raids" /></h2>
         @if (raidLine(); as r) {
           <p class="raidline">
@@ -120,6 +140,35 @@ export class CastleNowComponent {
   readonly ui = inject(CastleUi);
   readonly bal = this.castle.content.pack.balance;
   readonly pctOf = pct;
+
+  readonly wissenName = goodName(this.castle, this.castle.content.pack.knowledge);
+  readonly wissen = computed(
+    () => this.castle.state()?.treasury[this.castle.content.pack.knowledge] ?? 0,
+  );
+  readonly shop: readonly { token: Token; label: string; price: number; hint: string }[] = [
+    {
+      token: 'reroll',
+      label: 'Reroll token',
+      price: this.bal.tokenPrice.reroll,
+      hint: 'Swap a tile in your hand',
+    },
+    {
+      token: 'choose',
+      label: 'Choice token',
+      price: this.bal.tokenPrice.choose,
+      hint: 'Your next passed tile test offers three tiles',
+    },
+    {
+      token: 'move',
+      label: 'Move token',
+      price: this.bal.tokenPrice.move,
+      hint: 'Lift a placed tile back into your hand',
+    },
+  ];
+
+  buy(token: Token): void {
+    this.castle.act({ type: 'buyToken', token });
+  }
 
   readonly moreActions = computed(() => (this.castle.state()?.extra ?? 0) < this.bal.extraActions);
 

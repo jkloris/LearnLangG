@@ -67,7 +67,12 @@ export const HANDBOOK: readonly HelpEntry[] = [
   {
     id: 'tokens',
     title: 'Tokens',
-    text: 'Victories give a reward: a move token (lift a tile back into your hand), a reroll token (swap a tile in your hand), a choice token (your next passed tile test offers three tiles), or one more hand slot.',
+    text: 'Victories give a reward: a move token (lift a tile back into your hand), a reroll token (swap a tile in your hand), a choice token (your next passed tile test offers three tiles), or one more hand slot. You can also buy tokens with Wissen in the Now tab.',
+  },
+  {
+    id: 'wissen',
+    title: 'Wissen (knowledge)',
+    text: 'Wissen comes from monasteries with all 8 tiles around them, from monastery towns (+1 each turn) and from the rival’s castles you take. It is kept in the treasury. Spend it on tokens in the Now tab: buying one takes no action.',
   },
   {
     id: 'rival',

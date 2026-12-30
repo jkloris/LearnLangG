@@ -4,6 +4,7 @@ import {
   citiesAt,
   citiesByAge,
   featureOfCity,
+  nextEra,
   isWalled,
   soldiers,
   storageOf,
@@ -11,7 +12,16 @@ import {
 import { CastleService } from './castle.service';
 import { CastleInfoComponent } from './castle-guide.component';
 import { isCut } from './castle-svg';
-import { buildingName, cap, cityName, flowText, goodName, landName, unitName } from './castle-text';
+import {
+  buildingName,
+  cap,
+  castleErrorText,
+  cityName,
+  flowText,
+  goodName,
+  landName,
+  unitName,
+} from './castle-text';
 import { CastleUi } from './castle-ui';
 
 /** A good this full of its city's storage is "almost full". */
@@ -91,6 +101,21 @@ interface Warning {
           <p class="muted">{{ a }}</p>
         }
       </div>
+
+      @if (nextEra(); as e) {
+        <div class="card">
+          <h2>Next era: {{ e.name }}</h2>
+          <p class="muted">Needs your German at {{ e.level }} and {{ e.cost }}.</p>
+          <p class="row">
+            <button type="button" class="small" [disabled]="e.why" (click)="advanceEra()">
+              Begin the new era
+            </button>
+            @if (e.why) {
+              <span class="muted small">{{ e.why }}</span>
+            }
+          </p>
+        </div>
+      }
     }
   `,
 })
@@ -199,6 +224,27 @@ export class CastleKingdomComponent {
       };
     });
   });
+
+  /** The next era, once the pack defines eras. */
+  readonly nextEra = computed(() => {
+    this.castle.learnerVersion();
+    const s = this.castle.state();
+    const e = s && nextEra(this.castle.content, s);
+    if (!e) return undefined;
+    const error = this.castle.errorOf({ type: 'advanceEra' });
+    return {
+      name: e.name[this.castle.theme.targetLang] ?? e.id,
+      level: e.level,
+      cost: Object.entries(e.cost)
+        .map(([g, n]) => `${n} ${goodName(this.castle, g)}`)
+        .join(', '),
+      why: error === undefined ? '' : castleErrorText(error),
+    };
+  });
+
+  advanceEra(): void {
+    this.castle.act({ type: 'advanceEra' });
+  }
 
   readonly away = computed(() => {
     const ex = this.castle.state()?.rival.expedition;

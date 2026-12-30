@@ -1,5 +1,5 @@
 import { Component, computed, inject, type OnDestroy } from '@angular/core';
-import { analysisOf, citiesByAge, etaOf, storageOf } from '@sprachzoo/core';
+import { analysisOf, citiesByAge, currentEra, etaOf, storageOf } from '@sprachzoo/core';
 import { Fullscreen } from '../fullscreen';
 import { GameToggleComponent } from '../game-toggle.component';
 import { SaveFiles } from '../save-files.service';
@@ -317,7 +317,9 @@ export class CastleComponent implements OnDestroy {
           delta,
           warn: delta < 0 && value + delta < 0,
           title:
-            g.id === 'gold' ? 'Gold, from roads, markets and trade' : 'Knowledge, from monasteries',
+            g.id === 'gold'
+              ? 'Gold, from roads, markets and trade'
+              : 'Knowledge, from monasteries; buys tokens (Now tab)',
         };
       });
     const stored = c.storedGoods.map((g) => {
@@ -357,8 +359,11 @@ export class CastleComponent implements OnDestroy {
     return this.castle.state() ? this.castle.core.level() : 'A2';
   });
 
+  /** The era reached, or until eras are defined, the one named by the level. */
   readonly era = computed(() => {
-    const e = this.castle.content.pack.texts.era[this.level()];
+    const s = this.castle.state();
+    const reached = s && currentEra(this.castle.content, s);
+    const e = reached?.name ?? this.castle.content.pack.texts.era[this.level()];
     return e[this.castle.theme.targetLang] ?? '';
   });
 

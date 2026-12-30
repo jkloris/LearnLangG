@@ -60,6 +60,7 @@ export type CastleEvent =
   | { type: 'siegeFailed'; castle: string }
   | { type: 'armyHome'; soldiers: number }
   | { type: 'rewardClaimed'; reward: string }
+  | { type: 'eraReached'; era: string }
   | { type: 'turnEnded'; turn: number };
 
 /** Why an action can't be done. */

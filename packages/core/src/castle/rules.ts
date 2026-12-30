@@ -23,6 +23,7 @@ import {
   type CastleError,
   type CastleEvent,
   type CastleDraft,
+  type CastleLevel,
   type SaidAs,
 } from './draft.js';
 import { income } from './economy.js';
@@ -38,7 +39,7 @@ import {
   syncCities,
   working,
 } from './map.js';
-import type { Building } from './schema.js';
+import type { Building, Era } from './schema.js';
 import { emptyNotes, type CastleState, type DelayedOrder, type HandTile } from './state.js';
 import { chronicleEntry } from './texts.js';
 import {
@@ -59,6 +60,7 @@ import {
  */
 
 export type Reward = 'reroll' | 'choose' | 'move' | 'store';
+export type Token = 'reroll' | 'choose' | 'move';
 
 export type CastleAction =
   /** A tile test's score (0–1): a pass draws a tile, 100 % offers three. */
@@ -86,6 +88,10 @@ export type CastleAction =
   | { type: 'scout'; castle: string; ok: boolean }
   | { type: 'send'; castle: string; group: number }
   | { type: 'claimReward'; reward: Reward }
+  /** Wissen buys a token (no action). */
+  | { type: 'buyToken'; token: Token }
+  /** The next era: the learner's level and its cost from the treasury (no action). */
+  | { type: 'advanceEra' }
   | { type: 'battleRound'; said: SaidAs | 'skip' }
   | { type: 'battleFinish' }
   | { type: 'battleClose' }
@@ -165,6 +171,15 @@ export function gateOpen(
   return ctx.grammarSkill(castle.concept) >= c.pack.balance.gateSkill;
 }
 
+const LEVELS: readonly CastleLevel[] = ['A2', 'B1', 'B2'];
+
+/** The era the castle can step into next, if any. */
+export const nextEra = (c: CastleContent, s: CastleState): Era | undefined => c.pack.eras[s.era];
+
+/** The era the castle is in, if it reached one. */
+export const currentEra = (c: CastleContent, s: CastleState): Era | undefined =>
+  s.era > 0 ? c.pack.eras[s.era - 1] : undefined;
+
 /** Whether a city can pay a cost (treasury goods from the treasury). */
 export function canAfford(
   c: CastleContent,
@@ -220,6 +235,7 @@ export function createCastleState(c: CastleContent, ctx: CastleContext, seed: nu
     delayed: [],
     pending: [],
     rewards: 0,
+    era: 0,
     quietUntil: 0,
     nextRaid: bal.firstRaid,
     nextId: 1,
@@ -767,6 +783,24 @@ function apply(d: CastleDraft, action: CastleAction): void {
       const keep = keepCityId(c, s);
       for (const [g, n] of Object.entries(bal.victoryReward)) addGood(c, s, keep, g, n);
       d.events.push({ type: 'rewardClaimed', reward: action.reward });
+      return;
+    }
+    case 'buyToken': {
+      const cost = { [c.pack.knowledge]: bal.tokenPrice[action.token] };
+      if (!canAfford(c, s, undefined, cost)) fail('cannotAfford');
+      pay(c, s, undefined, cost);
+      s.tokens[action.token]++;
+      d.events.push({ type: 'tokenGained', token: action.token, reason: 'bought' });
+      return;
+    }
+    case 'advanceEra': {
+      const era = nextEra(c, s);
+      if (!era) fail('unknown');
+      if (LEVELS.indexOf(ctx.level) < LEVELS.indexOf(era.level)) fail('locked');
+      if (!canAfford(c, s, undefined, era.cost)) fail('cannotAfford');
+      pay(c, s, undefined, era.cost);
+      s.era++;
+      d.events.push({ type: 'eraReached', era: era.id });
       return;
     }
     case 'battleRound': {

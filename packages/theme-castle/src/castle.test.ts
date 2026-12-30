@@ -23,7 +23,7 @@ import {
   type CastleState,
 } from '@sprachzoo/core';
 import { describe, expect, it } from 'vitest';
-import { loadCastleTheme } from './index.js';
+import { castlePack, loadCastleTheme } from './index.js';
 
 const { theme, content } = loadCastleTheme();
 
@@ -257,6 +257,61 @@ describe('economy', () => {
     expect(next.flows).toContainEqual(
       expect.objectContaining({ kind: 'lost', good: 'stein', amount: 20 }),
     );
+  });
+});
+
+describe('Wissen', () => {
+  const s0 = createCastleState(content, ctx(), 1);
+  const withWissen = (n: number): CastleState => ({
+    ...s0,
+    treasury: { ...s0.treasury, wissen: n },
+  });
+
+  it('buys tokens without an action', () => {
+    const s = act(withWissen(5), { type: 'buyToken', token: 'reroll' });
+    expect(s.tokens.reroll).toBe(1);
+    expect(s.treasury.wissen).toBe(3);
+    expect(s.used).toBe(0);
+    const r = applyCastleAction(content, s, { type: 'buyToken', token: 'move' }, ctx());
+    expect(r.ok).toBe(true);
+    const poor = applyCastleAction(
+      content,
+      withWissen(2),
+      { type: 'buyToken', token: 'move' },
+      ctx(),
+    );
+    expect(poor).toEqual({ ok: false, error: 'cannotAfford' });
+  });
+
+  it('pays for the next era once the level is reached', () => {
+    const eras = loadCastleTheme(undefined, {
+      ...castlePack,
+      eras: [
+        {
+          id: 'stein',
+          level: 'B1',
+          cost: { wissen: 4 },
+          name: { de: 'Steinzeit', en: 'Stone age' },
+        },
+      ],
+    }).content;
+    const s = withWissen(5);
+    const step = (c: CastleContext) => applyCastleAction(eras, s, { type: 'advanceEra' }, c);
+    expect(step(ctx(0, 'A2'))).toEqual({ ok: false, error: 'locked' });
+    const r = step(ctx(0, 'B1'));
+    if (!r.ok) throw new Error(r.error);
+    expect(r.state.era).toBe(1);
+    expect(r.state.treasury.wissen).toBe(1);
+    expect(r.events).toContainEqual({ type: 'eraReached', era: 'stein' });
+    const again = applyCastleAction(eras, r.state, { type: 'advanceEra' }, ctx(0, 'B2'));
+    expect(again).toEqual({ ok: false, error: 'unknown' });
+    expect(applyCastleAction(content, s, { type: 'advanceEra' }, ctx(0, 'B2')).ok).toBe(false);
+  });
+
+  it('loads a save from before eras', () => {
+    const old: Partial<CastleState> = { ...s0 };
+    delete old.era;
+    expect(CastleStateSchema.parse(old).era).toBe(0);
   });
 });
 

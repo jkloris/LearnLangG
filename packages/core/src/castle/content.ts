@@ -140,6 +140,13 @@ export class CastleContent {
     if (!p.goods.some((g) => g.treasury && g.id === p.knowledge)) {
       issues.push(`the knowledge good "${p.knowledge}" must be a treasury good`);
     }
+    for (const e of p.eras) {
+      for (const id of Object.keys(e.cost)) {
+        good(id, `era ${e.id}`);
+        if (!p.goods.some((g) => g.treasury && g.id === id))
+          issues.push(`era ${e.id}: "${id}" must be a treasury good`);
+      }
+    }
     if (!p.goods.some((g) => g.treasury && g.id === 'gold'))
       issues.push('a treasury good "gold" is needed');
     return issues;
