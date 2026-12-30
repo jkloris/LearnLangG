@@ -7,7 +7,7 @@ Playable demo of the rules so far: https://claude.ai/artifact/SKTxfREZyj5c8EgHTG
 ## 0. Instructions for Claude Code
 
 1. Read this plan and ARCHITECTURE.md before writing code.
-2. Nothing is implemented yet. Don't start until the user approves the plan in section 10.
+2. Implemented on branch `castle` (phases A–F, section 10). Design decisions made while building are ADR-043 to ADR-047 in ARCHITECTURE.md.
 3. Labels:
    - **[Decided]**: chosen by the user. Don't change without asking.
    - **[Proposed]**: a suggestion from the design discussion. Open to change.
@@ -276,7 +276,7 @@ Old backup files (format 1) have no game tags. Their answers count as zoo answer
 - **Mixed:** the `Game` facade mixes language orchestration with zoo rules and the café games, so the language half must be split out first.
 - **Precedent:** `cards/`, `activity/` and `breeding/` are pure core modules with content passed in as packs. The castle follows that pattern: `core/castle` plus a `theme-castle` pack.
 
-## 10. Implementation plan (awaiting approval)
+## 10. Implementation plan (done)
 
 **Prerequisite:** commit the current zoo work in progress first; phase A rewrites `game.ts`.
 
@@ -302,7 +302,8 @@ Old backup files (format 1) have no game tags. Their answers count as zoo answer
 - **F. App.**
   - The game switch, with the zoo paused while away.
   - The castle save slot.
-  - A Phaser scene for the tile map and the zoomed-in tile.
+  - A Phaser scene for the tile map and the zoomed-in tile. **Built as SVG instead**
+    (ADR-047): the castle map is a still board, so it needs no game loop.
   - The Academy panel, raid briefings, battles.
 
 **Scope of the first version [Decided]:** everything above, including the rival map (castle ladder, scouting, sieges). Out: further unit types (cavalry), listening tasks, the cross-game ideas in section 2.
@@ -317,7 +318,7 @@ Answered on 2026-12-30 and written into the sections above: move token only, plo
 
 Answered on 2026-12-30 (second round): move tokens from victories and deadlocked spots, free route changes, delivery by road to a city gate (hand harvest needs no road), the suggested city roles, the header toggle, the zoo's orders panel stays as it is for now, and the full scope including the rival map.
 
-Nothing is open. Implementation started.
+Nothing is open. Implemented on 2026-12-30.
 
 ## 12. Ideas parked for later
 
