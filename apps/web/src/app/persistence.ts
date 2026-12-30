@@ -6,14 +6,14 @@ import {
   type CardState,
   type CustomCard,
   type Deck,
-  type SaveGame,
   type SaveRepository,
 } from '@sprachzoo/core';
 import { Dexie, type EntityTable } from 'dexie';
 
 interface SaveRow {
   readonly slot: string;
-  readonly save: SaveGame;
+  /** A game's save (the zoo's or the castle's), as stored JSON. */
+  readonly save: object;
 }
 
 /** A custom card's memory in one direction (`cardId|direction`). */
@@ -102,7 +102,7 @@ export class DexieSaveRepository implements SaveRepository {
     return (await this.db.saves.get(slot))?.save;
   }
 
-  async save(slot: string, save: SaveGame): Promise<void> {
+  async save(slot: string, save: object): Promise<void> {
     await this.db.saves.put({ slot, save });
   }
 

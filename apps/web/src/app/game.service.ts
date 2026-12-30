@@ -1,11 +1,6 @@
 import { computed, Injectable, signal, type OnDestroy } from '@angular/core';
 import {
-  createBackup,
-  effectiveScope,
-  restoredAnswers,
   createSave,
-  parseBackup,
-  type Backup,
   FAILED_OUTCOME,
   Game,
   InMemoryAnswerLog,
@@ -14,7 +9,6 @@ import {
   systemClock,
   type ActionResult,
   type AnswerLog,
-  type AnswerRecord,
   type SaveRepository,
   type GameAction,
   type GameState,
@@ -31,7 +25,7 @@ import { loadZooTheme, zooActivities, zooBreeding, zooCardGame } from '@sprachzo
 import { DexieAnswerLog, DexieSaveRepository, sharedDb } from './persistence';
 import { celebrationFor, describeEvent, type Celebration, type FeedEntry } from './presentation';
 
-const AUTOSAVE = 'autosave';
+export const AUTOSAVE = 'autosave';
 
 export interface MinigameRequest {
   readonly plan: MinigamePlan;
@@ -76,8 +70,11 @@ export class GameService implements OnDestroy {
    * it, until the player answers or puts it off ("later").
    */
   readonly interruption = signal(false);
+  /** The castle is on screen: the zoo's time waits. */
+  readonly away = signal(false);
   readonly paused = computed(
     () =>
+      this.away() ||
       this.speed() === 0 ||
       this.minigame() !== undefined ||
       this.holdTime() ||
@@ -99,24 +96,63 @@ export class GameService implements OnDestroy {
 
   private game: Game | undefined;
   private unsubscribe: (() => void) | undefined;
-  private answerLog: DexieAnswerLog | undefined;
+  private log: AnswerLog = new InMemoryAnswerLog();
   private saves: SaveRepository | undefined;
+  private started = false;
   private timer: ReturnType<typeof setInterval> | undefined;
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
   private lastFrame = 0;
   private carryMs = 0;
   private feedId = 0;
 
+  /**
+   * The zoo comes on screen: started the first time, else launched again
+   * from where it was, replaying the log (answers given in the castle count).
+   */
+  async enter(): Promise<void> {
+    this.away.set(false);
+    if (!this.started) {
+      this.started = true;
+      await this.start();
+      return;
+    }
+    await this.reload(this.game?.state);
+  }
+
+  /** The castle comes on screen: the zoo's time stops and it is saved. */
+  leave(): void {
+    this.cancelMinigame();
+    this.away.set(true);
+    void this.save();
+  }
+
+  /** Whether the zoo has been opened in this session. */
+  get running(): boolean {
+    return this.started && this.game !== undefined;
+  }
+
+  /** Launches again (from this state, e.g. a restored one), with the answer log as stored now. */
+  async reload(state: GameState | undefined): Promise<void> {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = undefined;
+    this.interruption.set(false);
+    this.minigame.set(undefined);
+    this.holdTime.set(false);
+    this.counter.set(undefined);
+    this.breeding.set(undefined);
+    this.cafe.set(false);
+    this.shop.set(false);
+    await this.launch(this.log, state);
+  }
+
   /** Opens storage, loads the autosave (if any) and starts the clock. */
-  async start(): Promise<void> {
-    let log: AnswerLog = new InMemoryAnswerLog();
+  private async start(): Promise<void> {
     let saved: GameState | undefined;
     try {
       const db = sharedDb();
       await db.open();
-      this.answerLog = new DexieAnswerLog(db);
+      this.log = new DexieAnswerLog(db);
       this.saves = new DexieSaveRepository(db);
-      log = this.answerLog;
       const raw = await this.saves.load(AUTOSAVE);
       if (raw !== undefined) {
         const parsed = parseSave(raw, this.theme);
@@ -126,7 +162,7 @@ export class GameService implements OnDestroy {
     } catch (e) {
       this.note(`Storage unavailable, progress won’t be kept (${String(e)})`, 'bad');
     }
-    await this.launch(log, saved);
+    await this.launch(this.log, saved);
     if (saved) this.note('Welcome back!', 'good');
     else this.note('Welcome to your zoo! Build an enclosure to get started.', 'good');
     this.timer = setInterval(() => {
@@ -200,68 +236,25 @@ export class GameService implements OnDestroy {
     this.breeding.set(undefined);
     this.cafe.set(false);
     this.shop.set(false);
-    await this.launch(this.answerLog ?? new InMemoryAnswerLog(), undefined);
+    await this.launch(this.log, undefined);
     this.note('A new zoo! Your vocabulary progress carries over.', 'good');
     await this.save();
   }
 
-  /** The zoo and the whole answer history, as one file's content. */
-  async backup(): Promise<Backup> {
-    return createBackup(
-      { zoo: createSave(this.core.state, this.theme, Date.now()) },
-      await this.allAnswers(),
-      Date.now(),
-    );
+  /** The zoo's save now, for a backup (if it was opened this session). */
+  currentSave(): object | undefined {
+    return this.game ? createSave(this.game.state, this.theme, Date.now()) : undefined;
   }
 
   /**
-   * Replaces the zoo and the answer history with a backup's. Checks the whole
-   * file first: a bad file changes nothing.
+   * After a restore: the zoo (if open) starts again, replaying the restored
+   * log; from the restored save if the zoo was restored (none: a new zoo).
    */
-  async restore(raw: unknown): Promise<boolean> {
-    const parsed = parseBackup(raw);
-    const zoo = parsed.ok ? parseSave(parsed.backup.saves.zoo, this.theme) : undefined;
-    if (!parsed.ok || !zoo?.ok) {
-      const error = !parsed.ok ? parsed.error : zoo && !zoo.ok ? zoo.error : 'no zoo in the file';
-      this.note(`Could not restore the backup: ${error}`, 'bad');
-      return false;
-    }
-    const save = zoo.save;
-    const answers = restoredAnswers(
-      await this.allAnswers(),
-      parsed.backup,
-      effectiveScope(parsed.backup, { kind: 'all' }),
-    );
-    clearTimeout(this.saveTimer);
-    this.saveTimer = undefined;
-    let log: AnswerLog;
-    if (this.answerLog && this.saves) {
-      await this.answerLog.replaceAll(answers);
-      await this.saves.save(AUTOSAVE, save);
-      log = this.answerLog;
-    } else {
-      const memory = new InMemoryAnswerLog();
-      for (const a of answers) await memory.append(a);
-      log = memory;
-    }
-    this.feed.set([]);
-    this.interruption.set(false);
-    this.minigame.set(undefined);
-    this.holdTime.set(false);
-    this.counter.set(undefined);
-    this.breeding.set(undefined);
-    this.cafe.set(false);
-    this.shop.set(false);
-    await this.launch(log, save.state);
-    const when = new Date(parsed.backup.createdAt).toLocaleString();
-    this.note(`Backup from ${when} restored (${answers.length} answers)`, 'good');
+  async afterRestore(replaced: boolean, state: GameState | undefined): Promise<void> {
+    if (!this.game) return;
+    if (replaced) this.feed.set([]);
+    await this.reload(replaced ? state : this.game.state);
     this.lastSaved.set(Date.now());
-    return true;
-  }
-
-  /** All answers, oldest first (only with persistent storage). */
-  async allAnswers(): Promise<readonly AnswerRecord[]> {
-    return this.answerLog ? this.answerLog.all() : [];
   }
 
   get core(): Game {

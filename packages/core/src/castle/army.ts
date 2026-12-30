@@ -5,6 +5,7 @@ import {
   cityBuildings,
   citiesAt,
   featureOfCity,
+  isFortress,
   isWalled,
   keepCity,
   wallState,
@@ -173,10 +174,47 @@ export function raidPlan(
   return { ...best, path };
 }
 
-/** Turns until a raid reaches its city. */
-export function etaOf(c: CastleContent, s: CastleState, e: Enemy): number | undefined {
+/**
+ * End turns until a raid gets into its city (1 = this End turn), walking
+ * its way turn by turn as the raiders do: movement left over at the end of
+ * a turn is lost, and each blow at the wall costs 2.
+ */
+export function etaOf(
+  c: CastleContent,
+  s: CastleState,
+  e: Pick<Enemy, 'at' | 'target'>,
+): number | undefined {
   const plan = raidPlan(c, s, e.at, e.target);
-  return plan ? Math.max(1, Math.ceil(plan.cost / c.pack.balance.enemyMovement)) : undefined;
+  if (!plan) return undefined;
+  const a = analysisOf(c, s);
+  const fortress = plan.type === 'wall' && isFortress(c, s, plan.at, a);
+  let raw = plan.type === 'wall' ? (s.tiles[plan.at]?.wall ?? 0) : 0;
+  const state = (): number => (fortress ? Math.max(0, raw - 1) : Math.min(2, raw));
+  let pos = e.at;
+  let i = 0;
+  for (let turn = 1; turn <= 40; turn++) {
+    let mp = c.pack.balance.enemyMovement;
+    while (mp > 0) {
+      const next = plan.path[i];
+      if (next !== undefined) {
+        const cost = moveCost(c, s, pos, next, dirBetween(pos, next));
+        if (cost > mp) break;
+        mp -= cost;
+        pos = next;
+        i++;
+        continue;
+      }
+      if (plan.type === 'gap') {
+        if (mp < 1) break;
+        return turn;
+      }
+      if (mp < 2) break;
+      mp -= 2;
+      if (state() < 2) raw++;
+      else return turn;
+    }
+  }
+  return undefined;
 }
 
 /** Where a raid will walk next turn (for the arrow on the map), starting with where it stands. */
@@ -633,9 +671,8 @@ export function spawnRaid(d: CastleDraft): void {
     const dd = 6 + rng.int(0, 3);
     const k = key(tx + Math.round(Math.cos(angle) * dd), ty + Math.round(Math.sin(angle) * dd));
     if (s.tiles[k] || s.enemies.some((e) => e.at === k)) continue;
-    const plan = raidPlan(c, s, k, target);
-    if (!plan) continue;
-    const eta = Math.ceil(plan.cost / bal.enemyMovement);
+    const eta = etaOf(c, s, { at: k, target });
+    if (eta === undefined) continue;
     const score = Math.abs(eta - bal.raidEta);
     if (!best || score < best.score) best = { k, eta, score };
   }

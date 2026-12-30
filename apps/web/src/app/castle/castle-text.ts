@@ -1,0 +1,323 @@
+import {
+  citiesByAge,
+  keepCityId,
+  type CastleContent,
+  type CastleError,
+  type CastleEvent,
+  type CastleState,
+  type Flow,
+  type ItemId,
+  type LoadedTheme,
+} from '@sprachzoo/core';
+
+/** The castle's words and names for the English UI around the German. */
+export interface CastleNames {
+  readonly theme: LoadedTheme;
+  readonly content: CastleContent;
+}
+
+export type Tone = 'good' | 'bad' | 'info';
+
+export interface Line {
+  readonly text: string;
+  readonly tone: Tone;
+}
+
+/** With its article, e.g. "die Mühle". */
+export function word(theme: LoadedTheme, raw: string): string {
+  const id = raw as ItemId;
+  return theme.items.get(id) ? theme.displayName({ itemId: id }) : raw;
+}
+
+/** Without the article, e.g. "Mühle" (for labels and counts). */
+export function bare(theme: LoadedTheme, raw: string): string {
+  const item = theme.items.get(raw as ItemId);
+  return item?.kind === 'word' ? item.lemma : word(theme, raw);
+}
+
+/** The English, e.g. "the mill". */
+export function english(theme: LoadedTheme, raw: string): string {
+  const id = raw as ItemId;
+  return theme.items.get(id) ? theme.displayName({ itemId: id }, theme.baseLang) : raw;
+}
+
+export function buildingName(n: CastleNames, id: string): string {
+  const b = n.content.building(id);
+  return b ? word(n.theme, b.itemId) : id;
+}
+
+export function goodName(n: CastleNames, id: string): string {
+  const g = n.content.good(id);
+  return g ? bare(n.theme, g.itemId) : id;
+}
+
+export function unitName(n: CastleNames, id: string): string {
+  const u = n.content.unit(id);
+  return u ? bare(n.theme, u.itemId) : id;
+}
+
+export function unitEnglish(n: CastleNames, id: string): string {
+  const u = n.content.unit(id);
+  return u ? english(n.theme, u.itemId).replace(/^the /u, '') : id;
+}
+
+export function landName(n: CastleNames, id: string): string {
+  return n.content.land(id)?.name.en ?? id;
+}
+
+export function roleName(n: CastleNames, id: string): string {
+  return n.content.role(id)?.name.en ?? id;
+}
+
+export function castleName(n: CastleNames, id: string): string {
+  return n.content.castle(id)?.name ?? id;
+}
+
+/** "the keep city", else "city 2" (by founding order). */
+export function cityName(n: CastleNames, s: CastleState, id: string | undefined): string {
+  if (id === undefined) return 'no city';
+  if (id === keepCityId(n.content, s)) return 'the keep city';
+  const i = citiesByAge(s).findIndex((c) => c.id === id);
+  return i < 0 ? 'a city' : `city ${i + 1}`;
+}
+
+export function amounts(n: CastleNames, list: Readonly<Record<string, number>>): string {
+  const parts = Object.entries(list)
+    .filter(([, v]) => v > 0)
+    .map(([g, v]) => `${v} ${goodName(n, g)}`);
+  return parts.length > 0 ? parts.join(', ') : 'nothing';
+}
+
+export const pct = (x: number): string => `${Math.round(x * 100)} %`;
+
+export const turnsText = (n: number): string => (n === 1 ? '1 turn' : `${n} turns`);
+
+const WALL = ['intact', 'damaged', 'broken', 'broken'] as const;
+export const wallText = (state: number): string => WALL[state] ?? 'broken';
+
+const ERRORS: Readonly<Record<CastleError, string>> = {
+  noActions: 'no actions left this turn (a practice session earns one more, or end the turn)',
+  cannotAfford: 'not enough goods in that city',
+  locked: 'not unlocked yet',
+  illegal: 'that isn’t possible there',
+  noTile: 'there is no such tile',
+  noToken: 'you have no token for that',
+  noCity: 'that needs a closed city, connected by road',
+  notFree: 'that plot is taken or still locked',
+  wrongLand: 'that building doesn’t stand on this land',
+  notDamaged: 'there is nothing to repair',
+  noBarracks: 'that needs working barracks on this tile',
+  noSuchGroup: 'that group is gone',
+  moved: 'that group already moved this turn',
+  unreachable: 'too far for one turn',
+  battle: 'finish the battle first',
+  gateClosed: 'the gate is still closed',
+  busy: 'already ordered: it is done at the end of the turn',
+  taken: 'that castle is already yours',
+  notHarvestable: 'there is nothing to harvest by hand on this tile',
+  notDue: 'not due yet',
+  noRole: 'unknown role',
+  cannotLift: 'this tile can’t be lifted',
+  noReward: 'no reward to claim',
+  unknown: 'something went wrong',
+};
+
+export function castleErrorText(e: CastleError): string {
+  return ERRORS[e];
+}
+
+const TOKENS: Readonly<Record<string, string>> = {
+  move: 'a move token (lift a tile back into your hand)',
+  reroll: 'a reroll token (swap a tile in your hand)',
+  choose: 'a choice token (your next passed test offers three tiles)',
+  store: 'one more hand slot',
+};
+
+const ORDERS: Readonly<Record<string, string>> = {
+  build: 'The building',
+  repair: 'The repair',
+  wall: 'The wall repair',
+  recruit: 'The recruits',
+  role: 'The city’s new role',
+};
+
+/** A line for the news, or nothing for events not worth one. */
+export function describeCastleEvent(
+  e: CastleEvent,
+  n: CastleNames,
+  s: CastleState,
+): Line | undefined {
+  switch (e.type) {
+    case 'cityClosed':
+      return {
+        text: `A city of ${e.size} tile${e.size === 1 ? '' : 's'} is closed: its wall ring is complete and more plots open`,
+        tone: 'good',
+      };
+    case 'roadClosed':
+      return { text: `Road finished (${e.size} tiles): +${e.gold} gold every turn`, tone: 'good' };
+    case 'monastery':
+      return { text: 'A monastery is surrounded: knowledge every turn', tone: 'good' };
+    case 'tokenGained':
+      return {
+        text:
+          e.reason === 'deadlock'
+            ? 'No tile can ever fill the spot next to a city gap: you got a move token to lift a tile'
+            : `You got ${TOKENS[e.token] ?? e.token}`,
+        tone: 'good',
+      };
+    case 'tileDrawn':
+      return e.redrawn > 0
+        ? { text: 'A tile that fit nowhere was drawn again', tone: 'info' }
+        : undefined;
+    case 'lifted':
+      return { text: 'The tile is back in your hand', tone: 'info' };
+    case 'built':
+      return { text: `${cap(buildingName(n, e.building))} built`, tone: 'good' };
+    case 'delayed':
+      return {
+        text: `A small slip: ${(ORDERS[e.order] ?? 'the order').toLowerCase()} follows at the end of the turn`,
+        tone: 'info',
+      };
+    case 'delayedDone':
+      return {
+        text:
+          e.building !== undefined
+            ? `${cap(buildingName(n, e.building))}: done`
+            : `${ORDERS[e.order] ?? 'The order'}: done`,
+        tone: 'good',
+      };
+    case 'misunderstood':
+      return {
+        text: 'The order was misunderstood: nothing happened, and the action wasn’t used',
+        tone: 'bad',
+      };
+    case 'repaired':
+      return {
+        text:
+          e.building !== undefined
+            ? `${cap(buildingName(n, e.building))} repaired`
+            : 'Wall repaired',
+        tone: 'good',
+      };
+    case 'recruited':
+      return { text: `${e.count} ${unitName(n, e.unit)} recruited`, tone: 'good' };
+    case 'harvested':
+      return {
+        text: `Harvested ${e.amount} ${goodName(n, e.good)} for ${cityName(n, s, e.city)}`,
+        tone: 'good',
+      };
+    case 'unlocked':
+      return { text: `${cap(buildingName(n, e.building))} unlocked`, tone: 'good' };
+    case 'refreshed':
+      return { text: `The ${landName(n, e.land)} producers work again`, tone: 'good' };
+    case 'roleChosen':
+      return {
+        text: `${cap(cityName(n, s, e.city))} becomes a ${roleName(n, e.role)}`,
+        tone: 'good',
+      };
+    case 'routed':
+      return { text: `Deliveries now go to ${cityName(n, s, e.city)}`, tone: 'info' };
+    case 'extraAction':
+      return { text: 'Practice passed: one more action this turn', tone: 'good' };
+    case 'groupsSplit':
+      return { text: `${e.soldiers} soldiers form a new group`, tone: 'info' };
+    case 'groupsJoined':
+      return { text: `Groups joined: ${e.soldiers} soldiers`, tone: 'info' };
+    case 'raidSpawned':
+      return {
+        text: `${e.strength} raiders set out${e.eta !== undefined ? `: about ${turnsText(e.eta)} away` : ''}`,
+        tone: 'bad',
+      };
+    case 'wallBattered':
+      return { text: `Raiders batter a wall: now ${wallText(e.state)}`, tone: 'bad' };
+    case 'raidTurnedBack':
+      return { text: 'The raiders turned back', tone: 'good' };
+    case 'raidBrokeIn':
+      return {
+        text: `Raiders broke in ${e.viaGap ? 'through a gap in the wall' : 'over the wall'}${e.defended ? ': the defenders fight' : ''}`,
+        tone: 'bad',
+      };
+    case 'looted':
+      return {
+        text: `Raiders looted ${cityName(n, s, e.city)}: ${amounts(n, e.stolen)} stolen${e.damaged !== undefined ? `, ${buildingName(n, e.damaged)} damaged` : ''}`,
+        tone: 'bad',
+      };
+    case 'battleOver':
+      return { text: e.won ? 'Battle won' : 'Battle lost', tone: e.won ? 'good' : 'bad' };
+    case 'scouted':
+      return e.ok
+        ? {
+            text: `Your scout found a weak point at ${castleName(n, e.castle)}: its wall bonus is halved`,
+            tone: 'good',
+          }
+        : { text: 'The report was misread: send the scout again', tone: 'bad' };
+    case 'expeditionSent':
+      return {
+        text: `${e.soldiers} soldiers march to ${castleName(n, e.castle)}`,
+        tone: 'info',
+      };
+    case 'armyArrived':
+      return { text: `Your army stands at the walls of ${castleName(n, e.castle)}`, tone: 'info' };
+    case 'castleTaken':
+      return { text: `${castleName(n, e.castle)} is yours!`, tone: 'good' };
+    case 'siegeFailed':
+      return { text: `The siege of ${castleName(n, e.castle)} failed`, tone: 'bad' };
+    case 'armyHome':
+      return { text: `${e.soldiers} soldiers are home again`, tone: 'good' };
+    case 'placed':
+    case 'battleQueued':
+    case 'groupMoved':
+    case 'rewardClaimed':
+    case 'turnEnded':
+      return undefined;
+  }
+}
+
+/** One line of the production report. */
+export function flowText(f: Flow, n: CastleNames, s: CastleState): Line {
+  const b = f.building === undefined ? '' : buildingName(n, f.building);
+  const g = f.good === undefined ? '' : goodName(n, f.good);
+  const city = f.city === undefined ? '' : ` (${cityName(n, s, f.city)})`;
+  const amount = f.amount ?? 0;
+  const count = f.count ?? 0;
+  switch (f.kind) {
+    case 'made':
+      return {
+        text: `${cap(b)}${count > 1 ? ` ×${count}` : ''}: +${amount} ${g}${city}`,
+        tone: 'good',
+      };
+    case 'paused':
+      return { text: `${cap(b)} stands still: refresh its word`, tone: 'bad' };
+    case 'cut':
+      return {
+        text: `${count} producer${count === 1 ? ' is' : 's are'} not connected to a city by road: nothing delivered`,
+        tone: 'bad',
+      };
+    case 'fields':
+      return { text: `Fields: +${amount} ${g}${city}`, tone: 'good' };
+    case 'roads':
+      return { text: `Finished roads (${count}): +${amount} ${g}`, tone: 'good' };
+    case 'market':
+      return { text: `Markets: +${amount} ${g}`, tone: 'good' };
+    case 'monastery':
+      return { text: `Monasteries: +${amount} ${g}`, tone: 'good' };
+    case 'trade':
+      return { text: `Trade town: +${amount} ${g}${city}`, tone: 'good' };
+    case 'cloister':
+      return { text: `Monastery town: +${amount} ${g}${city}`, tone: 'good' };
+    case 'processed':
+      return { text: `${cap(b)}${count > 1 ? ` ×${count}` : ''} worked${city}`, tone: 'good' };
+    case 'idle':
+      return { text: `${cap(b)} idle${city}: inputs missing`, tone: 'bad' };
+    case 'eaten':
+      return { text: `Soldiers ate ${amount} ${g}${city}`, tone: 'info' };
+    case 'hungry':
+      return { text: `Not enough food: ${amount} of ${count} missing`, tone: 'bad' };
+    case 'lost':
+      return { text: `Storage full${city}: ${amount} ${g} lost`, tone: 'bad' };
+    default:
+      return { text: f.kind, tone: 'info' };
+  }
+}
+
+export const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);

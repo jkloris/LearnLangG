@@ -1,7 +1,7 @@
 import { ARTICLE_PICKER } from '../exercises/article-picker.js';
 import { comprehensionExercise } from '../exercises/reading-comprehension.js';
 import { TRANSLATE_WORD } from '../exercises/translate-word.js';
-import type { SubmissionResult } from '../engine/language-engine.js';
+import type { GradeResult } from '../language/grading.js';
 import type { ItemId } from '../language/ids.js';
 import type { AnswerRecord } from '../learner/answer-record.js';
 import type { MinigamePlan } from '../game/minigame.js';
@@ -113,14 +113,13 @@ export class CastleGame {
   // ---------------------------------------------------------------- grading
 
   /** How an order went: right now, a small slip later, else misunderstood. */
-  saidOf(result: SubmissionResult): SaidAs {
-    const sev = result.grade.severity;
+  saidOf(grade: GradeResult): SaidAs {
+    const sev = grade.severity;
     return sev === 'none' ? 'ok' : sev === 'minor' ? 'minor' : 'major';
   }
 
   /** A tile test answer's share: slips cost by kind (article 25 %, spelling 15 % …). */
-  scoreAnswer(result: SubmissionResult): number {
-    const g = result.grade;
+  scoreAnswer(g: GradeResult): number {
     if (g.severity === 'none') return 1;
     if (g.severity === 'major') return 0;
     const ded = this.content.pack.balance.deductions;
@@ -130,7 +129,7 @@ export class CastleGame {
     return Math.max(0, 1 - cost);
   }
 
-  testScore(results: readonly SubmissionResult[]): number {
+  testScore(results: readonly GradeResult[]): number {
     if (results.length === 0) return 0;
     return results.reduce((sum, r) => sum + this.scoreAnswer(r), 0) / results.length;
   }

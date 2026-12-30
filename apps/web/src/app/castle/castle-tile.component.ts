@@ -1,0 +1,388 @@
+import { Component, computed, inject } from '@angular/core';
+import {
+  analysisOf,
+  cityIdOf,
+  connections,
+  featuresAt,
+  groupsAt,
+  hasOpenLand,
+  isWalled,
+  liftBlock,
+  neighbour,
+  plotsAt,
+  powerOf,
+  soldiers,
+  working,
+  type Group,
+  type LiftBlock,
+} from '@sprachzoo/core';
+import { CastleService } from './castle.service';
+import {
+  amounts,
+  buildingName,
+  cityName,
+  goodName,
+  roleName,
+  unitEnglish,
+  unitName,
+  wallText,
+  word,
+} from './castle-text';
+import { CastleUi } from './castle-ui';
+
+const LIFT: Readonly<Record<LiftBlock, string>> = {
+  keep: 'the keep stays where it is',
+  buildings: 'something is built on it',
+  soldiers: 'soldiers stand on it',
+  closedCity: 'it is part of a closed city',
+  split: 'the map would fall apart',
+  missing: 'there is no tile',
+};
+
+/** The card of the tile picked on the map: what it is, and what can be done there. */
+@Component({
+  selector: 'app-castle-tile',
+  template: `
+    @if (info(); as t) {
+      <div class="card">
+        <h2>{{ t.name }}</h2>
+        @for (c of t.cities; track c.f) {
+          <p>
+            <b>{{ c.name }}</b> of {{ c.size }} tile{{ c.size === 1 ? '' : 's' }}:
+            @if (c.closed) {
+              <span class="tag ok">closed, full wall ring</span>
+            } @else {
+              <span class="tag open"
+                >open, {{ c.gaps }} gap{{ c.gaps === 1 ? '' : 's' }} in the wall</span
+              >
+            }
+            Plots: {{ c.used }} built, {{ c.free }} free{{
+              c.locked ? ', ' + c.locked + ' open once it is closed' : ''
+            }}.
+            @if (c.role) {
+              <span class="tag">{{ c.role }}</span>
+            }
+          </p>
+          @if (c.closed && !c.role && c.id) {
+            <p class="row">
+              @for (r of roles; track r.id) {
+                <button
+                  type="button"
+                  class="small"
+                  [class.noact]="noActions()"
+                  (click)="role(c.id, r.id)"
+                  [title]="r.title"
+                >
+                  Make it a {{ r.name }} · 1 action
+                </button>
+              }
+            </p>
+          }
+        }
+        @for (r of t.roads; track $index) {
+          <p>
+            <b>Road</b> of {{ r.size }} tile{{ r.size === 1 ? '' : 's' }}:
+            {{
+              r.closed
+                ? 'finished, +' + r.gold + ' gold every turn'
+                : r.open + ' open end' + (r.open === 1 ? '' : 's')
+            }}.
+          </p>
+        }
+        @if (t.monastery !== undefined) {
+          <p>
+            <b>Monastery</b>: {{ t.monastery }} of 8 neighbours{{
+              t.monastery === 8 ? ', knowledge every turn' : ''
+            }}.
+          </p>
+        }
+        @if (t.land) {
+          <p>
+            <b>Land</b>: {{ t.land }}.
+            {{ t.producer }}
+            @if (t.cut) {
+              <span class="tag open">Not connected to a city by road: nothing delivered</span>
+            }
+          </p>
+        }
+        @if (t.walled) {
+          <p><b>Wall</b>: {{ t.wall }}.</p>
+        }
+        <p class="row">
+          <button type="button" class="small primary" (click)="ui.openTile(k())">
+            Open the tile: plots
+          </button>
+          @if (t.harvest) {
+            <button
+              type="button"
+              class="small"
+              [class.noact]="noActions()"
+              (click)="castle.harvest(k())"
+            >
+              Harvest {{ t.harvest }} · 1 action
+            </button>
+          }
+          @if (t.walled && t.wallState > 0) {
+            <button type="button" class="small" [class.noact]="noActions()" (click)="wall()">
+              Repair the wall ({{ wallCost }}) · 1 action
+            </button>
+          }
+          @if (t.barracks) {
+            @for (u of units; track u.id) {
+              <button
+                type="button"
+                class="small"
+                [class.noact]="noActions()"
+                (click)="recruit(u.id)"
+              >
+                Recruit {{ u.count }} {{ u.name }} ({{ u.cost }}) · 1 action
+              </button>
+            }
+          }
+          @if (tokens() > 0) {
+            <button
+              type="button"
+              class="small"
+              [disabled]="t.lift !== undefined"
+              (click)="lift()"
+              [title]="t.lift ?? ''"
+            >
+              Lift this tile (move token)
+            </button>
+          }
+        </p>
+        @if (tokens() > 0 && t.lift) {
+          <p class="muted">Can’t lift it: {{ t.lift }}.</p>
+        }
+        @if (t.groups.length > 0) {
+          <p class="muted">{{ unitHelp }}</p>
+        }
+        @for (g of t.groups; track g.id) {
+          <div class="grp">
+            <p>
+              <b>Group of {{ g.n }}</b> · {{ g.mix }}{{ g.moved ? ' · moved' : '' }}
+            </p>
+            <p class="muted">
+              {{
+                t.walled
+                  ? 'Inside the walls: it defends this city when raiders break in.'
+                  : 'In the open: raiders who walk onto this tile fight it.'
+              }}
+            </p>
+            <p class="row">
+              <button type="button" class="small" [disabled]="g.moved" (click)="move(g.id)">
+                {{ g.moved ? 'Moved' : ui.selGroup() === g.id ? 'Cancel move' : 'Move' }}
+              </button>
+              <button
+                type="button"
+                class="small"
+                [disabled]="g.n < 2"
+                (click)="ui.splitting.set(g.id)"
+              >
+                Split
+              </button>
+              @for (e of t.foes; track e.id) {
+                @if (!g.moved) {
+                  <button type="button" class="small dark" (click)="sally(g.id, e.id)">
+                    Attack {{ e.strength }} raiders
+                  </button>
+                }
+              }
+            </p>
+          </div>
+        }
+        @if (t.groups.length > 1) {
+          <p class="row">
+            <button type="button" class="small" (click)="merge()">
+              Join the {{ t.groups.length }} groups
+            </button>
+          </p>
+        }
+        @for (e of t.here; track e.id) {
+          <p class="tag open">{{ e.strength }} raiders stand here.</p>
+        }
+      </div>
+    }
+  `,
+})
+export class CastleTileComponent {
+  readonly castle = inject(CastleService);
+  readonly ui = inject(CastleUi);
+  readonly k = computed(() => this.ui.selTile() ?? '');
+  readonly tokens = computed(() => this.castle.state()?.tokens.move ?? 0);
+  readonly noActions = computed(() => this.castle.actionsLeft() <= 0);
+  private readonly bal = this.castle.content.pack.balance;
+  readonly wallCost = amounts(this.castle, this.bal.wallRepair);
+  readonly unitHelp = this.castle.content.pack.units
+    .map((u) => {
+      const p = u.power;
+      return `${unitName(this.castle, u.id)} (${unitEnglish(this.castle, u.id)}): attack ×${p.attack}, field ×${p.field}, defending a city ×${p.city}${u.volley ? ', shoot first' : ''}${u.holdsGaps ? ', hold a gap in the wall' : ''}; each needs ${word(this.castle.theme, this.castle.content.good(u.weapon)?.itemId ?? u.weapon)}.`;
+    })
+    .join(' ');
+  readonly roles = this.castle.content.pack.roles.map((r) => ({
+    id: r.id,
+    name: roleName(this.castle, r.id),
+    title:
+      r.effect === 'trade'
+        ? 'Gold for every finished road that reaches the city'
+        : r.effect === 'fortress'
+          ? 'Stronger walls and defenders'
+          : 'Knowledge every turn',
+  }));
+  readonly units = this.castle.content.pack.units.map((u) => ({
+    id: u.id,
+    name: unitName(this.castle, u.id),
+    count: u.count,
+    cost: `${u.gold} ${goodName(this.castle, 'gold')}, ${u.count} ${goodName(this.castle, u.weapon)}`,
+  }));
+
+  readonly info = computed(() => {
+    const s = this.castle.state();
+    const k = this.ui.selTile();
+    const t = k === undefined ? undefined : s?.tiles[k];
+    if (!s || !t || k === undefined) return undefined;
+    const c = this.castle.content;
+    const a = analysisOf(c, s);
+    const ty = c.tileType(t.type);
+    const land = c.land(t.land);
+    const plots = plotsAt(c, s, k, a);
+    const cities = featuresAt(c.tileTypes, s.tiles, k, 'C', a).map((f) => {
+      const feat = a.features[f];
+      const id = cityIdOf(s, a, f);
+      let used = 0;
+      let free = 0;
+      let locked = 0;
+      for (const tk of feat?.tiles ?? []) {
+        const tt = s.tiles[tk];
+        for (const p of plotsAt(c, s, tk, a)) {
+          if (p.kind !== 'city' || p.feature !== f) continue;
+          if (tt?.buildings[p.id]) used++;
+          else if (p.active) free++;
+          else locked++;
+        }
+      }
+      const city = id === undefined ? undefined : s.cities[id];
+      return {
+        f,
+        id,
+        name: cityName(this.castle, s, id).replace(/^./u, (ch) => ch.toUpperCase()),
+        size: feat?.size ?? 1,
+        closed: feat?.closed ?? false,
+        gaps: feat?.gaps.length ?? 0,
+        used,
+        free,
+        locked,
+        role: city?.role === undefined ? undefined : roleName(this.castle, city.role),
+      };
+    });
+    const roads = featuresAt(c.tileTypes, s.tiles, k, 'R', a).map((f) => {
+      const feat = a.features[f];
+      return {
+        size: feat?.size ?? 1,
+        closed: feat?.closed ?? false,
+        open: feat?.open ?? 0,
+        gold: Math.ceil((feat?.size ?? 1) / 2),
+      };
+    });
+    const landPlot = plots.find((p) => p.kind === 'land');
+    const placed = landPlot ? t.buildings[landPlot.id] : undefined;
+    const open = hasOpenLand(c.tileTypes, t);
+    let producer = '';
+    if (landPlot && placed) {
+      const routes = connections(c, s, k, a);
+      const goes = routes.find((r) => r.city === placed.route) ?? routes[0];
+      producer = `${buildingName(this.castle, placed.id)} stands here${placed.site ? ' (being built)' : ''}${placed.damaged ? ' (damaged)' : ''}${goes ? `, delivering to ${cityName(this.castle, s, goes.city)}` : ''}.`;
+    } else if (landPlot) producer = 'One free plot for a producer.';
+    const barracks = Object.values(t.buildings).some(
+      (b) => working(b) && c.building(b.id)?.barracks,
+    );
+    const groups = groupsAt(s, k).map((g) => this.groupInfo(g));
+    const adjacent = new Set([k, ...[0, 1, 2, 3].map((d) => neighbour(k, d))]);
+    return {
+      name: `${ty?.name.en ?? t.type}${open && land ? `, ${land.name.en}` : ''}`,
+      cities,
+      roads,
+      monastery: ty?.monastery ? (a.monasteries.get(k) ?? 0) : undefined,
+      land: open ? land?.name.en : undefined,
+      producer,
+      cut: !!placed && c.building(placed.id)?.on !== 'city' && connections(c, s, k, a).length === 0,
+      walled: isWalled(c, t),
+      wall: wallText(t.wall),
+      wallState: t.wall,
+      harvest: open && land?.harvest ? goodName(this.castle, land.harvest.good) : undefined,
+      barracks,
+      lift: (() => {
+        const why = liftBlock(c, s, k);
+        return why === undefined ? undefined : LIFT[why];
+      })(),
+      groups,
+      foes: s.enemies.filter((e) => adjacent.has(e.at)),
+      here: s.enemies.filter((e) => e.at === k),
+    };
+  });
+
+  private groupInfo(g: Group) {
+    const c = this.castle.content;
+    const mix = Object.entries(g.units)
+      .map(([u, n]) => `${n} ${unitName(this.castle, u)}`)
+      .join(', ');
+    return {
+      id: g.id,
+      n: soldiers(g.units),
+      moved: g.moved,
+      mix: `${mix} · strength ×${powerOf(c, g.units, 'field').toFixed(2)}`,
+    };
+  }
+
+  move(id: number): void {
+    this.ui.selHand.set(undefined);
+    this.ui.selGroup.set(this.ui.selGroup() === id ? undefined : id);
+  }
+
+  sally(group: number, enemy: number): void {
+    this.castle.act({ type: 'sally', group, enemy });
+  }
+
+  merge(): void {
+    this.castle.act({ type: 'merge', at: this.k() });
+  }
+
+  lift(): void {
+    const r = this.castle.act({ type: 'lift', at: this.k() });
+    if (r.ok) this.ui.selTile.set(undefined);
+  }
+
+  wall(): void {
+    const at = this.k();
+    void this.castle.order('wall', {}, 'Repair the wall', (said) => ({ type: 'wall', at, said }));
+  }
+
+  recruit(unit: string): void {
+    const at = this.k();
+    void this.castle.order(
+      'recruit',
+      { unit },
+      `Recruit: ${unitName(this.castle, unit)}`,
+      (said) => ({
+        type: 'recruit',
+        at,
+        unit,
+        said,
+      }),
+    );
+  }
+
+  role(city: string, role: string): void {
+    void this.castle.order(
+      'role',
+      { role },
+      `A role for the city: ${roleName(this.castle, role)}`,
+      (said) => ({
+        type: 'role',
+        city,
+        role,
+        said,
+      }),
+    );
+  }
+}
