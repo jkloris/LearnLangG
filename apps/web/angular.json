@@ -54,6 +54,16 @@
         },
         "serve": {
           "builder": "@angular/build:dev-server",
+          "options": {
+            "prebundle": {
+              "exclude": [
+                "@sprachzoo/core",
+                "@sprachzoo/lang-de",
+                "@sprachzoo/theme-zoo",
+                "@sprachzoo/theme-castle"
+              ]
+            }
+          },
           "configurations": {
             "production": {
               "buildTarget": "web:build:production"
