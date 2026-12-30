@@ -6,7 +6,13 @@ import type { ItemIndex } from '../language/item-index.js';
 import type { AnswerRecord } from './answer-record.js';
 import { errorsForItem } from './answer-record.js';
 import { DEFAULT_RATING_POLICY, rateItem, type RatingPolicy } from './rating.js';
-import { CardStateSchema, ItemRatingSchema, type CardState, type Scheduler } from './scheduler.js';
+import {
+  CardStateSchema,
+  ItemRatingSchema,
+  type CardState,
+  type ItemRating,
+  type Scheduler,
+} from './scheduler.js';
 import { observe, observeConcepts, type DayBuckets } from './weakness-stats.js';
 
 export const ItemProgressSchema = z.strictObject({
@@ -17,6 +23,8 @@ export const ItemProgressSchema = z.strictObject({
   errorsByCode: z.partialRecord(ErrorCodeSchema, z.number().int().nonnegative()),
   lastSeen: z.number(),
   lastRating: ItemRatingSchema,
+  /** Short-term practice credit at `lastSeen` (fades; see `MasteryConfig`). */
+  boost: z.number().nonnegative(),
 });
 export type ItemProgress = z.infer<typeof ItemProgressSchema>;
 
@@ -35,9 +43,31 @@ export type LearnerSnapshot = z.infer<typeof LearnerSnapshotSchema>;
 export interface MasteryConfig {
   /** Stability (days) at which an item counts as fully consolidated. */
   readonly stabilityTargetDays: number;
+  /**
+   * Short-term credit per right answer ("hard" gives half), added to mastery.
+   * FSRS doesn't raise stability for answers on the same day, so without it
+   * practice in one sitting would not show.
+   */
+  readonly boostStep: number;
+  /** The most short-term credit an item can hold. */
+  readonly boostCap: number;
+  /** Hours for the short-term credit to fade to half. */
+  readonly boostHalfLifeHours: number;
 }
 
-export const DEFAULT_MASTERY: MasteryConfig = { stabilityTargetDays: 21 };
+export const DEFAULT_MASTERY: MasteryConfig = {
+  stabilityTargetDays: 21,
+  boostStep: 0.08,
+  boostCap: 0.3,
+  boostHalfLifeHours: 24,
+};
+
+const BOOST_SHARE: Readonly<Record<ItemRating, number>> = {
+  again: 0,
+  hard: 0.5,
+  good: 1,
+  easy: 1,
+};
 
 export interface LearnerModelDeps {
   readonly items: ItemIndex;
@@ -109,6 +139,7 @@ export class LearnerModel {
         errorsByCode,
         lastSeen: record.timestamp,
         lastRating: rating,
+        boost: this.nextBoost(prev, rating, record.timestamp),
       });
 
       for (const { key, failed } of observe(record, item)) this.bump(key, day, failed);
@@ -142,15 +173,17 @@ export class LearnerModel {
   }
 
   /**
-   * 0..1: recall probability now × how consolidated the memory is. Stability
-   * matters so a word seen once an hour ago doesn't count as mastered.
+   * 0..1: recall probability now × how consolidated the memory is, plus a
+   * fading short-term credit for recent right answers. Stability matters so a
+   * word seen once an hour ago doesn't count as mastered; the credit lets
+   * practice in one sitting show.
    */
   mastery(id: ItemId, now: number): number {
-    const card = this.progressById.get(id)?.card;
-    if (!card || card.state === 'new') return 0;
-    const target = (this.deps.mastery ?? DEFAULT_MASTERY).stabilityTargetDays;
-    const consolidation = Math.min(1, card.stability / target);
-    return Math.min(1, Math.max(0, this.deps.scheduler.retrievability(card, now) * consolidation));
+    const p = this.progressById.get(id);
+    if (!p || p.card.state === 'new') return 0;
+    const consolidation = Math.min(1, p.card.stability / this.config.stabilityTargetDays);
+    const recall = this.deps.scheduler.retrievability(p.card, now) * consolidation;
+    return Math.min(1, Math.max(0, recall + this.boostAt(p, now)));
   }
 
   /** Mean mastery over a set of items (unseen items count as 0). Empty set → 0. */
@@ -206,7 +239,7 @@ export class LearnerModel {
    * fades slowly. Wrong answers later bring it down as usual.
    */
   private declaredKnown(prev: ItemProgress | undefined, now: number): ItemProgress {
-    const target = (this.deps.mastery ?? DEFAULT_MASTERY).stabilityTargetDays;
+    const target = this.config.stabilityTargetDays;
     const stability = Math.max(prev?.card.stability ?? 0, target * 2);
     const card: CardState = {
       ...(prev?.card ?? this.deps.scheduler.newCard(now)),
@@ -227,7 +260,25 @@ export class LearnerModel {
       errorsByCode: { ...prev?.errorsByCode },
       lastSeen: now,
       lastRating: 'easy',
+      boost: 0,
     };
+  }
+
+  private get config(): MasteryConfig {
+    return this.deps.mastery ?? DEFAULT_MASTERY;
+  }
+
+  /** The short-term credit left at `now`: it halves every `boostHalfLifeHours`. */
+  private boostAt(p: ItemProgress, now: number): number {
+    const hours = Math.max(0, now - p.lastSeen) / 3_600_000;
+    return p.boost * 0.5 ** (hours / this.config.boostHalfLifeHours);
+  }
+
+  /** A wrong answer clears the credit; a right one adds to what is left of it. */
+  private nextBoost(prev: ItemProgress | undefined, rating: ItemRating, now: number): number {
+    if (rating === 'again') return 0;
+    const left = prev ? this.boostAt(prev, now) : 0;
+    return Math.min(this.config.boostCap, left + this.config.boostStep * BOOST_SHARE[rating]);
   }
 
   private bump(key: string, day: number, failed: boolean): void {

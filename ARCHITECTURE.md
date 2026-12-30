@@ -98,6 +98,12 @@ stored as plain JSON (`CardState`, epoch ms), without the deprecated `elapsed_da
 `mastery = R(now) × min(1, stability / 21 days)`; unseen = 0; a set's mastery is the mean
 over its items. Retrievability alone would call a word seen once an hour ago "mastered".
 
+FSRS doesn't raise stability for answers on the same day, so practice in one sitting
+(or over several game turns) would not move mastery. Each item therefore also holds a
+short-term credit, added on top: +0.08 per right answer (half for "hard"), capped at
+0.3, halving every 24 h; a wrong answer clears it. It only changes the mastery shown and
+used for unlocks, never the schedule.
+
 ### ADR-008 Weakness statistics
 
 Per item per answer, observations go into day buckets keyed by `topic:<t>`,

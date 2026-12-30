@@ -169,6 +169,34 @@ describe('LearnerModel', () => {
     expect(model.masteryOf([], t)).toBe(0);
   });
 
+  it('mastery rises with right answers on the same day, up to a cap, and the credit fades', () => {
+    const model = new LearnerModel(deps());
+    const seen: number[] = [];
+    for (let i = 0; i < 8; i++) {
+      const at = T0 + i * 60_000;
+      model.apply(record({ id: `s${i}`, at, items: ['kato'] }));
+      seen.push(model.mastery(kato, at + 1000));
+    }
+    expect(seen[2]).toBeGreaterThan(seen[1] ?? 1);
+    expect(seen[1]).toBeGreaterThan(seen[0] ?? 1);
+    expect(seen[2]).toBeGreaterThan(0.3);
+    // Capped: more answers the same day stop adding.
+    expect(seen[7]).toBeCloseTo(seen[6] ?? 0, 2);
+    expect(seen[7]).toBeLessThan(0.5);
+    // A day later half the credit is gone; a wrong answer clears it.
+    const end = T0 + 8 * 60_000;
+    expect(model.mastery(kato, end + DAY)).toBeLessThan(seen[7] ?? 0);
+    model.apply(
+      record({
+        id: 'wrong',
+        at: end,
+        items: ['kato'],
+        errors: [error('WRONG_ARTICLE', 'major', ['kato'], [C.gender])],
+      }),
+    );
+    expect(model.mastery(kato, end + 1000)).toBeLessThan(seen[0] ?? 0);
+  });
+
   it('rejects out-of-order records', () => {
     const model = new LearnerModel(deps());
     model.apply(record({ id: 'a', at: T0 + DAY, items: ['kato'] }));
