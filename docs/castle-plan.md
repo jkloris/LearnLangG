@@ -345,3 +345,48 @@ Nothing is open. Implemented on 2026-12-30.
   - wonders.
 - Scouting by listening (no audio in the code yet).
 - Cavalry (Pferd, faster movement).
+
+## 13. Screen redesign [Decided, not built yet]
+
+Why: almost everything sits in one long side panel. Opening a tile, moving the army and checking goods mean scrolling and hunting, and the map's hint line stays on screen long after it has been read. Mockups: https://claude.ai/artifact/Q3Vcdw2gLwpgv9JDVqp7V6 (phone and desktop; private to the user).
+
+### Principles
+
+- The map gets the screen. What you do every turn is one tap from the map: open a tile, move the army, see your goods.
+- One line of facts, buttons first. Explanations sit behind an **i** or a Details row.
+- Long texts (German raid reports, chronicle, news) move to a Log tab, where scrolling is fine.
+- Phone and desktop use the same parts: top bar, goods bar, map, tile sheet, panel tabs.
+
+### Layout
+
+- **Top bar:** turn, actions left as dots, raid countdown, **?**, End turn, menu. On desktop also the title and the Zoo / Castle toggle.
+- **Goods bar** under it: the totals of all cities with their change per turn. A good near its storage limit, or one running out, is highlighted. Tapping the bar opens the Kingdom tab.
+- **Panel tabs:** Now, Kingdom, German, Log. On desktop they sit in the side panel, which stays. On a phone they are a tab bar at the bottom, with the map as the first tab.
+  - **Now:** Tile test, Practice, words due for refresh, hand, the next few turns, and a one-line raid summary linking to the German report.
+  - **Kingdom:** warnings with a fix button (storage almost full → Build Lager; producer cut off → Show), goods per city as bars against storage, and the army.
+  - **German:** what the "Your German" card holds today.
+  - **Log:** raid reports in German, chronicle, news.
+- **Phone bottom strip** (map tab): hand, Tile test, End turn.
+
+### The map
+
+- **Tap a tile** to select it. A sheet slides up (on desktop, a bar floats at the bottom of the map). It shows one line of facts and big buttons for the tile's actions: Open plots, Move army, Harvest, Recruit, Repair. Everything else sits behind Details.
+- **Hold a tile for 0.4 s** to open it. The tile grows under the finger and wobbles just before it opens, then the panel opens out of the tile, with a short buzz on phones. Moving the finger before then pans the map instead.
+- **The opened tile** combines the old interior with the new sheet:
+  - the tile drawn with its plots in place; tap a plot to build there;
+  - that city's goods against storage (per-city goods live here and in the Kingdom tab);
+  - the build list for the chosen plot, with costs, Build, or Prove it when locked;
+  - the tile's actions (move army, harvest, repair) and a Details row.
+- **Desktop:** click selects, double-click opens, right-click on the army opens its menu.
+- **The army shield** on the map is selected with one tap. Blue squares show where it can go, and red squares marked "attack" are raiders it would fight. Holding the shield opens split, join and attack.
+
+### Hints and help
+
+- Each map hint shows until its action has been done once (or the hint seen 3 times), then it is gone. The permanent hint line goes away.
+- **?** brings the hints back and puts an **i** on every number and button, explaining what it means.
+- The first time something new happens, one short card explains it once, with Got it and Read more. This covers the first raid, first gap in a wall, first closed city, first battle, first small slip, first full storage and first rival gate.
+- **Read more** opens a Handbook that holds every explanation; the menu also opens it. It replaces "How to play".
+
+### End turn
+
+End turn asks to confirm while actions are left: "End turn with 2 actions left?" [End turn] [Keep playing].
