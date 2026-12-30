@@ -1,6 +1,8 @@
 import { Component, computed, inject } from '@angular/core';
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import {
+  candidates,
+  isLegal,
   analysisOf,
   citiesByAge,
   etaOf,
@@ -121,7 +123,7 @@ interface Coming {
                 [class.sel]="ui.selHand() === $index"
                 [attr.aria-label]="tileName(t)"
                 [attr.aria-pressed]="ui.selHand() === $index"
-                (click)="ui.pickHand($index, t.rot)"
+                (click)="pick($index, t)"
                 [innerHTML]="tileHtml(t, ui.selHand() === $index ? ui.rot() : t.rot)"
               ></button>
             } @else {
@@ -516,6 +518,18 @@ export class CastleHomeComponent {
     const ty = this.castle.content.tileType(t.type);
     const land = this.castle.content.land(t.land);
     return `${ty?.name.en ?? t.type}${land ? `, ${land.name.en}` : ''}`;
+  }
+
+  /** Picks a hand tile, turned the first way that fits somewhere. */
+  pick(i: number, t: HandTile): void {
+    const s = this.castle.state();
+    const types = this.castle.content.tileTypes;
+    const spots = s ? candidates(s.tiles) : [];
+    const rot =
+      [0, 1, 2, 3]
+        .map((r) => (t.rot + r) % 4)
+        .find((r) => spots.some((k) => s && isLegal(types, s.tiles, { ...t, rot: r }, k))) ?? t.rot;
+    this.ui.pickHand(i, rot);
   }
 
   tileHtml(t: HandTile, rot: number): SafeHtml {

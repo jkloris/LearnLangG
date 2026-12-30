@@ -1,9 +1,9 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { soldiers, type HandTile, type Reward } from '@sprachzoo/core';
 import { CastleService } from './castle.service';
 import { handTileSvg } from './castle-svg';
-import { amounts, unitName } from './castle-text';
+import { amounts, castleErrorText, unitName } from './castle-text';
 import { CastleUi } from './castle-ui';
 
 type Which = 'report' | 'overflow' | 'offer' | 'rewards' | 'split' | undefined;
@@ -149,6 +149,9 @@ type Which = 'report' | 'overflow' | 'offer' | 'rewards' | 'split' | undefined;
                 </p>
               }
               <p class="muted">Both groups need at least one soldier.</p>
+              @if (splitError(); as e) {
+                <p class="bad" role="alert">{{ e }}</p>
+              }
               <p class="row">
                 <button type="button" class="primary" (click)="split(g.id)">Split</button>
                 <button type="button" (click)="ui.splitting.set(undefined)">Cancel</button>
@@ -187,6 +190,7 @@ export class CastleDialogsComponent {
   private readonly sanitizer = inject(DomSanitizer);
   readonly state = this.castle.state;
   readonly take = signal<Record<string, number>>({});
+  readonly splitError = signal<string | undefined>(undefined);
   readonly spoils = amounts(this.castle, this.castle.content.pack.balance.victoryReward);
 
   readonly which = computed<Which>(() => {
@@ -240,6 +244,20 @@ export class CastleDialogsComponent {
     },
   );
 
+  constructor() {
+    // A new split starts with half of each kind of soldier.
+    effect(() => {
+      const id = this.ui.splitting();
+      const g = untracked(() => this.castle.state()?.groups.find((x) => x.id === id));
+      this.splitError.set(undefined);
+      this.take.set(
+        g
+          ? Object.fromEntries(Object.entries(g.units).map(([u, n]) => [u, Math.floor(n / 2)]))
+          : {},
+      );
+    });
+  }
+
   readonly splitGroup = computed(() => {
     const id = this.ui.splitting();
     const g = this.castle.state()?.groups.find((x) => x.id === id);
@@ -271,10 +289,8 @@ export class CastleDialogsComponent {
 
   split(group: number): void {
     const r = this.castle.act({ type: 'split', group, units: { ...this.take() } });
-    if (r.ok) {
-      this.ui.splitting.set(undefined);
-      this.take.set({});
-    }
+    if (r.ok) this.ui.splitting.set(undefined);
+    else this.splitError.set(castleErrorText(r.error));
   }
 
   practice(): void {

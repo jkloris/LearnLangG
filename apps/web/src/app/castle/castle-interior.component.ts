@@ -193,11 +193,12 @@ export class CastleInteriorComponent {
         ? `${bare(this.castle.theme, c.building(p.building.id)?.itemId ?? p.building.id)}${p.building.site ? ' (site)' : ''}`
         : p.plot.active
           ? p.plot.kind === 'land'
-            ? 'free'
+            ? 'free field'
             : 'free'
           : 'later';
     const svg = interiorSvg(c, s, k, label, this.ui.plot());
     const city = this.plots().filter((p) => p.plot.kind === 'city');
+    const fields = this.plots().filter((p) => p.plot.kind === 'land');
     const a = analysisOf(c, s);
     const routes = connections(c, s, k, a);
     return {
@@ -205,10 +206,14 @@ export class CastleInteriorComponent {
       land: landName(this.castle, t.land),
       // Our own markup, drawn from the game's content.
       svg: this.sanitizer.bypassSecurityTrustHtml(svg),
-      summary:
+      summary: [
         city.length > 0
-          ? `City plots here: ${city.filter((p) => p.building).length} built, ${city.filter((p) => !p.building && p.plot.active).length} free, ${city.filter((p) => !p.plot.active).length} for later.`
+          ? `City plots: ${city.filter((p) => p.building).length} built, ${city.filter((p) => !p.building && p.plot.active).length} free, ${city.filter((p) => !p.plot.active).length} for later.`
           : 'No city plots on this tile.',
+        fields.length > 0
+          ? `Field plots: ${fields.filter((p) => p.building).length} built, ${fields.filter((p) => !p.building).length} free.`
+          : '',
+      ].join(' '),
       routeOf: (p: PlotDraw): string | undefined => {
         const r = p.building?.route;
         return routes.some((x) => x.city === r) ? r : routes[0]?.city;
