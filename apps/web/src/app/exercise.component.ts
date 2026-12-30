@@ -14,13 +14,15 @@ import {
 import {
   cellKey,
   localText,
+  READING_COMPREHENSION,
+  type ReadingComprehensionExercise,
   sameStrict,
   topicOf,
   type AnswerContext,
   type GradeResult,
   type MinigamePlan,
 } from '@sprachzoo/core';
-import { GameService } from './game.service';
+import { LEARNER } from './learner';
 import { TopicCardComponent } from './topic-card.component';
 import { altLetter, digitIndex, digitLabel, enterOnButton, shortcutKey } from './keys';
 import {
@@ -208,6 +210,24 @@ import { TileBuilderComponent } from './tile-builder.component';
           }
         </div>
       }
+      @if (reading(); as rc) {
+        <p class="reading de">{{ rc.prompt.text }}</p>
+        <div class="choices column">
+          @for (option of rc.prompt.options; track option.id; let i = $index) {
+            <button
+              type="button"
+              [disabled]="!!grade()"
+              [class.picked]="answer() === option.id"
+              (click)="answer.set(option.id); submit(option.id)"
+            >
+              <kbd>{{ digit(i) }}</kbd> {{ option.label }}
+            </button>
+          }
+        </div>
+        @if (grade()) {
+          <p class="muted">{{ rc.solution.translation }}</p>
+        }
+      }
       @if (tiles(); as sb) {
         <p class="prompt">
           Say in German: <strong>{{ sb.prompt.instruction }}</strong>
@@ -318,7 +338,7 @@ import { TileBuilderComponent } from './tile-builder.component';
   `,
 })
 export class ExerciseComponent implements OnDestroy {
-  private readonly game = inject(GameService);
+  private readonly learner = inject(LEARNER);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly plan = input.required<MinigamePlan>();
   readonly context = input.required<AnswerContext>();
@@ -357,6 +377,10 @@ export class ExerciseComponent implements OnDestroy {
     const e = this.plan().exercise;
     return isTableFill(e) ? e : undefined;
   });
+  readonly reading = computed(() => {
+    const e = this.plan().exercise;
+    return e.typeId === READING_COMPREHENSION ? (e as ReadingComprehensionExercise) : undefined;
+  });
   /** Typed table cells, keyed `<row>.<column>`. */
   readonly cells = signal<Readonly<Record<string, string>>>({});
   setCell(r: number, c: number, value: string): void {
@@ -369,7 +393,7 @@ export class ExerciseComponent implements OnDestroy {
     return (this.cells()[cellKey(r, c)] ?? '').trim();
   }
   cellRight(r: number, c: number): boolean {
-    return sameStrict(this.game.theme.profile, this.typedAt(r, c), this.answerAt(r, c));
+    return sameStrict(this.learner.theme.profile, this.typedAt(r, c), this.answerAt(r, c));
   }
   /** What a word-form question asks ("The plural of der Löwe …"). */
   readonly cue = computed(() => {
@@ -381,7 +405,7 @@ export class ExerciseComponent implements OnDestroy {
     const g = this.grade();
     const gf = this.gap();
     if (!g || !gf || g.verdict === 'correct') return undefined;
-    const profile = this.game.theme.profile;
+    const profile = this.learner.theme.profile;
     return gf.solution.distractors.find((d) => sameStrict(profile, d.text, g.normalizedResponse))
       ?.why;
   });
@@ -392,7 +416,7 @@ export class ExerciseComponent implements OnDestroy {
   readonly topic = computed(() => {
     const g = this.grade();
     if (!g) return undefined;
-    const profile = this.game.theme.profile;
+    const profile = this.learner.theme.profile;
     const gf = this.gap();
     const sb = this.tiles();
     const tf = this.table();
@@ -429,6 +453,8 @@ export class ExerciseComponent implements OnDestroy {
     if (a) return a.prompt.options;
     const gf = this.gap();
     if (gf) return this.showChoices() ? gf.prompt.options : [];
+    const rc = this.reading();
+    if (rc) return rc.prompt.options.map((o) => o.id);
     const wc = this.choice();
     return wc ? wc.prompt.options.map((o) => o.itemId) : [];
   });
@@ -439,8 +465,9 @@ export class ExerciseComponent implements OnDestroy {
     if (!this.canMarkMastered()) return undefined;
     const ids = this.plan().exercise.itemIds;
     const [id] = ids;
-    const item = ids.length === 1 && id !== undefined ? this.game.theme.items.get(id) : undefined;
-    return item?.kind === 'word' ? targetName(this.game.theme, item.id) : undefined;
+    const item =
+      ids.length === 1 && id !== undefined ? this.learner.theme.items.get(id) : undefined;
+    return item?.kind === 'word' ? targetName(this.learner.theme, item.id) : undefined;
   });
 
   /** Shown for a moment after marking, before the next question. */
@@ -452,9 +479,8 @@ export class ExerciseComponent implements OnDestroy {
     this.stopTimer();
     const graded = this.grade();
     const plan = this.plan();
-    await this.game.core.markMastered(plan.exercise, this.context());
-    this.game.answered();
-    this.game.note(`Marked as mastered: ${this.masterable() ?? ''}`, 'good');
+    await this.learner.markMastered(plan.exercise, this.context());
+    this.learner.note(`Marked as mastered: ${this.masterable() ?? ''}`, 'good');
     this.markedKnown.set(true);
     setTimeout(() => {
       // Still the same question (the player may have moved on meanwhile)?
@@ -567,14 +593,13 @@ export class ExerciseComponent implements OnDestroy {
     if (this.submitting || this.grade()) return;
     this.submitting = true;
     this.stopTimer();
-    const result = await this.game.core.answer(
+    const result = await this.learner.answer(
       this.plan().exercise,
       response,
       this.context(),
       performance.now() - this.started,
       this.hintsUsed(),
     );
-    this.game.answered();
     this.grade.set(result.grade);
   }
 

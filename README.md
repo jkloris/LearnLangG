@@ -1,9 +1,11 @@
 # LearnLangG (working title)
 
-A browser management game (zoo tycoon) in which the player learns German by playing.
-Understanding German makes you play better; it never blocks basic play.
+A browser game in which the player learns German by playing. It holds two games that
+share your German and nothing else: **Sprachzoo**, a zoo tycoon, and **Sprachburg**, a
+turn-based castle game. Understanding German makes you play better; it never blocks
+basic play.
 
-> Status: **M0–M7 done.** Playable: build a zoo on a Phaser map. Each day starts with a
+> Status: **M0–M7 done; the castle is playable** (branch `castle`). Zoo: build a zoo on a Phaser map. Each day starts with a
 > **morning briefing**: the keepers report in German what needs doing, the director writes
 > a German letter with the day's goal (and reward), and you give the day's orders. Nothing
 > happens by itself: feeding, water, cleaning, the vet, toys and quiet are **orders**,
@@ -77,9 +79,10 @@ Understanding German makes you play better; it never blocks basic play.
 > Academy a word you already know can be **marked as mastered** (button, M, or Alt+M while typing): it stops
 > coming up for a while, and a wrong answer later brings it back.
 >
-> **backup** in the top bar downloads the zoo and the whole answer history as one JSON
-> file; **restore** loads such a file (checked first, then it replaces both). On
-> smaller screens these sit in the **☰** menu.
+> **backup** in the top bar downloads both games and the whole answer history as one JSON
+> file; **restore** loads such a file (checked first, then it replaces everything). Under
+> **More options** it can restore only the zoo or only the castle, keeping the other
+> game as it is. On smaller screens these sit in the **☰** menu.
 
 **On a phone or tablet** the menu becomes a tab bar at the bottom (an icon column
 when the phone is held sideways), panels open as full-width sheets, and the map pans
@@ -87,6 +90,28 @@ and zooms with two fingers. **full screen** in the ☰ menu hides the browser ba
 an iPhone, which can't do that for web pages, add the game to the home screen
 instead (Share → Add to Home Screen): it then opens without browser bars, as it does
 when installed from Chrome on Android.
+
+### Sprachburg (the castle)
+
+The 🦁 Zoo / 🏰 Castle toggle in the header switches games at any time. The zoo's clock
+stops while you are away.
+
+- **Turns:** the castle is turn-based, with three actions a turn.
+- **Tiles:** pass a short **tile test** on your weak words to draw a land tile. Place it
+  so its edges match: gold squares fit as the tile is turned now, and tapping a faint one
+  turns the tile there. Cities, roads and fields join across tiles, and a closed city
+  wall protects what is inside.
+- **Building:** open a tile to build on its plots. Producers go on matching land (forest
+  → woodcutter) and deliver along roads to a city gate. You order each building with a
+  German sentence.
+- **Raids:** raiders arrive on a countdown. Recruit soldiers, move groups and fight in
+  rounds; giving the battle order in German makes your soldiers hit harder.
+- **Rival map:** each castle's gate opens with a grammar topic. Scout it, then send an
+  army.
+- **Shared German:** words you know from the zoo count, but castle unlocks need answers
+  given in the castle or a passed **Prove it**.
+- **On a phone** the map takes the top half of the screen (drag to pan, pinch or +/− to
+  zoom, tap to select), and the panel scrolls below it.
 
 ## Play
 
@@ -127,10 +152,16 @@ packages/
                game/       state, rules reducer (actions, ticks, economy, events, care, goals,
                            questions, routines), layout (sizes, land, paths), habitat
                            (needs score, zoo rating), commands, sentences, daily
-                           (briefing, directions), saves, Game facade
+                           (briefing, directions), saves, backup, Tutor (the language half
+                           both games share), Game facade
+               castle/     castle rules: tiles and joined features, cities and plots,
+                           economy, army and raids, rival map, save, CastleGame facade
   lang-de/     German LanguageProfile: articles, umlaut/ß equivalences, noun capitalisation,
                declension, adjective endings, verb conjugation (separable prefixes), form-aware
-               error classification
+               error classification; lexicon/ holds words both packs share
+  theme-castle/ Castle pack: words, tile types, buildings and chains, soldiers, rival
+               castles, German order templates and raid texts, balance numbers, and a
+               balance bot test.
   theme-zoo/   Zoo pack: 138 items in 9 vocab sets, 6 animals with German needs,
                16 structures (enclosure, 3 path types, shops, attractions, amenities),
                6 ground types, 8 furnishings, 18 events with German replies, 34 orders,
@@ -138,7 +169,8 @@ packages/
                directions, 9 unlock rules (incl. star ratings).
                CONTENT.md = generated review sheet.
 apps/
-  web/         Angular 21 app + Phaser 4 map: renders state, dispatches actions, hosts minigames
+  web/         Angular 21 app + Phaser 4 zoo map: renders state, dispatches actions, hosts
+               minigames; app/castle/ is the castle screen (SVG map, panels, dialogs)
 ```
 
 Dependency direction: `apps → theme-* → lang-* → core`. Core imports nothing from the

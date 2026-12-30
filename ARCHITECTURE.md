@@ -671,6 +671,103 @@ and the game decided which home or site was meant (the hungriest, the oldest sit
   inspector, for every structure (sites and buildings too, not only homes). A verb
   with one order there starts the sentence at once.
 
+### ADR-043 Two games, one learner: `Tutor` and tagged answers
+
+The castle (`docs/castle-plan.md`) is a second game next to the zoo. The two games share
+code and the learner's German, and nothing else.
+
+- **`Tutor` (`core/game/tutor.ts`) is the language half of a game.** It holds exercises,
+  grading, the learner model replayed from the whole answer log, the weakness service and
+  Academy sessions. `Game` (the zoo) and `CastleGame` each own one, over the same log.
+- **Every answer says which game it came from.** `AnswerRecord.game` is `'zoo'` or
+  `'castle'`. Old records have no tag and count as zoo answers.
+- **Knowledge is shared, proof is not.** Mastery, level and weak spots use the whole log,
+  so a word learnt in the zoo is known in the castle. Unlocks count only
+  `provenWordMastery` / `provenGrammarSkill` (`learner/evidence.ts`): answers given in
+  this game, or a passed **Prove it** (a short test whose answers are tagged with this
+  game). So playing one game never opens anything in the other.
+- **Shared lexicon** (`lang-de/src/lexicon`): common words (Holz, Stein, Wasser …) have
+  one id that both packs reference, so they are one word for the learner model.
+
+### ADR-044 Backup format 2: both games, restore one
+
+A backup is still one JSON file (`core/game/backup.ts`). Format 2 holds both saves
+(`{ zoo, castle }`) and the whole tagged answer log.
+
+- **Restore everything** replaces both saves and the log.
+- **More options** in the restore dialog restores only the zoo or only the castle. That
+  replaces that game's save and its tagged answers, and keeps the other game's save and
+  answers (`restoredAnswers`).
+- Mastery is then replayed from the merged log. Rolling one game back can lower a shared
+  word's mastery a little, but the other game's unlocks don't change (ADR-043).
+- Format 1 files (zoo only, untagged) stay readable. Restoring one is always a zoo-only
+  restore (`effectiveScope`).
+
+The app side is `SaveFiles` (`save-files.service.ts`) and `RestoreDialogComponent`.
+
+### ADR-045 The game switch
+
+`GameSwitch` keeps the shown game in localStorage (`sprachzoo.game`). The first launch,
+or an old install with only a zoo save, opens the zoo. The root component shows either
+`<app-zoo>` (the former root, now `ZooShellComponent`) or `<app-castle>`, and a 🦁 / 🏰
+toggle sits in both headers.
+
+Switching destroys the shown game's shell, and its `leave()` saves. For the zoo,
+`leave()` also sets `away`, which is part of `paused`. `frame` moves `lastFrame` before
+its pause check, so no zoo time passes while the castle is on screen.
+
+Each game keeps its own slot. The zoo uses `autosave`, with its format and `parseSave`
+unchanged. The castle uses `castle-autosave` (`parseCastleSave`). "New castle" deletes
+only its slot, never the answer log.
+
+### ADR-046 `core/castle`: a pure reducer over a tile map
+
+The castle follows ADR-013. `applyCastleAction(content, state, action, ctx)` returns a
+new state and events, or a typed error. `castleActionError` answers "could I?" before any
+German is asked. `CastleGame` wraps both with its `Tutor`. Modules:
+
+- `tiles.ts`: tile types with four edges, rotation, `isLegal`, dead spots, and `analyze`,
+  which joins cities, roads and fields across tiles.
+- `map.ts`: cities and plots on the joined map, delivery routes along roads to a city
+  gate, storage, walls and gaps.
+- `economy.ts`: producers, chains, income and storage overflow.
+- `army.ts`: groups, movement, seeded rounds-based battles (archers shoot first), raids
+  and the rival map. `etaOf` walks the raiders' way turn by turn, so the countdown shown
+  is the turn they arrive.
+- `rules.ts`: the actions, the turn and the hand. `draft.ts`: the context from the
+  learner and the working copy an action changes.
+- `texts.ts`: German raid reports and chronicle lines.
+- `schema.ts` / `save.ts`: Zod schemas for the pack and the save.
+
+All numbers live in the pack's `balance` (`theme-castle`).
+`theme-castle/src/balance.test.ts` plays whole games with three simulated learners
+(none, steady, fast); with no learning, the castle stalls.
+
+The app always asks the German _before_ it sends an action. The result (a score or
+pass/fail) goes in as part of the action, so the reducer never grades.
+
+### ADR-047 The castle map is SVG, not Phaser
+
+The zoo map needs animation, so it uses Phaser (ADR-017). The castle map is a still board
+redrawn after each action, so it is an SVG string (`castle/castle-svg.ts`) bound with
+`[innerHTML]`. The markup is the game's own, and every text in it goes through `esc`.
+There is no scene to keep in step with the state, and the castle screen loads no Phaser
+chunk.
+
+- **Mobile:**
+  - The map pans by native scrolling (`touch-action: pan-x pan-y`).
+  - It zooms by pinch, Ctrl+wheel or the +/− buttons.
+  - A tap is turned from screen coordinates into a tile (`data-x0` / `data-y0`), so no
+    cell needs its own hit target.
+  - Under 860 px the map takes the top half of the screen, and the side panel scrolls
+    below it.
+  - Dialogs become full-screen sheets.
+- **Placing:**
+  - Gold squares fit the tile as it is turned now. Faint squares fit once turned, and a
+    tap on one turns the tile there.
+  - A picked tile starts at the first rotation that fits somewhere.
+  - ✕ marks spots no tile can ever fill.
+
 ## Known limitations
 
 - Masculine/neuter genitive singular exists only where stored (animals have it). A

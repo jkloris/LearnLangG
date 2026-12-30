@@ -7,7 +7,9 @@ import { entityName, percent } from './presentation';
 
 /**
  * Why something is still locked: each condition with its progress, and for
- * words a button that practises exactly those words in the Academy.
+ * words a button that practises exactly those words in the Academy. Words
+ * learnt in the castle but never answered in the zoo get "Prove it": one
+ * answer here makes them count for zoo unlocks.
  */
 @Component({
   selector: 'app-lock-info',
@@ -28,8 +30,22 @@ import { entityName, percent } from './presentation';
             </li>
           }
         </ul>
+        @if (rule.unproven.length > 0) {
+          <p class="small muted">
+            Known from the castle, not yet shown in the zoo. Answer
+            {{ rule.unproven.length === 1 ? 'it' : 'them' }} once here to count.
+          </p>
+          <button type="button" class="primary" (click)="prove(rule.unproven)">
+            ✔ Prove it ({{ rule.unproven.length }}
+            {{ rule.unproven.length === 1 ? 'word' : 'words' }})
+          </button>
+        }
         @if (rule.words.length > 0) {
-          <button type="button" class="primary" (click)="practise(rule.words)">
+          <button
+            type="button"
+            [class.primary]="rule.unproven.length === 0"
+            (click)="practise(rule.words)"
+          >
             🎓 Practise these words
           </button>
         }
@@ -47,22 +63,30 @@ export class LockInfoComponent {
     this.game.state();
     this.game.learnerVersion();
     const theme = this.game.theme;
-    return this.game.core.locksOf(this.kind(), this.id()).map((status) => ({
-      id: status.rule.id,
-      words: status.conditions.flatMap((c) =>
+    return this.game.core.locksOf(this.kind(), this.id()).map((status) => {
+      const words = status.conditions.flatMap((c) =>
         c.condition.kind === 'words' && !c.met ? c.condition.items : [],
-      ),
-      conditions: status.conditions.map((c) => {
-        const graded = c.condition.kind === 'words' || c.condition.kind === 'vocabMastery';
-        return {
-          text: conditionText(theme, c.condition),
-          met: c.met,
-          progress: graded ? Math.min(1, c.current / Math.max(c.required, 0.01)) : undefined,
-          progressLabel: graded ? `${percent(c.current)} of ${percent(c.required)}` : '',
-        };
-      }),
-    }));
+      );
+      return {
+        id: status.rule.id,
+        words,
+        unproven: this.game.core.unproven(words),
+        conditions: status.conditions.map((c) => {
+          const graded = c.condition.kind === 'words' || c.condition.kind === 'vocabMastery';
+          return {
+            text: conditionText(theme, c.condition),
+            met: c.met,
+            progress: graded ? Math.min(1, c.current / Math.max(c.required, 0.01)) : undefined,
+            progressLabel: graded ? `${percent(c.current)} of ${percent(c.required)}` : '',
+          };
+        }),
+      };
+    });
   });
+
+  prove(words: readonly ItemId[]): void {
+    this.ui.practise(words, `Prove it: ${entityName(this.game.theme, this.kind(), this.id())}`);
+  }
 
   practise(words: readonly ItemId[]): void {
     this.ui.practise(words, entityName(this.game.theme, this.kind(), this.id()));

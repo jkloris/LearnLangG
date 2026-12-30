@@ -1,8 +1,17 @@
 {
   "files": [],
   "references": [
-    { "path": "packages/core" },
-    { "path": "packages/lang-de" },
-    { "path": "packages/theme-zoo" }
+    {
+      "path": "packages/core"
+    },
+    {
+      "path": "packages/lang-de"
+    },
+    {
+      "path": "packages/theme-zoo"
+    },
+    {
+      "path": "packages/theme-castle"
+    }
   ]
 }

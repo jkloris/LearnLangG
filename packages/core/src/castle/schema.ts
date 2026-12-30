@@ -1,0 +1,341 @@
+import { z } from 'zod';
+import { ConceptIdSchema, ItemIdSchema, LangCodeSchema } from '../language/ids.js';
+import { CefrSchema } from '../language/items.js';
+import { ContentIdSchema } from '../theme/theme-pack.js';
+
+/**
+ * The castle's content: tiles, land, goods, buildings, units, orders, the
+ * rival's map and the texts the game shows. Core gives it meaning
+ * (`castle/rules.ts`); a theme pack (theme-castle) supplies it. Every thing
+ * is named by a learning item of the theme, so names are vocabulary too.
+ */
+
+const LocalizedSchema = z.record(LangCodeSchema, z.string().min(1));
+export type CastleText = z.infer<typeof LocalizedSchema>;
+
+const AmountsSchema = z.record(ContentIdSchema, z.number().int().nonnegative());
+
+/** City, road or field (open land), per edge, north-east-south-west. */
+export const EdgeSchema = z.enum(['C', 'R', 'F']);
+export type Edge = z.infer<typeof EdgeSchema>;
+
+export const TileTypeSchema = z.strictObject({
+  id: ContentIdSchema,
+  /** Edges at rotation 0, clockwise from north, e.g. `CRFR`. */
+  edges: z.string().regex(/^[CRF]{4}$/u),
+  /** The city edges form one city (else each city edge is its own small city). */
+  connected: z.boolean().default(false),
+  /** A shield: one more plot in that city. */
+  shield: z.boolean().default(false),
+  monastery: z.boolean().default(false),
+  /** Relative chance to be drawn; 0 = never drawn (start tiles). */
+  weight: z.number().nonnegative(),
+  name: LocalizedSchema,
+});
+export type TileType = z.infer<typeof TileTypeSchema>;
+
+/** A kind of open land on a tile (forest, hills, mountain, plains). */
+export const LandSchema = z.strictObject({
+  id: ContentIdSchema,
+  /** The land's own word (der Wald). */
+  itemId: ItemIdSchema,
+  /** A phrase saying where (im Wald), used in orders. */
+  placeItem: ItemIdSchema,
+  /** What hand harvesting gives; plains are not harvested by hand. */
+  harvest: z.strictObject({ good: ContentIdSchema, itemId: ItemIdSchema }).optional(),
+  /** Forest: slow to cross (2 movement points) and defenders there fight 25 % better. */
+  cover: z.boolean().default(false),
+  /** Plains: each such tile next to a closed city gives it this every turn. */
+  fields: z.strictObject({ good: ContentIdSchema, amount: z.number().int().positive() }).optional(),
+  weight: z.number().nonnegative(),
+  color: z.strictObject({ base: z.string(), dot: z.string() }),
+  name: LocalizedSchema,
+});
+export type Land = z.infer<typeof LandSchema>;
+
+export const GoodSchema = z.strictObject({
+  id: ContentIdSchema,
+  itemId: ItemIdSchema,
+  /** Kept in the treasury (gold, knowledge) instead of a city's storehouse. */
+  treasury: z.boolean().default(false),
+});
+export type Good = z.infer<typeof GoodSchema>;
+
+export const BUILDING_ICONS = [
+  'keep',
+  'tower',
+  'mine',
+  'mill',
+  'quarry',
+  'hut',
+  'barn',
+  'house',
+] as const;
+
+const UnlockSchema = z.discriminatedUnion('kind', [
+  /** The mean mastery of these words, shown in the castle, reaches `min`. */
+  z.strictObject({
+    kind: z.literal('words'),
+    items: z.array(ItemIdSchema).min(1),
+    min: z.number().min(0).max(1),
+  }),
+  /** The land's harvest word at the producer threshold and enough error-free harvests. */
+  z.strictObject({ kind: z.literal('harvest'), land: ContentIdSchema }),
+]);
+export type CastleUnlock = z.infer<typeof UnlockSchema>;
+
+export const BuildingSchema = z.strictObject({
+  id: ContentIdSchema,
+  itemId: ItemIdSchema,
+  /** `city` (a city plot) or a land id (that land's plot). */
+  on: ContentIdSchema,
+  icon: z.enum(BUILDING_ICONS),
+  color: z.string(),
+  cost: AmountsSchema.default({}),
+  /** Raw output per turn, delivered to its city. */
+  make: z.strictObject({ good: ContentIdSchema, amount: z.number().int().positive() }).optional(),
+  /** Turns inputs into outputs once per turn, if the city has the inputs. */
+  process: z.strictObject({ input: AmountsSchema, output: AmountsSchema }).optional(),
+  /** Extra storage for every good of its city. */
+  storage: z.number().int().nonnegative().default(0),
+  /** Defence bonus for its city's defenders (0.3 = +30 %). */
+  defence: z.number().nonnegative().default(0),
+  /** Gold per closed road each turn. */
+  marketGold: z.number().int().nonnegative().default(0),
+  /** Soldiers are recruited here. */
+  barracks: z.boolean().default(false),
+  /** The keep: placed at the start, never built. */
+  keep: z.boolean().default(false),
+  unlock: UnlockSchema.optional(),
+  /** A compound noun's parts (Waffe + Schmiede): building it first asks its gender. */
+  parts: z.tuple([ItemIdSchema, ItemIdSchema]).optional(),
+});
+export type Building = z.infer<typeof BuildingSchema>;
+
+export const BATTLE_MODES = ['attack', 'field', 'city', 'siege'] as const;
+export type BattleMode = (typeof BATTLE_MODES)[number];
+
+export const UnitSchema = z.strictObject({
+  id: ContentIdSchema,
+  itemId: ItemIdSchema,
+  /** The good each recruit needs (a sword, a bow). */
+  weapon: ContentIdSchema,
+  /** Soldiers per recruitment, and its gold cost. */
+  count: z.number().int().positive(),
+  gold: z.number().int().nonnegative(),
+  /** Strength per soldier by situation. */
+  power: z.strictObject({
+    attack: z.number().positive(),
+    field: z.number().positive(),
+    city: z.number().positive(),
+    siege: z.number().positive(),
+  }),
+  /** Shoots once before round 1 (archers). */
+  volley: z.number().min(0).max(1).default(0),
+  /** Can hold an open gap in the wall (swordsmen). */
+  holdsGaps: z.boolean().default(false),
+});
+export type Unit = z.infer<typeof UnitSchema>;
+
+export const ROLE_EFFECTS = ['trade', 'fortress', 'monastery'] as const;
+
+export const RoleSchema = z.strictObject({
+  id: ContentIdSchema,
+  itemId: ItemIdSchema,
+  effect: z.enum(ROLE_EFFECTS),
+  /** The word field the city drills: its words join the tile tests. */
+  items: z.array(ItemIdSchema).min(1),
+  name: LocalizedSchema,
+});
+export type Role = z.infer<typeof RoleSchema>;
+
+export const ORDER_KINDS = ['build', 'repair', 'wall', 'recruit', 'battle', 'role'] as const;
+export type OrderKind = (typeof ORDER_KINDS)[number];
+
+/**
+ * An order said as a sentence of word tiles. Slots the game fills:
+ * `building`, `place` (where: im Wald), `unit`, `role`; texts use the
+ * template syntax ({building:acc.sg.def}).
+ */
+export const OrderSchema = z.strictObject({
+  id: ContentIdSchema,
+  kind: z.enum(ORDER_KINDS),
+  cefr: CefrSchema,
+  text: LocalizedSchema,
+  /** Wrong forms offered as tiles (verb forms, cases): a small slip. */
+  distractors: z.array(z.string().min(1)).default([]),
+  concepts: z.array(ConceptIdSchema).default([]),
+});
+export type CastleOrder = z.infer<typeof OrderSchema>;
+
+export const RivalCastleSchema = z.strictObject({
+  id: ContentIdSchema,
+  name: z.string().min(1),
+  /** How the name reads as an object (den Vorposten Eichenau). */
+  accusative: z.string().min(1),
+  level: CefrSchema,
+  /** The grammar topic that opens the gate (at 60 %, shown in the castle). */
+  concept: ConceptIdSchema,
+  garrison: z.number().int().positive(),
+  /** The defenders' wall bonus (0.3 = +30 %), halved once scouted. */
+  wall: z.number().nonnegative(),
+  /** Tile keys the army marches along from the map edge. */
+  path: z.array(z.string().regex(/^-?\d+,-?\d+$/u)).min(1),
+  /** Where the name label stands (tile coordinates). */
+  label: z.tuple([z.number(), z.number()]),
+  /** What the scout reports; picking the right reading halves the wall bonus. */
+  report: z.strictObject({
+    text: LocalizedSchema,
+    /** Words the report is about (they get the answer's credit). */
+    items: z.array(ItemIdSchema).default([]),
+    question: LocalizedSchema,
+    options: z.array(LocalizedSchema).min(2),
+    answer: z.number().int().nonnegative(),
+  }),
+  /** Spoils on taking it. */
+  spoils: AmountsSchema.default({}),
+});
+export type RivalCastle = z.infer<typeof RivalCastleSchema>;
+
+export const RivalTileSchema = z.strictObject({
+  at: z.tuple([z.number().int(), z.number().int()]),
+  type: ContentIdSchema,
+  rot: z.number().int().min(0).max(3),
+  land: ContentIdSchema,
+});
+
+const LeveledSchema = z.strictObject({
+  A2: LocalizedSchema,
+  B1: LocalizedSchema,
+  B2: LocalizedSchema,
+});
+
+/** A chronicle phrase: after "Am 5. Tag" (verb first), mid-sentence, English. */
+const ChroniclePhraseSchema = z.strictObject({
+  after: z.string().min(1),
+  plain: z.string().min(1),
+  en: z.string().min(1),
+});
+
+export const CastleTextsSchema = z.strictObject({
+  /** North, east, south, west: as the raid texts use them (aus dem Norden). */
+  directions: z.array(LocalizedSchema).length(4),
+  /** "In {days}": one day / {n} days. */
+  days: z.strictObject({ one: LocalizedSchema, many: LocalizedSchema }),
+  /** A raid's announcement, by level: {n} raiders, {dir}, {days}. */
+  raid: LeveledSchema,
+  /** The rival lord's letter with a raid, by level. */
+  letter: LeveledSchema,
+  /** Eras named by the learner's level. */
+  era: LeveledSchema,
+  chronicle: z.strictObject({
+    /** "Am {day}. Tag" / "On day {day}". */
+    start: LocalizedSchema,
+    quiet: LocalizedSchema,
+    and: LocalizedSchema,
+    /** Keys: placed, placedMany, cityClosed, roadClosed, built, won, lost, taken, raid. */
+    phrases: z.record(z.string().min(1), ChroniclePhraseSchema),
+  }),
+});
+export type CastleTexts = z.infer<typeof CastleTextsSchema>;
+
+export const CastleBalanceSchema = z.strictObject({
+  actions: z.number().int().positive().default(3),
+  extraActions: z.number().int().nonnegative().default(3),
+  /** A practice session at this score or better gives +1 action. */
+  practicePass: z.number().min(0).max(1).default(0.7),
+  testLength: z.number().int().positive().default(8),
+  /** The tile test: this passes (draw a tile); 1 lets the player choose one of three. */
+  testPass: z.number().min(0).max(1).default(0.85),
+  /** What each kind of slip costs in a tile test answer (error code → share). */
+  deductions: z.record(z.string().min(1), z.number().min(0).max(1)).default({
+    CAPITALISATION: 0.1,
+    SPELLING_MINOR: 0.15,
+    WRONG_ARTICLE: 0.25,
+    MISSING_ARTICLE: 0.25,
+  }),
+  /** Share of a city's goods a raid steals. */
+  steal: z.number().min(0).max(1).default(0.3),
+  /** Quiet turns after a raid got in. */
+  quiet: z.number().int().nonnegative().default(4),
+  raidEvery: z.number().int().positive().default(6),
+  firstRaid: z.number().int().positive().default(8),
+  storage: z.number().int().positive().default(30),
+  /** A producer unlocks at this mastery of its word (shown here) … */
+  producerWord: z.number().min(0).max(1).default(0.6),
+  /** … and after this many error-free hand harvests of that land. */
+  producerHarvests: z.number().int().nonnegative().default(3),
+  /** Producers ask their word again every this many turns. */
+  refreshEvery: z.number().int().positive().default(6),
+  movement: z.number().positive().default(3),
+  enemyMovement: z.number().positive().default(2),
+  /** Hand slots at the start; store rewards raise it up to handMax. */
+  startHand: z.number().int().positive().default(1),
+  handMax: z.number().int().positive().default(3),
+  /** A hand harvest gives this much (a small slip gives harvestSlip). */
+  harvestOk: z.number().int().positive().default(3),
+  harvestSlip: z.number().int().nonnegative().default(2),
+  /** Soldiers eat one food per this many each turn. */
+  soldiersPerFood: z.number().int().positive().default(8),
+  /** A raid's size: base + tiles × perTile + up to spread − 1 more. */
+  raidBase: z.number().int().nonnegative().default(4),
+  raidPerTile: z.number().nonnegative().default(0.4),
+  raidSpread: z.number().int().positive().default(3),
+  /** Raids set out about this many turns away. */
+  raidEta: z.number().int().positive().default(5),
+  /** Turns the army needs to come home after taking a castle. */
+  homeTurns: z.number().int().nonnegative().default(2),
+  /** Battle answers: how much harder the side hits that round. */
+  battleRight: z.number().default(0.15),
+  battleSlip: z.number().default(0.07),
+  battleWrong: z.number().default(0),
+  /** The army's marching speed on the rival map (tiles per turn). */
+  march: z.number().int().positive().default(2),
+  /** A gate opens at this grammar skill, shown in the castle. */
+  gateSkill: z.number().min(0).max(1).default(0.6),
+  /** What repairs cost, and what a victory pays besides its tile reward. */
+  wallRepair: AmountsSchema.default({}),
+  buildingRepair: AmountsSchema.default({}),
+  victoryReward: AmountsSchema.default({}),
+});
+export type CastleBalance = z.infer<typeof CastleBalanceSchema>;
+
+export const CastlePackSchema = z.strictObject({
+  tiles: z.array(TileTypeSchema).min(1),
+  /** The first tiles: the keep's tile at 0,0 first. */
+  start: z.array(
+    z.strictObject({
+      at: z.tuple([z.number().int(), z.number().int()]),
+      type: ContentIdSchema,
+      rot: z.number().int().min(0).max(3),
+      land: ContentIdSchema,
+    }),
+  ),
+  lands: z.array(LandSchema).min(1),
+  goods: z.array(GoodSchema).min(1),
+  /** Goods every new castle starts with (in the keep's city / the treasury). */
+  startGoods: AmountsSchema.default({}),
+  /** Soldiers at the keep at the start, by unit. */
+  startArmy: AmountsSchema.default({}),
+  buildings: z.array(BuildingSchema).min(1),
+  units: z.array(UnitSchema).min(1),
+  roles: z.array(RoleSchema).default([]),
+  orders: z.array(OrderSchema).min(1),
+  /** Goods soldiers eat, first choice first. */
+  food: z.array(ContentIdSchema).default([]),
+  /** The treasury good monasteries give. */
+  knowledge: ContentIdSchema.default('wissen'),
+  /** Where city buildings stand, for orders (in der Stadt). */
+  cityPlace: ItemIdSchema,
+  /** Raiders, the enemy (der Räuber). */
+  raiderItem: ItemIdSchema,
+  rival: z.strictObject({
+    name: z.string().min(1),
+    tiles: z.array(RivalTileSchema),
+    castles: z.array(RivalCastleSchema),
+  }),
+  texts: CastleTextsSchema,
+  balance: CastleBalanceSchema.default(CastleBalanceSchema.parse({})),
+});
+export type CastlePack = z.infer<typeof CastlePackSchema>;
+export type CastlePackInput = z.input<typeof CastlePackSchema>;

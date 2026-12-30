@@ -42,3 +42,5 @@ export {
   normalizeGerman,
 } from './german-profile.js';
 export { GERMAN_CARD_GRAMMAR } from './cards.js';
+export { adjective, noun, phrase, verb, type ItemInput } from './lexicon/words.js';
+export { lexicon } from './lexicon/shared.js';

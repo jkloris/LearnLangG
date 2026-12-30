@@ -20,7 +20,8 @@ export type SaveGame = z.infer<typeof SaveGameSchema>;
 /** Persistence boundary for saves (IndexedDB in the app, memory in tests). */
 export interface SaveRepository {
   load(slot: string): Promise<unknown>;
-  save(slot: string, save: SaveGame): Promise<void>;
+  /** Any game's save (the zoo's SaveGame, the castle's CastleSave), as JSON. */
+  save(slot: string, save: object): Promise<void>;
   delete(slot: string): Promise<void>;
 }
 
@@ -72,7 +73,7 @@ export class InMemorySaveRepository implements SaveRepository {
     return Promise.resolve(json === undefined ? undefined : (JSON.parse(json) as unknown));
   }
 
-  save(slot: string, save: SaveGame): Promise<void> {
+  save(slot: string, save: object): Promise<void> {
     this.slots.set(slot, JSON.stringify(save));
     return Promise.resolve();
   }

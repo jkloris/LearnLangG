@@ -1,0 +1,233 @@
+import {
+  actionsLeft,
+  analysisOf,
+  analyze,
+  applyCastleAction,
+  buildingUnlocked,
+  canAfford,
+  candidates,
+  createCastleState,
+  homeCity,
+  isLegal,
+  plotsAt,
+  renderTarget,
+  soldiers,
+  type CastleAction,
+  type CastleContext,
+  type CastleState,
+} from '@sprachzoo/core';
+import { describe, expect, it } from 'vitest';
+import { loadCastleTheme } from './index.js';
+
+/**
+ * A balance bot: plays the castle as three kinds of learner and checks the
+ * pace stays sensible. The test names carry the summary (run it with
+ * `--reporter=verbose`).
+ */
+
+const { theme, content } = loadCastleTheme();
+
+interface Learner {
+  readonly name: string;
+  readonly test: number;
+  readonly said: 'ok' | 'minor';
+  mastery(turn: number): number;
+}
+
+const LEARNERS: readonly Learner[] = [
+  { name: 'none', test: 0.6, said: 'minor', mastery: () => 0.1 },
+  { name: 'steady', test: 0.9, said: 'minor', mastery: (t) => Math.min(0.9, 0.1 + t * 0.025) },
+  { name: 'fast', test: 1, said: 'ok', mastery: (t) => Math.min(1, 0.2 + t * 0.05) },
+];
+
+const BUILD_ORDER = [
+  'holzfaeller',
+  'steinbruch',
+  'bauernhof',
+  'kaserne',
+  'eisenmine',
+  'muehle',
+  'backhaus',
+  'waffenschmiede',
+  'bognerei',
+  'lager',
+  'wachturm',
+  'marktplatz',
+];
+
+interface Stats {
+  tiles: number;
+  closed: number;
+  buildings: number;
+  soldiers: number;
+  won: number;
+  lost: number;
+  taken: number;
+  gold: number;
+}
+
+function play(learner: Learner, turns: number, seed: number): Stats {
+  let s = createCastleState(content, ctxFor(learner, 1), seed);
+  const stats = { won: 0, lost: 0, taken: 0 };
+  const tryAct = (action: CastleAction): boolean => {
+    const r = applyCastleAction(content, s, action, ctxFor(learner, s.turn));
+    if (!r.ok) return false;
+    s = r.state;
+    for (const e of r.events) {
+      if (e.type === 'battleOver') {
+        if (e.won) stats.won++;
+        else stats.lost++;
+      }
+      if (e.type === 'looted') stats.lost++;
+      if (e.type === 'castleTaken') stats.taken++;
+    }
+    return true;
+  };
+  for (let turn = 0; turn < turns; turn++) {
+    // Tile tests and practice never cost actions.
+    tryAct({ type: 'tileTest', score: learner.test });
+    if (s.offer.length > 0) tryAct({ type: 'pickOffer', index: 0 });
+    if (s.overflow.length > 0) tryAct({ type: 'dropTile', index: s.overflow.length - 1 });
+    tryAct({ type: 'practice', score: learner.test });
+    while (s.rewards > 0) {
+      if (!tryAct({ type: 'claimReward', reward: 'store' }))
+        tryAct({ type: 'claimReward', reward: 'reroll' });
+    }
+    placeBest(s, (a) => tryAct(a));
+    for (const city of Object.values(s.cities)) {
+      tryAct({ type: 'role', city: city.id, role: 'trade', said: learner.said });
+    }
+    buildWhatWeCan(
+      learner,
+      () => s,
+      (a) => tryAct(a),
+    );
+    for (const k of Object.keys(s.tiles)) {
+      if (actionsLeft(content, s) <= 0) break;
+      for (const u of ['swordsmen', 'archers'])
+        tryAct({ type: 'recruit', at: k, unit: u, said: learner.said });
+    }
+    for (const land of Object.keys(s.harvest)) tryAct({ type: 'refresh', land, said: 'ok' });
+    for (const k of Object.keys(s.tiles)) {
+      if (actionsLeft(content, s) <= 0) break;
+      tryAct({ type: 'harvest', at: k, said: 'ok' });
+    }
+    // Send an army once the gate is open and the army is big.
+    const big = s.groups.find((g) => soldiers(g.units) >= 25);
+    if (big)
+      for (const c of content.pack.rival.castles)
+        if (tryAct({ type: 'send', castle: c.id, group: big.id })) break;
+    tryAct({ type: 'endTurn' });
+    for (let i = 0; i < 20 && s.battle; i++) {
+      if (!s.battle.result) tryAct({ type: 'battleFinish' });
+      tryAct({ type: 'battleClose' });
+    }
+  }
+  const a = analysisOf(content, s);
+  return {
+    tiles: Object.keys(s.tiles).length,
+    closed: a.features.filter((f) => f.kind === 'C' && f.closed).length,
+    buildings: Object.values(s.tiles).reduce((n, t) => n + Object.keys(t.buildings).length, 0),
+    soldiers: s.groups.reduce((n, g) => n + soldiers(g.units), 0),
+    gold: s.treasury.gold ?? 0,
+    ...stats,
+  };
+}
+
+function ctxFor(learner: Learner, turn: number): CastleContext {
+  const m = learner.mastery(turn);
+  return {
+    wordMastery: () => m,
+    grammarSkill: () => m,
+    level: m < 0.4 ? 'A2' : m < 0.7 ? 'B1' : 'B2',
+    render: (t, b) => renderTarget(theme, t, b),
+  };
+}
+
+/** Places hand tiles where they leave the fewest open city edges. */
+function placeBest(s0: CastleState, tryAct: (a: CastleAction) => boolean): void {
+  for (let guard = 0; guard < 3; guard++) {
+    const s = s0;
+    const t = s.hand[0];
+    if (!t || actionsLeft(content, s) <= 0) return;
+    let best: { at: string; rot: number; score: number } | undefined;
+    for (const at of candidates(s.tiles)) {
+      for (let rot = 0; rot < 4; rot++) {
+        const face = { ...t, rot };
+        if (!isLegal(content.tileTypes, s.tiles, face, at)) continue;
+        const a = analyze(content.tileTypes, { ...s.tiles, [at]: face });
+        const gaps = a.features.reduce((n, f) => n + f.gaps.length, 0);
+        const closed = a.features.filter((f) => f.closed && f.kind === 'C').length;
+        const [x, y] = at.split(',').map(Number);
+        const score = closed * 6 - gaps - 0.1 * (Math.abs(x ?? 0) + Math.abs(y ?? 0));
+        if (!best || score > best.score) best = { at, rot, score };
+      }
+    }
+    if (!best || !tryAct({ type: 'place', index: 0, at: best.at, rot: best.rot })) return;
+    return;
+  }
+}
+
+function buildWhatWeCan(
+  learner: Learner,
+  current: () => CastleState,
+  tryAct: (a: CastleAction) => boolean,
+): void {
+  for (const id of BUILD_ORDER) {
+    const s = current();
+    if (actionsLeft(content, s) <= 0) return;
+    const b = content.building(id);
+    if (!b || !buildingUnlocked(content, s, ctxFor(learner, s.turn), b)) continue;
+    const have = Object.values(s.tiles).some((t) =>
+      Object.values(t.buildings).some((x) => x.id === id),
+    );
+    if (have && id !== 'holzfaeller' && id !== 'bauernhof') continue;
+    const a = analysisOf(content, s);
+    outer: for (const k of Object.keys(s.tiles)) {
+      const t = s.tiles[k];
+      if (!t) continue;
+      for (const plot of plotsAt(content, s, k, a)) {
+        if (!plot.active || t.buildings[plot.id]) continue;
+        if (b.on === 'city' ? plot.kind !== 'city' : plot.kind !== 'land' || b.on !== t.land)
+          continue;
+        if (!canAfford(content, s, homeCity(content, s, k, plot, a), b.cost)) continue;
+        if (tryAct({ type: 'build', at: k, plot: plot.id, building: id, said: learner.said }))
+          break outer;
+      }
+    }
+  }
+}
+
+describe('balance bot', () => {
+  const results = LEARNERS.map((l) => ({ learner: l.name, ...play(l, 40, 20261230) }));
+
+  // The summary is in the test names: npx vitest run balance --reporter=verbose
+  for (const r of results) {
+    const { learner, ...stats } = r;
+    it(`${learner}: ${Object.entries(stats)
+      .map(([k, v]) => `${k} ${v}`)
+      .join(', ')}`, () => {
+      expect(stats.tiles).toBeGreaterThanOrEqual(4);
+    });
+  }
+
+  it('plays 40 turns for every kind of learner', () => {
+    expect(results).toHaveLength(3);
+  });
+
+  it('a learner who passes tests grows the map and builds', () => {
+    const steady = results.find((r) => r.learner === 'steady');
+    const none = results.find((r) => r.learner === 'none');
+    expect(steady?.tiles).toBeGreaterThan(20);
+    expect(steady?.buildings).toBeGreaterThan(3);
+    // Failing every tile test leaves only the first tile to place.
+    expect(none?.tiles).toBeLessThanOrEqual(5);
+  });
+
+  it('fast learners win at least as often as steady ones', () => {
+    const steady = results.find((r) => r.learner === 'steady');
+    const fast = results.find((r) => r.learner === 'fast');
+    expect(fast?.won ?? 0).toBeGreaterThanOrEqual(steady?.won ?? 0);
+    expect(fast?.taken ?? 0).toBeGreaterThanOrEqual(steady?.taken ?? 0);
+  });
+});

@@ -24,6 +24,7 @@ export * from './exercises/table-fill.js';
 // learner model
 export * from './learner/answer-log.js';
 export * from './learner/answer-record.js';
+export * from './learner/evidence.js';
 export * from './learner/export.js';
 export * from './learner/learner-model.js';
 export * from './learner/rating.js';
@@ -85,3 +86,5 @@ export * from './game/save.js';
 export * from './game/backup.js';
 export * from './game/sentences.js';
 export * from './game/state.js';
+export * from './game/tutor.js';
+export * from './castle/index.js';
