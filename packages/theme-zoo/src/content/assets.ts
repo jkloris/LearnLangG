@@ -34,7 +34,7 @@ export const assets: ThemePackInput['assets'] = {
   'kiosk-strohdach': image('kiosk-strohdach', '#d94a6a'),
   'kiosk-ziegeldach': image('kiosk-ziegeldach', '#d94a6a'),
   weg: image('weg', '#c9b79c'),
-  pflasterweg: image('pflasterweg', '#a9a39a'),
+  pflasterweg: image('pflasterweg', '#ccc2a8'),
   holzsteg: image('holzsteg', '#a0703c'),
   cafe: image('cafe', '#7b4f2c'),
   'cafe-strohdach': image('cafe-strohdach', '#7b4f2c'),
