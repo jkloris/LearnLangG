@@ -66,6 +66,7 @@ const NEAR_FULL = 0.85;
             class="chip"
             [class.raid]="raidEta() !== undefined"
             [class.calm]="raidEta() === undefined"
+            [title]="raidLabel()"
             (click)="ui.show('log')"
           >
             {{ raidLabel() }}
@@ -379,8 +380,7 @@ export class CastleComponent implements OnDestroy {
   readonly raidLabel = computed(() => {
     const eta = this.raidEta();
     const s = this.castle.state();
-    if (eta !== undefined)
-      return eta === 1 ? 'Raid strikes this End turn' : `Raid in ${turnsText(eta)}`;
+    if (eta !== undefined) return eta === 1 ? 'Raid at End turn' : `Raid in ${turnsText(eta)}`;
     return s && s.enemies.length > 0 ? 'Raiders can’t reach you' : 'No raid';
   });
 
