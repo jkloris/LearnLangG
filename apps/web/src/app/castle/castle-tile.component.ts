@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import {
   analysisOf,
   cityDefenceBonus,
@@ -34,6 +34,7 @@ import {
   wallText,
   word,
 } from './castle-text';
+import { CastleInfoComponent } from './castle-guide.component';
 import { CastleUi } from './castle-ui';
 
 const LIFT: Readonly<Record<LiftBlock, string>> = {
@@ -45,34 +46,87 @@ const LIFT: Readonly<Record<LiftBlock, string>> = {
   missing: 'there is no tile',
 };
 
-/** The card of the tile picked on the map: what it is, and what can be done there. */
+/**
+ * A tile's sheet: one line of facts, its main actions as buttons, the rest
+ * behind Details. Under the map for the tile picked, and inside an opened tile.
+ */
 @Component({
   selector: 'app-castle-tile',
+  imports: [CastleInfoComponent],
   template: `
     @if (info(); as t) {
-      <div class="card">
-        <h2>{{ t.name }}</h2>
+      <div class="tilesheet" [class.inside]="inside()">
+        @if (!inside()) {
+          <div class="sheet-head">
+            <h2>{{ t.name }}</h2>
+            <button type="button" class="x" aria-label="Close" (click)="ui.selTile.set(undefined)">
+              ✕
+            </button>
+          </div>
+        }
+        <p class="facts">
+          {{ t.facts }}
+          @if (t.cut) {
+            <span class="tag open">no road to a city: nothing delivered</span>
+            <app-castle-info id="producers" />
+          }
+        </p>
+        <p class="row acts">
+          @if (!inside()) {
+            <button type="button" class="primary" (click)="open($event)">Open plots</button>
+          }
+          @for (g of t.groups; track g.id) {
+            <button
+              type="button"
+              [class.dark]="ui.selGroup() === g.id"
+              [disabled]="g.moved"
+              (click)="move(g.id)"
+            >
+              {{
+                g.moved
+                  ? 'Group of ' + g.n + ' moved'
+                  : ui.selGroup() === g.id
+                    ? 'Cancel move'
+                    : 'Move ' + g.n + ' soldiers'
+              }}
+            </button>
+            @if (!g.moved) {
+              @for (e of g.attacks; track e.id) {
+                <button type="button" class="dark" (click)="sally(g.id, e.id)">
+                  Attack {{ e.strength }} raiders · ×{{ e.ours }} vs ×{{ e.theirs }}
+                </button>
+              }
+            }
+          }
+          @if (t.harvest) {
+            <button type="button" [class.noact]="noActions()" (click)="castle.harvest(k())">
+              Harvest {{ t.harvest }} · 1 action
+            </button>
+          }
+          @if (t.walled && t.wallState > 0) {
+            <button type="button" [class.noact]="noActions()" (click)="wall()">
+              Repair wall · 1 action
+            </button>
+          }
+          @if (t.barracks) {
+            @for (u of units; track u.id) {
+              <button type="button" [class.noact]="noActions()" (click)="recruit(u.id)">
+                Recruit {{ u.count }} {{ u.name }} · 1 action
+              </button>
+            }
+          }
+        </p>
+        @for (g of t.groups; track g.id) {
+          @if (!g.moved && g.attackNote) {
+            <p class="muted small">{{ g.attackNote }}</p>
+          }
+        }
         @for (c of t.cities; track c.f) {
-          <p>
-            <b>{{ c.name }}</b> of {{ c.size }} tile{{ c.size === 1 ? '' : 's' }}:
-            @if (c.closed) {
-              <span class="tag ok">closed, full wall ring</span>
-            } @else {
-              <span class="tag open"
-                >open, {{ c.gaps }} gap{{ c.gaps === 1 ? '' : 's' }} in the wall</span
-              >
-            }
-            Plots: {{ c.used }} built, {{ c.free }} free{{
-              c.locked ? ', ' + c.locked + ' open once it is closed' : ''
-            }}.
-            @if (c.role; as r) {
-              <span class="tag">{{ r.name }}</span>
-            }
-          </p>
-          @if (c.role; as r) {
-            <p class="muted">{{ r.name }}: {{ r.hint }}.</p>
-          } @else if (c.closed && c.id) {
-            <p class="muted">Give the city a role (once, said in German):</p>
+          @if (c.closed && c.id && !c.role) {
+            <p class="muted">
+              {{ c.name }} is closed: give it a role (once, said in German).
+              <app-castle-info id="roles" />
+            </p>
             <ul class="role-options">
               @for (r of roles; track r.id) {
                 <li>
@@ -88,138 +142,125 @@ const LIFT: Readonly<Record<LiftBlock, string>> = {
                 </li>
               }
             </ul>
-          } @else if (!c.closed) {
-            <details class="role-later">
-              <summary>Close its wall to give it a role: {{ roleNames }}</summary>
-              <ul>
-                @for (r of roles; track r.id) {
-                  <li>
-                    <b>{{ r.name }}:</b> {{ r.hint }}.
-                  </li>
-                }
-              </ul>
-            </details>
           }
         }
-        @for (r of t.roads; track $index) {
-          <p>
-            <b>Road</b> of {{ r.size }} tile{{ r.size === 1 ? '' : 's' }}:
-            {{
-              r.closed
-                ? 'finished, +' + r.gold + ' gold every turn'
-                : r.open + ' open end' + (r.open === 1 ? '' : 's')
-            }}.
-          </p>
-        }
-        @if (t.monastery !== undefined) {
-          <p>
-            <b>Monastery</b>: {{ t.monastery }} of 8 neighbours{{
-              t.monastery === 8 ? ', knowledge every turn' : ''
-            }}.
-          </p>
-        }
-        @if (t.land) {
-          <p>
-            <b>Land</b>: {{ t.land }}.
-            {{ t.producer }}
-            @if (t.cut) {
-              <span class="tag open">Not connected to a city by road: nothing delivered</span>
+        <details class="tile-details" [open]="ui.help()">
+          <summary>Details</summary>
+          @for (c of t.cities; track c.f) {
+            <p>
+              <b>{{ c.name }}</b> of {{ c.size }} tile{{ c.size === 1 ? '' : 's' }}:
+              @if (c.closed) {
+                <span class="tag ok">closed, full wall ring</span>
+              } @else {
+                <span class="tag open"
+                  >open, {{ c.gaps }} gap{{ c.gaps === 1 ? '' : 's' }} in the wall</span
+                >
+              }
+              Plots: {{ c.used }} built, {{ c.free }} free{{
+                c.locked ? ', ' + c.locked + ' open once it is closed' : ''
+              }}.
+              <app-castle-info id="cities" />
+            </p>
+            @if (c.role; as r) {
+              <p class="muted">{{ r.name }}: {{ r.hint }}.</p>
+            } @else if (!c.closed) {
+              <details class="role-later">
+                <summary>Close its wall to give it a role: {{ roleNames }}</summary>
+                <ul>
+                  @for (r of roles; track r.id) {
+                    <li>
+                      <b>{{ r.name }}:</b> {{ r.hint }}.
+                    </li>
+                  }
+                </ul>
+              </details>
             }
-          </p>
-        }
-        @if (t.walled) {
-          <p><b>Wall</b>: {{ t.wall }}.</p>
-        }
-        <p class="row">
-          <button type="button" class="small primary" (click)="ui.openTile(k())">
-            Open the tile: plots
-          </button>
-          @if (t.harvest) {
-            <button
-              type="button"
-              class="small"
-              [class.noact]="noActions()"
-              (click)="castle.harvest(k())"
-            >
-              Harvest {{ t.harvest }} · 1 action
-            </button>
           }
-          @if (t.walled && t.wallState > 0) {
-            <button type="button" class="small" [class.noact]="noActions()" (click)="wall()">
-              Repair the wall ({{ wallCost }}) · 1 action
-            </button>
+          @for (r of t.roads; track $index) {
+            <p>
+              <b>Road</b> of {{ r.size }} tile{{ r.size === 1 ? '' : 's' }}:
+              {{
+                r.closed
+                  ? 'finished, +' + r.gold + ' gold every turn'
+                  : r.open + ' open end' + (r.open === 1 ? '' : 's')
+              }}.
+            </p>
+          }
+          @if (t.monastery !== undefined) {
+            <p>
+              <b>Monastery</b>: {{ t.monastery }} of 8 neighbours{{
+                t.monastery === 8 ? ', knowledge every turn' : ''
+              }}.
+            </p>
+          }
+          @if (t.land) {
+            <p>
+              <b>Land</b>: {{ t.land }}. {{ t.producer }}
+              <app-castle-info id="producers" />
+            </p>
+          }
+          @if (t.walled) {
+            <p>
+              <b>Wall</b>: {{ t.wall }}.
+              @if (t.wallState > 0) {
+                Repair: {{ wallCost }}.
+              }
+            </p>
           }
           @if (t.barracks) {
             @for (u of units; track u.id) {
-              <button
-                type="button"
-                class="small"
-                [class.noact]="noActions()"
-                (click)="recruit(u.id)"
-              >
-                Recruit {{ u.count }} {{ u.name }} ({{ u.cost }}) · 1 action
-              </button>
+              <p class="muted">Recruit {{ u.count }} {{ u.name }}: {{ u.cost }}.</p>
             }
+          }
+          @for (g of t.groups; track g.id) {
+            <div class="grp">
+              <p>
+                <b>Group of {{ g.n }}</b> · {{ g.mix }}{{ g.moved ? ' · moved' : '' }}
+                <app-castle-info id="army" />
+              </p>
+              <p class="muted">{{ g.where }}</p>
+              <p class="row">
+                <button
+                  type="button"
+                  class="small"
+                  [disabled]="g.n < 2"
+                  (click)="ui.splitting.set(g.id)"
+                >
+                  Split
+                </button>
+              </p>
+            </div>
+          }
+          @if (t.groups.length > 0) {
+            <p class="muted small">{{ unitHelp }}</p>
+          }
+          @if (t.groups.length > 1) {
+            <p class="row">
+              <button type="button" class="small" (click)="merge()">
+                Join the {{ t.groups.length }} groups
+              </button>
+            </p>
+          }
+          @for (e of t.here; track e.id) {
+            <p class="tag open">{{ e.strength }} raiders stand here.</p>
           }
           @if (tokens() > 0) {
-            <button
-              type="button"
-              class="small"
-              [disabled]="t.lift !== undefined"
-              (click)="lift()"
-              [title]="t.lift ?? ''"
-            >
-              Lift this tile (move token)
-            </button>
-          }
-        </p>
-        @if (tokens() > 0 && t.lift) {
-          <p class="muted">Can’t lift it: {{ t.lift }}.</p>
-        }
-        @if (t.groups.length > 0) {
-          <p class="muted">{{ unitHelp }}</p>
-        }
-        @for (g of t.groups; track g.id) {
-          <div class="grp">
-            <p>
-              <b>Group of {{ g.n }}</b> · {{ g.mix }}{{ g.moved ? ' · moved' : '' }}
-            </p>
-            <p class="muted">{{ g.where }}</p>
             <p class="row">
-              <button type="button" class="small" [disabled]="g.moved" (click)="move(g.id)">
-                {{ g.moved ? 'Moved' : ui.selGroup() === g.id ? 'Cancel move' : 'Move' }}
-              </button>
               <button
                 type="button"
                 class="small"
-                [disabled]="g.n < 2"
-                (click)="ui.splitting.set(g.id)"
+                [disabled]="t.lift !== undefined"
+                (click)="lift()"
+                [title]="t.lift ?? ''"
               >
-                Split
+                Lift this tile (move token)
               </button>
-              @if (!g.moved) {
-                @for (e of g.attacks; track e.id) {
-                  <button type="button" class="small dark" (click)="sally(g.id, e.id)">
-                    Attack {{ e.strength }} raiders · you ×{{ e.ours }}, they ×{{ e.theirs }}
-                  </button>
-                }
+              @if (t.lift) {
+                <span class="muted">Can’t lift it: {{ t.lift }}.</span>
               }
             </p>
-            @if (!g.moved && g.attackNote) {
-              <p class="muted">{{ g.attackNote }}</p>
-            }
-          </div>
-        }
-        @if (t.groups.length > 1) {
-          <p class="row">
-            <button type="button" class="small" (click)="merge()">
-              Join the {{ t.groups.length }} groups
-            </button>
-          </p>
-        }
-        @for (e of t.here; track e.id) {
-          <p class="tag open">{{ e.strength }} raiders stand here.</p>
-        }
+          }
+        </details>
       </div>
     }
   `,
@@ -227,7 +268,11 @@ const LIFT: Readonly<Record<LiftBlock, string>> = {
 export class CastleTileComponent {
   readonly castle = inject(CastleService);
   readonly ui = inject(CastleUi);
-  readonly k = computed(() => this.ui.selTile() ?? '');
+  /** The tile shown: the one picked on the map unless given. */
+  readonly at = input<string | undefined>(undefined);
+  /** Inside an opened tile: no header, no Open button. */
+  readonly inside = input(false);
+  readonly k = computed(() => this.at() ?? this.ui.selTile() ?? '');
   readonly tokens = computed(() => this.castle.state()?.tokens.move ?? 0);
   readonly noActions = computed(() => this.castle.actionsLeft() <= 0);
   private readonly bal = this.castle.content.pack.balance;
@@ -253,9 +298,9 @@ export class CastleTileComponent {
 
   readonly info = computed(() => {
     const s = this.castle.state();
-    const k = this.ui.selTile();
-    const t = k === undefined ? undefined : s?.tiles[k];
-    if (!s || !t || k === undefined) return undefined;
+    const k = this.k();
+    const t = s?.tiles[k];
+    if (!s || !t) return undefined;
     const c = this.castle.content;
     const a = analysisOf(c, s);
     const ty = c.tileType(t.type);
@@ -318,7 +363,20 @@ export class CastleTileComponent {
     const foes = s.enemies.filter((e) => adjacent.has(e.at));
     const walled = isWalled(c, t);
     const groups = groupsAt(s, k).map((g) => this.groupInfo(s, a, k, g, walled, foes));
+    const here = s.enemies.filter((e) => e.at === k);
+    const facts = [
+      ...cities.map(
+        (x) =>
+          `${x.name}${x.role ? ` (${x.role.name})` : ''}: ${x.size} tile${x.size === 1 ? '' : 's'}, ${x.closed ? 'closed' : `${x.gaps} gap${x.gaps === 1 ? '' : 's'}`}, ${x.free} free plot${x.free === 1 ? '' : 's'}`,
+      ),
+      ...roads.map((r) => (r.closed ? `road finished (+${r.gold} gold)` : 'road')),
+      placed ? buildingName(this.castle, placed.id) : landPlot ? 'free field plot' : '',
+      walled && t.wall > 0 ? `wall ${wallText(t.wall)}` : '',
+      groups.length > 0 ? `${groups.reduce((n, g) => n + g.n, 0)} soldiers` : '',
+      ...here.map((e) => `${e.strength} raiders here`),
+    ].filter((x) => x);
     return {
+      facts: facts.join(' · '),
       name: `${ty?.name.en ?? t.type}${open && land ? `, ${land.name.en}` : ''}`,
       cities,
       roads,
@@ -336,7 +394,7 @@ export class CastleTileComponent {
         return why === undefined ? undefined : LIFT[why];
       })(),
       groups,
-      here: s.enemies.filter((e) => e.at === k),
+      here,
     };
   });
 
@@ -392,8 +450,15 @@ export class CastleTileComponent {
   }
 
   move(id: number): void {
+    // From an opened tile: back to the map, where the blue squares are.
+    this.ui.interior.set(undefined);
+    this.ui.selTile.set(this.k());
     this.ui.selHand.set(undefined);
     this.ui.selGroup.set(this.ui.selGroup() === id ? undefined : id);
+  }
+
+  open(e: MouseEvent): void {
+    this.ui.openTile(this.k(), { x: e.clientX, y: e.clientY });
   }
 
   sally(group: number, enemy: number): void {

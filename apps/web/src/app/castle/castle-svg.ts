@@ -252,6 +252,26 @@ export function handTileSvg(c: CastleContent, t: TileFace, size = 64): string {
   return `<svg viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true">${tileSvg(c, t, 0, 0, 0, 0)}</svg>`;
 }
 
+/** A tile of the map, as its own picture (the tile grows out of the map when held). */
+export function placedTileSvg(c: CastleContent, s: CastleState, k: string): string {
+  const t = s.tiles[k];
+  if (!t) return '';
+  const a = analysisOf(c, s);
+  const [x, y] = coords(k);
+  const tile = tileSvg(c, t, 0, 0, x, y, {
+    gaps: gapsByTile(a).get(k) ?? [],
+    plots: plotDraws(c, s, k, a),
+    near: nearLands(s.tiles, k),
+    cut: isCut(c, s, k, a),
+  });
+  return `<svg viewBox="0 0 64 64" aria-hidden="true">${tile}</svg>`;
+}
+
+/** Where a group's badge sits on its tile (the i-th group there, from 0), in tile pixels. */
+export function badgeAt(i: number): { x: number; y: number } {
+  return { x: 14 + i * 18, y: 46 };
+}
+
 function gapsByTile(a: Analysis): Map<string, number[]> {
   const out = new Map<string, number[]>();
   for (const f of a.features) {
@@ -442,7 +462,8 @@ export function homeMapSvg(c: CastleContent, s: CastleState, v: HomeView, b: Bou
     const i = (perTile.get(g.at) ?? 0) + 1;
     perTile.set(g.at, i);
     const [x, y] = coords(g.at);
-    out += `<g transform="translate(${ox(x) + 14 + (i - 1) * 18},${oy(y) + 46})" opacity="${g.moved ? 0.6 : 1}">${groupBadge(c, g, g.id === v.selGroup)}</g>`;
+    const at = badgeAt(i - 1);
+    out += `<g transform="translate(${ox(x) + at.x},${oy(y) + at.y})" opacity="${g.moved ? 0.6 : 1}">${groupBadge(c, g, g.id === v.selGroup)}</g>`;
   }
   return `${out}</svg>`;
 }

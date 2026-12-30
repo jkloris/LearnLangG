@@ -1,4 +1,4 @@
-import { computed, Injectable, signal, type OnDestroy } from '@angular/core';
+import { computed, inject, Injectable, signal, type OnDestroy } from '@angular/core';
 import {
   actionsLeft,
   CASTLE_SLOT,
@@ -23,6 +23,7 @@ import {
 } from '@sprachzoo/core';
 import { loadCastleTheme } from '@sprachzoo/theme-castle';
 import { DexieAnswerLog, DexieSaveRepository, sharedDb } from '../persistence';
+import { CastleHints } from './castle-help';
 import {
   castleErrorText,
   describeCastleEvent,
@@ -57,6 +58,25 @@ export interface CastleFeedEntry extends Line {
   readonly turn: number;
 }
 
+/** How the goods changed over the last End turn: the treasury, and each city's store. */
+export interface GoodsChange {
+  readonly treasury: Readonly<Record<string, number>>;
+  readonly cities: Readonly<Record<string, Readonly<Record<string, number>>>>;
+}
+
+/** First-time cards for events (ids of the Handbook). */
+const FIRSTS: Partial<Record<CastleEvent['type'], string>> = {
+  tileDrawn: 'tiles',
+  placed: 'open',
+  raidSpawned: 'raids',
+  wallBattered: 'cities',
+  cityClosed: 'roles',
+  delayed: 'orders',
+  misunderstood: 'orders',
+  battleQueued: 'army',
+  tokenGained: 'tokens',
+};
+
 const FEED_LIMIT = 60;
 
 /**
@@ -80,6 +100,11 @@ export class CastleService implements OnDestroy, CastleNames {
   readonly toast = signal<string | undefined>(undefined);
   readonly lastSaved = signal<number | undefined>(undefined);
   readonly error = signal<string | undefined>(undefined);
+  /** End turn was asked for while actions are left: the player confirms. */
+  readonly confirmEnd = signal(false);
+  /** What the last End turn changed (this session only). */
+  readonly turnChange = signal<GoodsChange | undefined>(undefined);
+  private readonly hints = inject(CastleHints);
 
   readonly actionsLeft = computed(() => {
     const s = this.state();
@@ -164,7 +189,9 @@ export class CastleService implements OnDestroy, CastleNames {
       state,
     );
     this.state.set(this.game.state);
+    this.turnChange.set(undefined);
     this.learnerVersion.update((v) => v + 1);
+    this.hints.first('turn');
   }
 
   ngOnDestroy(): void {
@@ -200,6 +227,7 @@ export class CastleService implements OnDestroy, CastleNames {
     this.state.set(this.core.state);
     this.feed.set([]);
     this.report.set(undefined);
+    this.turnChange.set(undefined);
     this.note('A new castle! Your German carries over.', 'good');
     await this.save();
   }
@@ -413,12 +441,26 @@ export class CastleService implements OnDestroy, CastleNames {
     if (g) this.act({ type: 'battleRound', said: this.core.saidOf(g) });
   }
 
+  /** End turn, after asking while actions are left. */
+  requestEndTurn(): void {
+    const s = this.state();
+    if (!s || s.battle) return;
+    if (this.actionsLeft() > 0) this.confirmEnd.set(true);
+    else this.endTurn();
+  }
+
   endTurn(): void {
     const s = this.state();
     if (!s) return;
+    this.confirmEnd.set(false);
     const r = this.act({ type: 'endTurn' });
     if (!r.ok) return;
     this.noActionsToast.set(false);
+    this.turnChange.set(goodsChange(s, r.state));
+    const kinds = new Set(r.state.flows.map((f) => f.kind));
+    if (kinds.has('lost')) this.hints.first('storage');
+    if (kinds.has('paused')) this.hints.first('refresh');
+    if (kinds.has('cut')) this.hints.first('producers');
     const lines = r.events
       .map((e) => describeCastleEvent(e, this, r.state))
       .filter((l) => l !== undefined);
@@ -450,6 +492,8 @@ export class CastleService implements OnDestroy, CastleNames {
     if (!s) return;
     const line = describeCastleEvent(e, this, s);
     if (line) this.note(line.text, line.tone);
+    const first = FIRSTS[e.type];
+    if (first !== undefined) this.hints.first(first);
     if (e.type === 'unlocked' || e.type === 'castleTaken' || e.type === 'cityClosed') {
       if (line) this.showToast(line.text);
     }
@@ -459,4 +503,23 @@ export class CastleService implements OnDestroy, CastleNames {
   private refresh(): void {
     this.learnerVersion.update((v) => v + 1);
   }
+}
+
+/** The change of every good from one state to the next. */
+function goodsChange(before: CastleState, after: CastleState): GoodsChange {
+  const diff = (
+    a: Readonly<Record<string, number>>,
+    b: Readonly<Record<string, number>>,
+  ): Record<string, number> => {
+    const out: Record<string, number> = {};
+    for (const g of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      const d = (b[g] ?? 0) - (a[g] ?? 0);
+      if (d !== 0) out[g] = d;
+    }
+    return out;
+  };
+  const cities: Record<string, Record<string, number>> = {};
+  for (const [id, city] of Object.entries(after.cities))
+    cities[id] = diff(before.cities[id]?.goods ?? {}, city.goods);
+  return { treasury: diff(before.treasury, after.treasury), cities };
 }

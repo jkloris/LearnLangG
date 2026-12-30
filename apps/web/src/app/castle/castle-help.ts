@@ -1,0 +1,167 @@
+import { Injectable, signal } from '@angular/core';
+
+/** One explanation of the Handbook. */
+export interface HelpEntry {
+  readonly id: string;
+  readonly title: string;
+  readonly text: string;
+}
+
+/** Every explanation, in reading order. Hints, first-time cards and (i) buttons link here. */
+export const HANDBOOK: readonly HelpEntry[] = [
+  {
+    id: 'turn',
+    title: 'A turn',
+    text: 'Each turn has a few actions. Placing a tile, building, harvesting, repairing, recruiting and choosing a city role use one. Tile tests, practice and moving soldiers are free. Practice can earn extra actions. End turn brings in the goods and lets raiders move.',
+  },
+  {
+    id: 'tiles',
+    title: 'Tiles',
+    text: 'Pass a tile test on your weak words to draw a land tile. Pick it in your hand and tap a gold square on the map: there its edges match its neighbours. A faint square fits once the tile is turned; tapping it turns the tile there. ✕ marks a spot no tile can ever fill.',
+  },
+  {
+    id: 'open',
+    title: 'Opening a tile',
+    text: 'Tap a tile to see what it is and what you can do there. Hold it (or double-click it) to open it: you see its plots where they really are, the goods of its city, and what you can build on each plot.',
+  },
+  {
+    id: 'cities',
+    title: 'Cities and walls',
+    text: 'City parts on neighbouring tiles join into one city. Its wall is closed when no edge is left open; red dashes are gaps. A closed city opens its last plots and can take a role. Raiders walk straight in through a gap, or batter a closed wall until it breaks.',
+  },
+  {
+    id: 'roles',
+    title: 'City roles',
+    text: 'A closed city can take one role, said in German. A trade town earns gold for each finished road that reaches it. A fortress’s walls count one state better. A monastery town brings Wissen every turn. A city’s role words come first in tile tests.',
+  },
+  {
+    id: 'producers',
+    title: 'Producers and roads',
+    text: 'Producers stand on matching land (forest → woodcutter). Every End turn they deliver along their road to the closest city gate; a gate is any road tile that also holds part of the city, and crossroads pass goods on. A producer with no road to a city delivers nothing. Hand harvests need no road.',
+  },
+  {
+    id: 'storage',
+    title: 'Storage',
+    text: 'Each city stores a limited amount of every good; what comes in above the limit is lost. A storehouse (Lager) in the city raises the limit. The top bar shows the totals of all cities; the Kingdom tab and an opened tile show each city.',
+  },
+  {
+    id: 'refresh',
+    title: 'Words come back',
+    text: 'Now and then a producer’s word is due again. Until you answer it, producers on that land stand still. The Now tab shows a button for each word that is due.',
+  },
+  {
+    id: 'orders',
+    title: 'Orders in German',
+    text: 'Building, repairing, recruiting and roles are ordered with a German sentence. Right: it happens now. A small slip: it happens at the end of the turn. Wrong: nothing happens and you keep the action.',
+  },
+  {
+    id: 'raids',
+    title: 'Raids',
+    text: 'Raiders set out towards a city and show a countdown. The target city is shaded red, the star marks where they will get in, and the arrow shows their next move. Close gaps, repair walls and keep soldiers in the city before they arrive.',
+  },
+  {
+    id: 'army',
+    title: 'Soldiers and battles',
+    text: 'Swordsmen fight the same everywhere and can hold a gap in the wall. Archers shoot first and are strongest defending a city, but weak in an attack. Soldiers inside a city defend it when raiders break in (+10 % behind a wall they had to break). Attacking raiders outside the walls is usually weaker, and raiders on forest or hills have cover (+25 %). In a battle, answers in German make your side hit harder.',
+  },
+  {
+    id: 'tokens',
+    title: 'Tokens',
+    text: 'Victories give a reward: a move token (lift a tile back into your hand), a reroll token (swap a tile in your hand), a choice token (your next passed tile test offers three tiles), or one more hand slot.',
+  },
+  {
+    id: 'rival',
+    title: 'The rival’s castles',
+    text: 'Graf Konrad’s castles stand on his own map. Each gate opens with a grammar topic, shown in the castle. Scout a castle to halve its walls, then send a group: it marches there and besieges it. While it is away, home has fewer defenders.',
+  },
+  {
+    id: 'german',
+    title: 'Your German',
+    text: 'Your German is shared with the zoo: a word you learnt there is known here too. But castle unlocks count only what you have shown in the castle. Prove it is a short test that does that for words you already know.',
+  },
+];
+
+const KEY = 'sprachzoo.castle.hints';
+
+interface HintStore {
+  /** Times each map hint was shown. */
+  seen: Record<string, number>;
+  /** Hints dismissed or done. */
+  done: Record<string, boolean>;
+  /** First-time cards already shown. */
+  firsts: Record<string, boolean>;
+}
+
+/** Map hints shown until done (or seen three times), and first-time cards shown once. */
+@Injectable({ providedIn: 'root' })
+export class CastleHints {
+  private store: HintStore = load();
+  /** First-time cards waiting to be shown, oldest first. */
+  readonly queue = signal<readonly string[]>([]);
+  /** Bumped when the store changes, so views recompute. */
+  readonly version = signal(0);
+
+  /** Whether a map hint should show (help mode shows every hint). */
+  shows(id: string, help: boolean): boolean {
+    this.version();
+    return help || (!this.store.done[id] && (this.store.seen[id] ?? 0) < 3);
+  }
+
+  /** The hint was put on screen (counted once per showing). */
+  seen(id: string): void {
+    this.store.seen[id] = (this.store.seen[id] ?? 0) + 1;
+    this.save();
+  }
+
+  /** The player did what the hint says, or dismissed it. */
+  done(id: string): void {
+    if (this.store.done[id]) return;
+    this.store.done[id] = true;
+    this.save();
+  }
+
+  /** Queues a first-time card, unless it was shown before. */
+  first(id: string): void {
+    if (this.store.firsts[id] || this.queue().includes(id)) return;
+    if (!HANDBOOK.some((e) => e.id === id)) return;
+    this.queue.update((q) => [...q, id]);
+  }
+
+  /** The card at the front was read. */
+  dismissFirst(): void {
+    const id = this.queue()[0];
+    if (id === undefined) return;
+    this.store.firsts[id] = true;
+    this.save();
+    this.queue.update((q) => q.slice(1));
+  }
+
+  private save(): void {
+    this.version.update((v) => v + 1);
+    try {
+      localStorage.setItem(KEY, JSON.stringify(this.store));
+    } catch {
+      // Private mode or full storage: hints just show again next time.
+    }
+  }
+}
+
+function load(): HintStore {
+  const empty: HintStore = { seen: {}, done: {}, firsts: {} };
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return empty;
+    const v = JSON.parse(raw) as Partial<HintStore> | null;
+    return {
+      seen: { ...(v?.seen ?? {}) },
+      done: { ...(v?.done ?? {}) },
+      firsts: { ...(v?.firsts ?? {}) },
+    };
+  } catch {
+    return empty;
+  }
+}
+
+export function helpEntry(id: string): HelpEntry | undefined {
+  return HANDBOOK.find((e) => e.id === id);
+}

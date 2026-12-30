@@ -346,7 +346,7 @@ Nothing is open. Implemented on 2026-12-30.
 - Scouting by listening (no audio in the code yet).
 - Cavalry (Pferd, faster movement).
 
-## 13. Screen redesign [Decided, not built yet]
+## 13. Screen redesign [Done]
 
 Why: almost everything sits in one long side panel. Opening a tile, moving the army and checking goods mean scrolling and hunting, and the map's hint line stays on screen long after it has been read. Mockups: https://claude.ai/artifact/Q3Vcdw2gLwpgv9JDVqp7V6 (phone and desktop; private to the user).
 
@@ -390,3 +390,10 @@ Why: almost everything sits in one long side panel. Opening a tile, moving the a
 ### End turn
 
 End turn asks to confirm while actions are left: "End turn with 2 actions left?" [End turn] [Keep playing].
+
+### As built
+
+- Hints and their counts are kept in the browser (`localStorage`, key `sprachzoo.castle.hints`), not in the save: they belong to the player on this device, not to the castle.
+- Tapping a shield picks its group for a move and shows its tile's sheet; split, join and the strength explanations sit in the sheet's Details. Holding a shield and right-clicking the army are not built: the sheet already holds those actions.
+- The phone's bottom strip holds the hand and Tile test; End turn stays in the top bar.
+- On the rival map a phone keeps the map above the rival's panel.

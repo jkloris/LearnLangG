@@ -305,15 +305,6 @@
   height: auto;
 }
 
-.castle-map .maphint {
-  margin: 0;
-  background: #1c2420;
-  color: #e8e2d2;
-  padding: 0.35rem 0.75rem;
-  font-size: 0.875rem;
-  min-height: 2rem;
-}
-
 .castle-map .zoom {
   position: absolute;
   right: 0.6rem;
@@ -736,97 +727,6 @@
   color: var(--cbad);
 }
 
-/* ---- phones and small tablets: map on top, the panel scrolls below ---- */
-@media (max-width: 860px) {
-  .castle-main {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .mapbox {
-    flex: 0 0 52%;
-  }
-
-  .castle-main .side {
-    flex: 1;
-    padding: 0.5rem;
-    gap: 0.5rem;
-  }
-
-  .castle-app .interior {
-    grid-template-columns: 1fr;
-  }
-
-  .castle-app .interior-map svg {
-    max-width: 18rem;
-  }
-
-  .castle-top {
-    gap: 0.35rem 0.5rem;
-    font-size: 0.85rem;
-    padding-left: 0.5rem;
-    padding-right: 0.5rem;
-  }
-
-  .castle-top h1,
-  .castle-top .sp,
-  .castle-top .chip.lvl {
-    display: none;
-  }
-
-  .castle-top .more-toggle {
-    display: block;
-    margin-left: auto;
-  }
-
-  .castle-app .castle-top .end {
-    min-height: 2.2rem;
-    padding: 0.2rem 0.6rem;
-  }
-
-  .castle-top .turn {
-    display: none;
-  }
-
-  .castle-top .res {
-    order: 20;
-    flex: 1;
-  }
-
-  .castle-top .end {
-    order: 21;
-  }
-
-  .castle-app .castle-overlay {
-    padding: 0;
-  }
-
-  .castle-app .castle-dialog,
-  .castle-app .castle-dialog.wide {
-    width: 100%;
-    max-height: 100%;
-    height: 100%;
-    border-radius: 0;
-    padding: calc(env(safe-area-inset-top, 0px) + 0.75rem) 0.9rem
-      calc(env(safe-area-inset-bottom, 0px) + 0.75rem);
-  }
-
-  .castle-app .bar-row .w {
-    width: 7rem;
-  }
-}
-
-@media (max-width: 860px) and (orientation: landscape) and (max-height: 520px) {
-  .castle-main {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(16rem, 40%);
-  }
-
-  .castle-tabs button {
-    min-height: 2rem;
-  }
-}
-
 .castle-app .build-option b + .muted {
   margin-left: 0.4rem;
 }
@@ -860,4 +760,701 @@
 .castle-app .role-later ul {
   margin: 0.3rem 0 0;
   padding-left: 1.1rem;
+}
+
+/* ---- the redesigned screen: top bar, goods bar, sheet, panel tabs, help ---- */
+.castle-app .sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.castle-top .turn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.castle-top .dots {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.castle-top .dots i {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  border: 2px solid var(--gold);
+  box-sizing: border-box;
+}
+
+.castle-top .dots i.on {
+  background: var(--gold);
+}
+
+.castle-app .castle-top button.chip {
+  min-height: 1.9rem;
+  border: 0;
+  color: #fbf1e4;
+  padding: 0.1rem 0.55rem;
+}
+
+.castle-app .castle-top button.chip.raid {
+  color: #fff;
+}
+
+.castle-app .castle-top .help-toggle {
+  min-width: 2.3rem;
+  min-height: 2.3rem;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #fff;
+  border-color: #fff6;
+  font-weight: 800;
+}
+
+.castle-app .castle-top .help-toggle.on {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: #2b1a05;
+}
+
+/* The castle's ☰ menu is a drop-down on every screen. */
+.castle-top .more-toggle {
+  display: block;
+}
+
+.castle-top .actions {
+  display: none;
+}
+
+.castle-top .actions.open {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 3.2rem);
+  right: 0.5rem;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 11rem;
+  padding: 0.4rem;
+  background: var(--cpanel);
+  border-radius: 10px;
+  box-shadow: 0 6px 24px #0004;
+}
+
+.castle-app .castle-top .actions.open button.link {
+  text-align: left;
+  text-decoration: none;
+  color: var(--cink);
+  padding: 0.6rem 0.8rem;
+}
+
+.castle-top app-game-toggle.phone-only {
+  display: none;
+}
+
+.castle-app .goods-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.9rem;
+  align-items: center;
+  width: 100%;
+  min-height: 2rem;
+  padding: 0.2rem max(0.75rem, 1.5vw);
+  border: 0;
+  border-radius: 0;
+  background: #3a0f17;
+  color: #f0d9c4;
+  font-size: 0.875rem;
+  text-align: left;
+  flex-shrink: 0;
+}
+
+.castle-app .goods-bar .gd {
+  white-space: nowrap;
+}
+
+.castle-app .goods-bar b {
+  color: #fff;
+}
+
+.castle-app .goods-bar .gd.warn {
+  background: #c7362b;
+  color: #fff;
+  border-radius: 5px;
+  padding: 0 0.35rem;
+}
+
+.castle-app .goods-bar small {
+  font-weight: 700;
+  margin-left: 0.15rem;
+}
+
+.castle-app .goods-bar .up {
+  color: #9be29b;
+}
+
+.castle-app .goods-bar .down,
+.castle-app .goods-bar .warn .up {
+  color: #ffd0c8;
+}
+
+/* Panel tabs on top of the side panel (desktop). */
+.castle-main .side .panel-tabs {
+  display: flex;
+  gap: 2px;
+  position: sticky;
+  top: -0.75rem;
+  margin: -0.75rem -0.75rem 0;
+  padding: 0.4rem 0.75rem 0;
+  background: var(--stone);
+  z-index: 2;
+  border-bottom: 1px solid #d5cbbd;
+}
+
+.castle-app .panel-tabs button,
+.castle-app .phone-tabs button {
+  position: relative;
+  flex: 1;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  padding: 0.3rem 0.4rem;
+  color: var(--cmuted);
+}
+
+.castle-app .panel-tabs button[aria-selected='true'] {
+  border-color: var(--wine);
+  color: var(--cink);
+  font-weight: 800;
+}
+
+.castle-app .badge {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--cbad);
+}
+
+.castle-app .phone-tabs {
+  display: none;
+}
+
+/* The tile sheet: a bar floating at the bottom of the map. */
+.mapbox .map-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0 0.6rem 0.6rem;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.mapbox .map-bottom > * {
+  pointer-events: auto;
+}
+
+.mapbox app-castle-tile.sheet {
+  width: min(46rem, 100% - 7.5rem);
+  max-height: 48vh;
+  max-height: 48dvh;
+  overflow: auto;
+  background: var(--cpanel);
+  border-radius: 12px;
+  box-shadow: 0 6px 24px #0007;
+  padding: 0.55rem 0.8rem;
+  animation: castle-sheet-up 0.16s ease-out;
+  overscroll-behavior: contain;
+}
+
+@keyframes castle-sheet-up {
+  from {
+    transform: translateY(1.5rem);
+    opacity: 0;
+  }
+}
+
+.castle-app .tilesheet p {
+  margin: 0.25rem 0;
+}
+
+.castle-app .sheet-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.castle-app .sheet-head h2 {
+  margin: 0;
+}
+
+.castle-app .sheet-head .x {
+  min-height: 2.2rem;
+  min-width: 2.2rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 1.1rem;
+}
+
+.castle-app .tilesheet .facts {
+  font-size: 0.9rem;
+}
+
+.castle-app .tilesheet .acts {
+  margin: 0.4rem 0;
+}
+
+.castle-app .tile-details {
+  margin-top: 0.3rem;
+  font-size: 0.9rem;
+}
+
+.castle-app .tilesheet.inside {
+  border-top: 1px solid #e0d6c8;
+  margin-top: 0.6rem;
+  padding-top: 0.4rem;
+}
+
+.mapbox .phone-strip {
+  display: none;
+}
+
+.castle-app .hand.compact {
+  flex-wrap: nowrap;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.castle-app .hand.compact .slot {
+  width: 3.1rem;
+  height: 3.1rem;
+}
+
+.castle-app .hand > button.small {
+  align-self: center;
+}
+
+/* Hints on the map: a bubble with Got it, gone once learnt. */
+.castle-map .maptip {
+  position: absolute;
+  top: 0.6rem;
+  left: 0.6rem;
+  right: 10.5rem;
+  max-width: 30rem;
+  margin: 0;
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  background: #1c2420ee;
+  color: #e8e2d2;
+  padding: 0.4rem 0.5rem 0.4rem 0.75rem;
+  border-radius: 10px;
+  font-size: 0.875rem;
+  box-shadow: 0 2px 10px #0005;
+  z-index: 2;
+}
+
+.castle-app .castle-map .maptip button {
+  flex: none;
+  background: #f7f3ec;
+}
+
+.castle-map .zoom {
+  bottom: auto;
+  top: 0.6rem;
+  z-index: 2;
+}
+
+.castle-map .mapwrap {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+/* A held tile grows under the finger and wobbles just before it opens. */
+.castle-map .held {
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 3px var(--gold),
+    0 10px 26px #000a;
+  animation: castle-hold 0.31s ease-out forwards;
+}
+
+.castle-map .held svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@keyframes castle-hold {
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.22);
+  }
+  62% {
+    transform: scale(1.25) rotate(-4deg);
+  }
+  74% {
+    transform: scale(1.27) rotate(4deg);
+  }
+  86% {
+    transform: scale(1.29) rotate(-3deg);
+  }
+  100% {
+    transform: scale(1.32) rotate(0);
+  }
+}
+
+/* The opened tile grows out of the spot it was opened from. */
+.castle-app .castle-overlay.tile-open {
+  animation: castle-open 0.24s ease-out;
+}
+
+@keyframes castle-open {
+  from {
+    clip-path: circle(0 at var(--ox) var(--oy));
+  }
+  to {
+    clip-path: circle(150% at var(--ox) var(--oy));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .castle-map .held,
+  .castle-app .castle-overlay.tile-open,
+  .mapbox app-castle-tile.sheet {
+    animation: none;
+  }
+}
+
+/* Help: (i) buttons, the Handbook, first-time cards, the end-turn question. */
+.castle-app button.info {
+  min-height: 0;
+  width: 1.35rem;
+  height: 1.35rem;
+  padding: 0;
+  margin: 0 0.15rem;
+  border-radius: 50%;
+  border: 0;
+  background: var(--blue);
+  color: #fff;
+  font:
+    italic 700 0.8rem/1 Georgia,
+    serif;
+  vertical-align: middle;
+}
+
+.castle-app .mhead.sticky {
+  position: sticky;
+  top: -1.1rem;
+  margin: -1.1rem -1.25rem 0.4rem;
+  padding: 0.8rem 1.25rem 0.5rem;
+  background: var(--cpanel);
+  z-index: 1;
+}
+
+.castle-app .castle-top .end {
+  white-space: nowrap;
+}
+
+.castle-app .book-index {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.8rem;
+  font-size: 0.875rem;
+  margin-bottom: 0.6rem;
+}
+
+.castle-app .book-index a {
+  color: var(--blue);
+}
+
+.castle-app .book-entry {
+  border-top: 1px solid #e0d6c8;
+  padding: 0.3rem 0.4rem;
+  scroll-margin-top: 3.5rem;
+}
+
+.castle-app .book-entry.hl {
+  background: #fff4d9;
+  border-radius: 6px;
+}
+
+.castle-app .castle-dialog.narrow {
+  width: min(26rem, 100%);
+  height: auto;
+}
+
+.castle-app .first-card {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  width: min(22rem, calc(100vw - 2rem));
+  z-index: 16;
+  background: #fff;
+  border-left: 6px solid var(--blue);
+  border-radius: 10px;
+  padding: 0.6rem 0.8rem;
+  box-shadow: 0 8px 28px #0005;
+  font-size: 0.9rem;
+}
+
+.castle-app .first-card p {
+  margin: 0.3rem 0;
+}
+
+/* Kingdom: what needs fixing, goods against storage. */
+.castle-app .warn-card {
+  border-left: 5px solid var(--cbad);
+}
+
+.castle-app .warn {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.9rem;
+}
+
+.castle-app .warn button {
+  flex: none;
+}
+
+.castle-app .bar-row .num {
+  min-width: 4.2rem;
+  text-align: right;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.castle-app .bar-row .num .good,
+.castle-app .bar-row .num .bad {
+  font-weight: 700;
+  margin-left: 0.2rem;
+}
+
+.castle-app .bar-row.full .bar i {
+  background: #d9822b;
+}
+
+.castle-app .raidline {
+  background: #f6dcc6;
+  border-radius: 6px;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.9rem;
+}
+
+/* ---- phones and small tablets: the map or one panel, tabs at the bottom ---- */
+@media (max-width: 860px) {
+  .castle-main {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .mapbox {
+    flex: 1;
+  }
+
+  .castle-main .side {
+    display: none;
+    flex: 1;
+    padding: 0.5rem;
+    gap: 0.5rem;
+  }
+
+  .castle-main.panel-up .mapbox {
+    display: none;
+  }
+
+  .castle-main.panel-up .side {
+    display: flex;
+  }
+
+  .castle-main .side .panel-tabs {
+    display: none;
+  }
+
+  /* The rival's map keeps its panel underneath. */
+  .castle-main.rival .mapbox {
+    flex: 0 0 52%;
+  }
+
+  .castle-main.rival .side {
+    display: flex;
+  }
+
+  .castle-app .phone-tabs {
+    display: flex;
+    flex-shrink: 0;
+    background: var(--wine2);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .castle-app .phone-tabs button {
+    color: #f0d9c4;
+    min-height: 3rem;
+    font-size: 0.875rem;
+  }
+
+  .castle-app .phone-tabs button[aria-selected='true'] {
+    border-color: var(--gold);
+    color: #fff;
+    font-weight: 800;
+  }
+
+  .mapbox .map-bottom {
+    padding: 0;
+    gap: 0;
+  }
+
+  .mapbox app-castle-tile.sheet {
+    width: 100%;
+    max-height: 55%;
+    border-radius: 14px 14px 0 0;
+    box-shadow: 0 -4px 18px #0006;
+  }
+
+  .mapbox .phone-strip {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    padding: 0.35rem 0.5rem;
+    background: #1c2420;
+    overflow-x: auto;
+  }
+
+  .mapbox .phone-strip app-castle-hand {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .mapbox .phone-strip > button {
+    flex: none;
+  }
+
+  .castle-map .maptip {
+    right: 3.6rem;
+  }
+
+  .castle-map .zoom {
+    flex-direction: column;
+    right: 0.5rem;
+  }
+
+  .castle-app .castle-map .zoom button {
+    min-width: 2.5rem;
+    min-height: 2.5rem;
+  }
+
+  .castle-app .first-card {
+    left: 0.5rem;
+    right: 0.5rem;
+    width: auto;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 3.6rem);
+  }
+
+  .castle-app .interior {
+    grid-template-columns: 1fr;
+  }
+
+  .castle-app .interior-map svg {
+    max-width: 18rem;
+  }
+
+  .castle-top {
+    gap: 0.35rem 0.5rem;
+    font-size: 0.85rem;
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+    flex-wrap: nowrap;
+  }
+
+  .castle-top h1,
+  .castle-top .chip.lvl,
+  .castle-top app-game-toggle.wide-only {
+    display: none;
+  }
+
+  .castle-top app-game-toggle.phone-only {
+    display: block;
+    padding: 0.3rem 0.4rem 0.5rem;
+  }
+
+  .castle-top .actions.open .game-toggle {
+    border-color: #9a8b80;
+  }
+
+  .castle-app .castle-top .end {
+    min-height: 2.2rem;
+    padding: 0.2rem 0.6rem;
+  }
+
+  .castle-app .goods-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 0.2rem 0.5rem;
+    gap: 0.7rem;
+  }
+
+  .castle-app .castle-overlay {
+    padding: 0;
+  }
+
+  .castle-app .castle-dialog,
+  .castle-app .castle-dialog.wide {
+    width: 100%;
+    max-height: 100%;
+    height: 100%;
+    border-radius: 0;
+    padding: calc(env(safe-area-inset-top, 0px) + 0.75rem) 0.9rem
+      calc(env(safe-area-inset-bottom, 0px) + 0.75rem);
+  }
+
+  .castle-app .castle-dialog.narrow {
+    height: auto;
+    margin: auto 0.75rem;
+    width: auto;
+    border-radius: 12px;
+  }
+
+  .castle-app .bar-row .w {
+    width: 7rem;
+  }
+}
+
+@media (max-width: 860px) and (orientation: landscape) and (max-height: 520px) {
+  .castle-main.rival {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(16rem, 40%);
+  }
+
+  .castle-tabs button,
+  .castle-app .phone-tabs button {
+    min-height: 2rem;
+  }
+
+  .mapbox app-castle-tile.sheet {
+    max-height: 70%;
+  }
 }

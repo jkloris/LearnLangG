@@ -4,9 +4,11 @@ import {
   analysisOf,
   buildingUnlocked,
   canAfford,
+  citiesAt,
   connections,
   homeCity,
   plotsAt,
+  storageOf,
   type Building,
   type ItemId,
 } from '@sprachzoo/core';
@@ -23,6 +25,8 @@ import {
   landName,
   pct,
 } from './castle-text';
+import { CastleInfoComponent } from './castle-guide.component';
+import { CastleTileComponent } from './castle-tile.component';
 import { CastleUi } from './castle-ui';
 
 interface LockInfo {
@@ -34,9 +38,10 @@ interface LockInfo {
 /** Inside a tile: its plots to build on, repair, or route a producer's goods. */
 @Component({
   selector: 'app-castle-interior',
+  imports: [CastleInfoComponent, CastleTileComponent],
   template: `
     @if (view(); as v) {
-      <div class="overlay castle-overlay">
+      <div class="overlay castle-overlay tile-open" [style.--ox]="from().x" [style.--oy]="from().y">
         <div
           class="dialog castle-dialog wide"
           role="dialog"
@@ -48,9 +53,8 @@ interface LockInfo {
             <button type="button" (click)="close()" aria-label="Close (Esc)">✕ Close</button>
           </div>
           <p class="muted">
-            Plots are 2 × 2 cells: dashed ones are free, dotted ones open once the city is closed.
-            Actions left:
-            {{ castle.actionsLeft() }}.
+            Tap a plot: dashed ones are free, dotted ones open once the city is closed. Actions
+            left: {{ castle.actionsLeft() }}.
           </p>
           @if (castle.actionsLeft() <= 0) {
             <div class="fb major">
@@ -152,7 +156,30 @@ interface LockInfo {
                   }
                 }
               } @else {
-                <p class="muted">{{ v.summary }} Tap a plot.</p>
+                <p class="muted">{{ v.summary }} Tap a plot to build there.</p>
+                @for (c of cityGoods(); track c.id) {
+                  <h3>
+                    {{ c.name }} <span class="muted">· stores {{ c.cap }} of each good</span>
+                    <app-castle-info id="storage" />
+                  </h3>
+                  @for (g of c.goods; track g.id) {
+                    <div class="row bar-row" [class.full]="g.full">
+                      <span class="w">{{ g.name }}</span>
+                      <span class="bar"><i [style.width.%]="g.share * 100"></i></span>
+                      <span class="num"
+                        >{{ g.value }}
+                        @if (g.delta) {
+                          <span [class]="g.delta > 0 ? 'good' : 'bad'">{{
+                            g.delta > 0 ? '+' + g.delta : g.delta
+                          }}</span>
+                        }
+                      </span>
+                    </div>
+                  } @empty {
+                    <p class="muted">Nothing stored yet.</p>
+                  }
+                }
+                <app-castle-tile [at]="v.k" [inside]="true" />
               }
             </div>
           </div>
@@ -182,6 +209,43 @@ export class CastleInteriorComponent {
 
   readonly plot = computed(() => this.plots().find((p) => p.plot.id === this.ui.plot()));
 
+  /** Where the tile opened from on screen: the panel opens out of it. */
+  readonly from = computed(() => {
+    const p = this.ui.openFrom();
+    return p ? { x: `${p.x}px`, y: `${p.y}px` } : { x: '50%', y: '50%' };
+  });
+
+  /** The goods of the cities on this tile, against their storage. */
+  readonly cityGoods = computed(() => {
+    const s = this.castle.state();
+    const k = this.ui.interior();
+    if (!s || k === undefined) return [];
+    const c = this.castle.content;
+    const a = analysisOf(c, s);
+    const change = this.castle.turnChange();
+    return citiesAt(c, s, k, a).map((city) => {
+      const room = storageOf(c, s, city.id, a);
+      return {
+        id: city.id,
+        name: cap(cityName(this.castle, s, city.id)),
+        cap: room,
+        goods: c.storedGoods
+          .map((g) => {
+            const value = city.goods[g.id] ?? 0;
+            return {
+              id: g.id,
+              name: goodName(this.castle, g.id),
+              value,
+              share: room > 0 ? Math.min(1, value / room) : 0,
+              full: room > 0 && value >= room * 0.85,
+              delta: change?.cities[city.id]?.[g.id] ?? 0,
+            };
+          })
+          .filter((g) => g.value > 0 || g.delta !== 0),
+      };
+    });
+  });
+
   readonly view = computed(() => {
     const s = this.castle.state();
     const k = this.ui.interior();
@@ -202,6 +266,7 @@ export class CastleInteriorComponent {
     const a = analysisOf(c, s);
     const routes = connections(c, s, k, a);
     return {
+      k,
       name: c.tileType(t.type)?.name.en ?? t.type,
       land: landName(this.castle, t.land),
       // Our own markup, drawn from the game's content.

@@ -4,23 +4,56 @@ import {
   effect,
   ElementRef,
   inject,
+  signal,
   untracked,
   viewChild,
   type AfterViewInit,
+  type OnDestroy,
 } from '@angular/core';
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
-import { coords, isLegal, key, KEEP_KEY, reach } from '@sprachzoo/core';
+import { coords, groupsAt, isLegal, key, KEEP_KEY, reach } from '@sprachzoo/core';
 import { CastleService } from './castle.service';
-import { homeBounds, homeMapSvg, rivalMapSvg, TS, type Bounds } from './castle-svg';
+import { CastleHints } from './castle-help';
+import {
+  badgeAt,
+  homeBounds,
+  homeMapSvg,
+  placedTileSvg,
+  rivalMapSvg,
+  TS,
+  type Bounds,
+} from './castle-svg';
 import { CastleUi } from './castle-ui';
 
 const MIN_ZOOM = 0.4;
 const MAX_ZOOM = 3;
+/** Holding a tile this long opens it. */
+const HOLD_MS = 400;
+/** The tile starts to grow after this long (a quick tap shows nothing). */
+const HOLD_SHOW_MS = 90;
+/** Moving the finger further than this pans instead. */
+const HOLD_SLOP = 8;
+
+interface Tip {
+  readonly id: string;
+  readonly text: string;
+  /** Shown whatever the hint store says (a state, not a lesson). */
+  readonly always?: boolean;
+}
+
+interface Held {
+  readonly k: string;
+  readonly left: number;
+  readonly top: number;
+  readonly size: number;
+  readonly svg: SafeHtml;
+}
 
 /**
  * The map: drawn as one SVG, scrolled to pan, zoomed with the buttons,
  * Ctrl + wheel or two fingers. A tap picks a tile, places the hand tile or
- * moves the selected group.
+ * moves the selected group; a tap on a shield picks the group; holding a
+ * tile (or a double-click) opens it.
  */
 @Component({
   selector: 'app-castle-map',
@@ -34,10 +67,30 @@ const MAX_ZOOM = 3;
       (pointermove)="move($event)"
       (pointerup)="up($event)"
       (pointercancel)="up($event)"
+      (dblclick)="dbl($event)"
+      (contextmenu)="$event.preventDefault()"
     >
       <div class="svg-host" [style.width.px]="size().w * ui.zoom()" [innerHTML]="svg()"></div>
     </div>
-    <p class="maphint">{{ hint() }}</p>
+    @if (held(); as h) {
+      <div
+        class="held"
+        aria-hidden="true"
+        [style.left.px]="h.left"
+        [style.top.px]="h.top"
+        [style.width.px]="h.size"
+        [style.height.px]="h.size"
+        [innerHTML]="h.svg"
+      ></div>
+    }
+    @if (tip(); as t) {
+      <p class="maptip" role="status">
+        <span>{{ t.text }}</span>
+        @if (!t.always) {
+          <button type="button" class="small" (click)="gotIt(t.id)">Got it</button>
+        }
+      </p>
+    }
     <div class="zoom">
       @if (ui.selHand() !== undefined) {
         <button type="button" class="primary" (click)="ui.rotate()" title="Rotate (R)">⟳</button>
@@ -55,10 +108,12 @@ const MAX_ZOOM = 3;
   `,
   host: { class: 'castle-map' },
 })
-export class CastleMapComponent implements AfterViewInit {
+export class CastleMapComponent implements AfterViewInit, OnDestroy {
   readonly castle = inject(CastleService);
   readonly ui = inject(CastleUi);
   private readonly sanitizer = inject(DomSanitizer);
+  private readonly hints = inject(CastleHints);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly wrap = viewChild.required<ElementRef<HTMLDivElement>>('wrap');
   /** The home map never shrinks while playing (it would jump). */
   private kept: Bounds | undefined;
@@ -66,6 +121,12 @@ export class CastleMapComponent implements AfterViewInit {
   private readonly pointers = new Map<number, { x: number; y: number }>();
   private pinch: { dist: number; zoom: number } | undefined;
   private dragged = false;
+  /** A press on a tile that may become a hold. */
+  private press:
+    { id: number; x: number; y: number; k: string; show: number; fire: number } | undefined;
+  /** The hold opened a tile: the click that follows does nothing. */
+  private swallow = false;
+  readonly held = signal<Held | undefined>(undefined);
 
   readonly placing = computed(() => {
     const s = this.castle.state();
@@ -127,22 +188,64 @@ export class CastleMapComponent implements AfterViewInit {
     return this.sanitizer.bypassSecurityTrustHtml(markup);
   });
 
-  readonly hint = computed(() => {
+  readonly tip = computed<Tip | undefined>(() => {
+    const help = this.ui.help();
+    let t: Tip;
     if (this.ui.tab() === 'rival') {
-      return 'Graf Konrad’s land. Pick a castle beside the map: open its gate with its grammar, scout it, then send a group.';
+      t = {
+        id: 'rival',
+        text: 'Graf Konrad’s land. Pick a castle beside the map: open its gate with its grammar, scout it, then send a group.',
+      };
+    } else if (this.ui.selHand() !== undefined) {
+      if (this.castle.actionsLeft() <= 0) {
+        return {
+          id: 'noact',
+          text: 'No actions left: the tile can be placed next turn. Esc cancels.',
+          always: true,
+        };
+      }
+      t = {
+        id: 'place',
+        text: 'Tap a gold square to place the tile; a faint one turns it to fit. ⟳ or R rotates.',
+      };
+    } else if (this.ui.selGroup() !== undefined) {
+      t = {
+        id: 'move',
+        text: 'Tap a blue square to move there (road ½, land 1, forest 2). A red square attacks the raiders on it.',
+      };
+    } else {
+      t = {
+        id: 'select',
+        text: help
+          ? 'Tap a tile to see it; hold it (or double-click) to open it. Tap a shield to move soldiers. Red dashes: gaps in a city wall. Dashed squares: free plots. ✕: no tile fits there.'
+          : 'Tap a tile to see it; hold it (or double-click) to open it. Tap a shield to move soldiers.',
+      };
     }
-    if (this.ui.selHand() !== undefined) {
-      return this.castle.actionsLeft() <= 0
-        ? 'No actions left: the tile can be placed next turn. Esc cancels.'
-        : 'Tap a gold square to place the tile (faint ones fit once turned). ⟳ or R rotates. Esc cancels.';
-    }
-    if (this.ui.selGroup() !== undefined) {
-      return 'Tap a blue square to move the group there (road ½, land 1, forest 2). Moving onto raiders attacks them.';
-    }
-    return 'Tap a tile to see it. Red dashes are gaps in a city wall; dashed squares are free plots; ✕ marks a spot no tile can fill.';
+    return this.hints.shows(t.id, help) ? t : undefined;
   });
 
   constructor() {
+    // A tile picked under the sheet scrolls up into view.
+    effect(() => {
+      const k = this.ui.selTile();
+      if (k === undefined) return;
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          this.keepInView(k);
+        }),
+      );
+    });
+    // Count each time a hint comes up; after three it stays away.
+    let last: string | undefined;
+    effect(() => {
+      const t = this.tip();
+      const id = t && !t.always ? t.id : undefined;
+      if (id !== undefined && id !== last && !untracked(() => this.ui.help()))
+        untracked(() => {
+          this.hints.seen(id);
+        });
+      last = id;
+    });
     // Keep what is in view still when the map grows to the west or north.
     effect(() => {
       const b = this.bounds();
@@ -174,6 +277,25 @@ export class CastleMapComponent implements AfterViewInit {
     requestAnimationFrame(() => {
       this.centreOn(KEEP_KEY);
     });
+  }
+
+  ngOnDestroy(): void {
+    this.release();
+  }
+
+  /** Scrolls the map so a tile is not hidden under the sheet at its bottom. */
+  private keepInView(k: string): void {
+    const el = this.wrap().nativeElement;
+    const svg = el.querySelector('svg');
+    const sheet = this.host.nativeElement.parentElement?.querySelector('.map-bottom');
+    if (!svg || !sheet || this.ui.tab() !== 'home') return;
+    const r = svg.getBoundingClientRect();
+    const z = r.width / this.size().w;
+    const b = this.bounds();
+    const [, y] = coords(k);
+    const bottom = r.top + (y - b.y0 + 1) * TS * z;
+    const limit = sheet.getBoundingClientRect().top - 8;
+    if (bottom > limit) el.scrollTop += bottom - limit;
   }
 
   private centreOn(k: string): void {
@@ -219,15 +341,25 @@ export class CastleMapComponent implements AfterViewInit {
   }
 
   down(e: PointerEvent): void {
-    if (e.pointerType !== 'touch') return;
-    this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (this.pointers.size === 2) {
-      this.pinch = { dist: this.spread(), zoom: this.ui.zoom() };
-      this.dragged = true;
-    } else this.dragged = false;
+    // A new press: the click after an earlier hold may have landed elsewhere.
+    this.swallow = false;
+    if (e.pointerType === 'touch') {
+      this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.pointers.size === 2) {
+        this.pinch = { dist: this.spread(), zoom: this.ui.zoom() };
+        this.dragged = true;
+        this.release();
+        return;
+      }
+      this.dragged = false;
+    }
+    if (e.button === 0 && this.pointers.size < 2) this.startHold(e);
   }
 
   move(e: PointerEvent): void {
+    const p = this.press;
+    if (p?.id === e.pointerId && Math.hypot(e.clientX - p.x, e.clientY - p.y) > HOLD_SLOP)
+      this.release();
     if (!this.pointers.has(e.pointerId)) return;
     this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (this.pinch && this.pointers.size === 2) {
@@ -244,8 +376,78 @@ export class CastleMapComponent implements AfterViewInit {
   }
 
   up(e: PointerEvent): void {
+    if (this.press?.id === e.pointerId) this.release();
     this.pointers.delete(e.pointerId);
     if (this.pointers.size < 2) this.pinch = undefined;
+  }
+
+  /** A press on a placed tile: it grows, wobbles, and opens if held. */
+  private startHold(e: PointerEvent): void {
+    this.release();
+    if (this.ui.tab() !== 'home' || this.ui.selHand() !== undefined) return;
+    const k = this.keyAt(e.clientX, e.clientY);
+    const s = this.castle.state();
+    if (k === undefined || !s?.tiles[k]) return;
+    const id = e.pointerId;
+    const x = e.clientX;
+    const y = e.clientY;
+    const show = window.setTimeout(() => {
+      this.showHeld(k);
+    }, HOLD_SHOW_MS);
+    const fire = window.setTimeout(() => {
+      this.release();
+      this.swallow = true;
+      // A short buzz where phones have one (not Safari).
+      if ('vibrate' in navigator) navigator.vibrate(15);
+      this.open(k, x, y);
+    }, HOLD_MS);
+    this.press = { id, x, y, k, show, fire };
+  }
+
+  private release(): void {
+    const p = this.press;
+    if (p) {
+      clearTimeout(p.show);
+      clearTimeout(p.fire);
+    }
+    this.press = undefined;
+    this.held.set(undefined);
+  }
+
+  private showHeld(k: string): void {
+    const s = this.castle.state();
+    const svg = this.wrap().nativeElement.querySelector('svg');
+    if (!s || !svg) return;
+    const r = svg.getBoundingClientRect();
+    const host = this.host.nativeElement.getBoundingClientRect();
+    const z = r.width / this.size().w;
+    const b = this.bounds();
+    const [x, y] = coords(k);
+    this.held.set({
+      k,
+      left: r.left - host.left + (x - b.x0) * TS * z,
+      top: r.top - host.top + (y - b.y0) * TS * z,
+      size: TS * z,
+      // Our own markup from the game's content: safe to insert.
+      svg: this.sanitizer.bypassSecurityTrustHtml(placedTileSvg(this.castle.content, s, k)),
+    });
+  }
+
+  private open(k: string, x: number, y: number): void {
+    this.ui.selTile.set(k);
+    this.ui.openTile(k, { x, y });
+    this.hints.done('select');
+  }
+
+  dbl(e: MouseEvent): void {
+    if (this.ui.tab() !== 'home' || this.ui.selHand() !== undefined) return;
+    if (this.ui.selGroup() !== undefined) return;
+    const k = this.keyAt(e.clientX, e.clientY);
+    if (k !== undefined && this.castle.state()?.tiles[k]) this.open(k, e.clientX, e.clientY);
+  }
+
+  gotIt(id: string): void {
+    this.hints.done(id);
   }
 
   private spread(): number {
@@ -254,19 +456,53 @@ export class CastleMapComponent implements AfterViewInit {
   }
 
   click(e: MouseEvent): void {
+    if (this.swallow) {
+      this.swallow = false;
+      return;
+    }
     if (this.dragged) {
       this.dragged = false;
       return;
     }
     if (this.ui.tab() !== 'home') return;
+    const at = this.spotAt(e.clientX, e.clientY);
+    if (!at) return;
+    if (this.ui.selHand() === undefined && this.shield(at.k, at.lx, at.ly)) return;
+    this.tap(at.k);
+  }
+
+  /** The map square under a point of the screen, and where in it (in tile pixels). */
+  private spotAt(cx: number, cy: number): { k: string; lx: number; ly: number } | undefined {
     const svg = this.wrap().nativeElement.querySelector('svg');
-    if (!svg) return;
+    if (!svg) return undefined;
     const r = svg.getBoundingClientRect();
     const z = r.width / this.size().w;
     const b = this.bounds();
-    const x = Math.floor((e.clientX - r.left) / z / TS) + b.x0;
-    const y = Math.floor((e.clientY - r.top) / z / TS) + b.y0;
-    this.tap(key(x, y));
+    const px = (cx - r.left) / z;
+    const py = (cy - r.top) / z;
+    const x = Math.floor(px / TS);
+    const y = Math.floor(py / TS);
+    return { k: key(x + b.x0, y + b.y0), lx: px - x * TS, ly: py - y * TS };
+  }
+
+  private keyAt(cx: number, cy: number): string | undefined {
+    return this.spotAt(cx, cy)?.k;
+  }
+
+  /** A tap on a group's shield picks the group to move (or drops it). */
+  private shield(k: string, lx: number, ly: number): boolean {
+    const s = this.castle.state();
+    if (!s) return false;
+    const groups = groupsAt(s, k);
+    const i = groups.findIndex((_, n) => {
+      const p = badgeAt(n);
+      return Math.abs(lx - p.x) <= 11 && ly >= p.y - 11 && ly <= p.y + 17;
+    });
+    const g = groups[i];
+    if (!g) return false;
+    this.ui.selTile.set(k);
+    this.ui.selGroup.set(g.moved || this.ui.selGroup() === g.id ? undefined : g.id);
+    return true;
   }
 
   private tap(k: string): void {
@@ -292,6 +528,7 @@ export class CastleMapComponent implements AfterViewInit {
       }
       const r = this.castle.act({ type: 'place', index: hand, at: k, rot });
       if (r.ok) {
+        this.hints.done('place');
         ui.selHand.set(undefined);
         ui.selTile.set(k);
       }
@@ -301,6 +538,7 @@ export class CastleMapComponent implements AfterViewInit {
     if (group !== undefined) {
       if (this.reachable()?.has(k)) {
         const r = this.castle.act({ type: 'move', group, to: k });
+        if (r.ok) this.hints.done('move');
         ui.selGroup.set(undefined);
         if (r.ok && s.tiles[k]) ui.selTile.set(k);
         return;
