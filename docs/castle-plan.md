@@ -7,7 +7,7 @@ Playable demo of the rules so far: https://claude.ai/artifact/SKTxfREZyj5c8EgHTG
 ## 0. Instructions for Claude Code
 
 1. Read this plan and ARCHITECTURE.md before writing code.
-2. Implemented on branch `castle` (phases A–F, section 10). Design decisions made while building are ADR-043 to ADR-047 in ARCHITECTURE.md.
+2. Implemented on branch `castle` (phases A–F, section 10). Section 14 plans the second version and overrides sections 3–7 where they differ. Design decisions made while building are ADR-043 to ADR-047 in ARCHITECTURE.md.
 3. Labels:
    - **[Decided]**: chosen by the user. Don't change without asking.
    - **[Proposed]**: a suggestion from the design discussion. Open to change.
@@ -399,3 +399,120 @@ End turn asks to confirm while actions are left: "End turn with 2 actions left?"
 - Tapping a shield picks its group for a move and shows its tile's sheet; split, join and the strength explanations sit in the sheet's Details. Holding a shield and right-clicking the army are not built: the sheet already holds those actions.
 - The phone's bottom strip holds the hand and Tile test; End turn stays in the top bar.
 - On the rival map a phone keeps the map above the rival's panel.
+
+## 14. Second version: one world, sieges, living economy [Plan, not built]
+
+Written 2027-01-02 after about 40 turns of play. What went wrong: waiting for mastery was never explained and one mistake cost too much; old cities piled up goods; raids got easy; the three rival castles were a comparison of numbers and then nothing followed; new tiles stopped being useful.
+
+Where this section contradicts sections 3–7, this section wins. It replaces the separate rival map and its three-castle ladder, grammar gates, Marktplatz gold per road, raids sized by land only, and the archers' city bonus that lasted after a breach. Demo of the map: https://claude.ai/artifact/9ACpQbhYJwuStxQji4YAy1 (private to the user).
+
+All numbers are **starting values** for `balance`, to be tuned with the simulated players. **[Decided]** is the user's choice. **[Proposed]** fills a gap and may change in review.
+
+### Learning
+
+- **[Decided]** Every locked item says whether practice helps now: "grows now", "only a little more today", or "grows again at 01:00". Real growth restarts at the next UTC calendar day, shown in local time. An estimate says how many days of daily practice are left.
+- **[Decided]** Unlocks are permanent. In an existing game, everything already built or unlocked counts.
+- **[Decided]** A wrong answer costs less, in the zoo too. Today one mistake can take a word from 98 % to 9 %, and three good days only bring it back to 37 %.
+  - **[Proposed]** Shown mastery falls by at most 15 points, once per word per day. That protection fades over about two weeks, so an unpractised word still sinks.
+  - The review schedule is unchanged: the word still comes back soon.
+- **[Decided]** Free training: pick words or a grammar topic. Mistakes cost nothing, and it gives no mastery, extra action or tile. **[Proposed]** Its answers are not logged.
+
+### Food and buildings
+
+- **[Decided]** Running buildings and soldiers eat, so bigger cities need more. Without food, a city's buildings stop, except one.
+- **[Decided]** The player can pause any building by hand. **[Proposed]** A paused building eats nothing.
+- **[Proposed]** The player marks the one building per city that never stops; the default is a farm, whose Getreide is edible.
+- **[Proposed]** Each city's first three buildings eat nothing. Building and hand harvesting never need food. So a hungry city can always recover, and the start stays winnable.
+- **[Proposed]** Before End turn, a city that will run out of food says so, with what would stop.
+
+### Goods
+
+- **[Decided]** Sending goods between own cities, in two German sentences: the king asks for a good, then the other city answers with the amount it sends ("Wir brauchen zehn Brote." / "Wir schicken euch acht Brote."). **[Proposed]** It costs one action, and the cities must be joined by road.
+- **[Decided]** The Marktplatz trades and no longer makes gold each turn. **[Proposed]** The price of a good falls as more of it is sold and recovers over some turns. A Handelsstadt gets better prices.
+- **[Proposed]** Buildings have three levels, paid in goods. Levels also count towards the next era.
+- **[Proposed]** Siege equipment is a way past a wall, not extra strength. Ladders are cheap but cost men; a ram is slow but opens a breach. Both are built from Holz and Eisen.
+
+### Land that wears [Decided]
+
+| Land     | Wear                                                                   |
+| -------- | ---------------------------------------------------------------------- |
+| Field    | Never runs out; now and then it needs ploughing (a short German order) |
+| Forest   | Shrinks while the Holzfäller works, regrows while it is paused         |
+| Hills    | Stone is finite                                                        |
+| Mountain | Iron is finite                                                         |
+
+The tile's drawing shows its state (**[Proposed]** in four steps). A warning comes only when it is empty. **[Proposed]** An empty quarry or mine frees its plot for another building.
+
+### One world
+
+- **[Decided]** One endless grid. The player places tiles next to own land, as now; wilderness is empty squares. The game adds only places: castles, villages, ruins and bandit camps.
+- New places appear only in fog, away from own land. Farther away means stronger, with harder German.
+- No tile may be placed right beside a standing castle. Tile edges must match a village or a ruin.
+- **[Decided]** Fog has three states: unknown, in sight, and remembered (shaded, with the last known state and its turn).
+- **[Decided]** The player moves the army by hand, everywhere.
+- **[Decided]** Castles change over time, seen or not: they repair, recruit and slowly follow the player's era.
+- **[Decided]** Villages are neutral: nobody attacks them. **[Proposed]** A short conversation opens trade once a road connects.
+- **[Proposed]** Ruins hold a text to read, for Wissen, goods or a clue to another place. Bandit camps send small raids until cleared.
+
+### Attack and siege
+
+- **[Decided]** The army scouts from nearby by reading a report: weak spot, garrison, grammar topic. Too close to the walls, enemy archers shoot. **[Proposed]** Scouting works from two tiles away, archers reach one.
+- **[Decided]** Grammar locks nothing. Harder castles use harder grammar in their siege orders, so they are harder to take. Free training can prepare for it.
+- **[Decided]** A siege lasts several turns, with one tactic per turn, chosen by giving its German order. The same rules hold when the player defends.
+
+| Phase       | Defender                                  | Attacker                                   |
+| ----------- | ----------------------------------------- | ------------------------------------------ |
+| Approach    | Archers at full strength                  | Takes losses                               |
+| At the wall | Archers strong; may shoot, repair, sally  | Batters, climbs or starves them; loses men |
+| Breach      | Archers weak; swordsmen must hold the gap | The wall no longer helps the defender      |
+
+- **[Proposed]** The choice of tactic matters most; correct German makes it work better. A wrong sentence means the troops hold their position, never that they act against the player.
+- **[Proposed]** The attacker may retreat at any turn.
+
+### Raids
+
+- **[Decided]** Raids grow with the turn and the player's land, not with the army. They start from standing castles and camps.
+- **[Decided]** Several can come at once, from different sides. They may split, change direction and plunder buildings outside the walls.
+- **[Decided]** The direction is vague at first ("aus dem Norden oder Osten") and exact a few tiles away.
+- **[Proposed]** At most three groups at once, and quiet turns after a raid got in, as now. You still can't lose: raids steal and damage, but never conquer a city.
+
+### After a castle falls [Decided]
+
+1. It gives loot and becomes a **ruin**.
+2. **Left empty,** it can be taken by raiders or rebuilt by a new lord. The player learns of it only by seeing it.
+3. **Held by the army,** it can be attacked and is defended by that army. The army needs supplies there, so holding a ruin is a stage, not a goal.
+4. **Rebuilt by the player,** it becomes an own city with the same rules as every other: storage, food, plots, role, raids.
+
+**[Proposed]** details:
+
+- On own land the army eats from the closest city. Elsewhere it carries food for 5 turns. A supply cart can refill it; away from roads the cart is slow and can be robbed.
+- A hungry army first fights worse, then loses men each turn.
+- Rebuilding needs the army in the ruin, Holz and Stein brought by cart, a German order and about 3 turns. If the army leaves before that, the work is lost.
+- The new city counts as own land, so tiles can be placed beside it. It needs no road to exist, but without one only carts reach it, slowly.
+
+### Eras
+
+- **[Decided]** The next era needs the German level, enough upgrades and a cost. Bigger maps raise the chance of new-era tiles. Enemies follow.
+- **[Proposed]** Three eras, named as now: Palisaden (A2), Steinburgen (B1), Festungen (B2). Enemies follow about 8 turns later. An era is never lost, even if the measured level drops.
+
+### The current game [Decided: keep it]
+
+- The save is backed up before the first conversion, and every step below must load it.
+- **[Proposed]** Land starts unworn. Taken rival castles become ruins far out in the fog; untaken ones stand there as castles. An army on its way to the rival comes home. 8 quiet turns follow the move to the new world.
+
+### Build steps
+
+Each step is playable, is committed on its own, and passes build, lint, tests and the balance simulations (with no learning the castle stalls; a slow learner must still get through the start).
+
+1. **Learning.** Growth message, softer drop, permanent unlocks, free training. Zoo and castle.
+2. **Economy.** Food, pausing, wear and its drawing, building levels, market, sending goods.
+3. **Sieges.** Phases, tactics and their German orders, equipment; first used when defending against today's raids.
+4. **World.** Fog, generated places, army movement, scouting, attacking castles; the rival map goes; the save is converted.
+5. **Living enemies.** Raids from places, several groups, vague reports, changing castles, ruins, supplies, rebuilding.
+6. **Depth.** Eras, villages, scrolls, bandit camps, Handbook and hints for everything new.
+
+Steps 4 and 5 are the largest. Until step 5, raids keep their present size and targets.
+
+### Not in this version
+
+Villages under attack, losing cities, cavalry, listening tasks.
