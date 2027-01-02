@@ -1,4 +1,4 @@
-import { addGood, groupsAt, hurtGroups, keepCityId, soldiers, unitsOf } from './army.js';
+import { addGood, groupsAt, hurtGroups, keepCityId, soldiers, unitsOf, vigour } from './army.js';
 import type { CastleContent } from './content.js';
 import { dropKey, fail, type CastleDraft, type CastleLevel, type SaidAs } from './draft.js';
 import type { AttackTactic, CastleStance } from './schema.js';
@@ -112,6 +112,10 @@ function fightTurn(d: CastleDraft, x: Assault, p: Place): void {
     if (u?.holdsGaps) fighters += n * u.power.siege;
     else archers += n * (u?.power.siege ?? 1);
   }
+  // Hungry soldiers fight worse.
+  const strength = vigour(c, groups);
+  fighters *= strength;
+  archers *= strength;
   const ours = soldiers(units);
   const guard = p.garrison * GUARD_POWER[p.level];
   const tactic = x.order?.tactic ?? 'stand';

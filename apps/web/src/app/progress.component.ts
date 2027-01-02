@@ -32,7 +32,7 @@ const CHART_H = 120;
     @if (zoo(); as z) {
       <section>
         <h2>Your zoo</h2>
-        <div class="tiles">
+        <div class="stat-tiles">
           @for (tile of z.tiles; track tile.label) {
             <div class="tile-stat" [title]="tile.help">
               <small class="muted">{{ tile.label }}</small>

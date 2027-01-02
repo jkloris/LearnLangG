@@ -959,7 +959,7 @@ button.command .icon {
 }
 
 /* ---- progress: stat tiles, income chart, achievements, research ---- */
-.tiles {
+.stat-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
   gap: 0.5rem;

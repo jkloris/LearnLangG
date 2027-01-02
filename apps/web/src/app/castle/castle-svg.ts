@@ -23,6 +23,7 @@ import {
   raidPlan,
   siegeOf,
   running,
+  sighted,
   soldiers,
   squares,
   tileFits,
@@ -373,7 +374,7 @@ function groupBadge(c: CastleContent, g: Group | { units: Units }, sel: boolean)
     .filter(([u]) => c.unit(u)?.holdsGaps)
     .reduce((sum, [, v]) => sum + v, 0);
   const share = n > 0 ? holders / n : 0;
-  return `<path d="M-10 -10h20v9c0 7-10 11-10 11s-10-4-10-11z" fill="#2b5d9e" stroke="${sel ? '#ffd75a' : '#fff'}" stroke-width="2"/><text y="2" font-size="11" text-anchor="middle" fill="#fff" font-weight="800">${n}</text><rect x="-10" y="12" width="20" height="4" fill="#5c9e4a" stroke="#fff" stroke-width=".8"/><rect x="-10" y="12" width="${(20 * share).toFixed(1)}" height="4" fill="#9fb6d6"/>`;
+  return `<path d="M-10 -10h20v9c0 7-10 11-10 11s-10-4-10-11z" fill="#2b5d9e" stroke="${sel ? '#ffd75a' : '#fff'}" stroke-width="2"/><text y="2" font-size="11" text-anchor="middle" fill="#fff" font-weight="800">${n}</text><rect x="-10" y="12" width="20" height="4" fill="#5c9e4a" stroke="#fff" stroke-width=".8"/><rect x="-10" y="12" width="${(20 * share).toFixed(1)}" height="4" fill="#9fb6d6"/>${'hungry' in g && g.hungry ? '<circle cx="10" cy="-9" r="5" fill="#a3262a" stroke="#fff"/><text x="10" y="-6" font-size="8" text-anchor="middle" fill="#fff" font-weight="800">!</text>' : ''}`;
 }
 
 export interface HomeView {
@@ -390,7 +391,8 @@ export interface HomeView {
 export function homeBounds(s: CastleState, keep?: Bounds): Bounds {
   const pts = [
     ...Object.keys(s.tiles),
-    ...s.enemies.map((e) => e.at),
+    ...sighted(s).map((e) => e.at),
+    ...s.carts.map((x) => x.at),
     ...s.groups.map((g) => g.at),
     ...s.world.places.filter((p) => p.known).map((p) => p.at),
   ].map(coords);
@@ -470,7 +472,7 @@ export function homeMapSvg(c: CastleContent, s: CastleState, v: HomeView, b: Bou
   for (const k of v.reach ?? []) {
     const [x, y] = coords(k);
     // Moving onto raiders attacks them: mark those squares red.
-    out += s.enemies.some((e) => e.at === k)
+    out += sighted(s).some((e) => e.at === k)
       ? `<rect x="${ox(x) + 2}" y="${oy(y) + 2}" width="60" height="60" rx="5" fill="rgba(220,60,50,.3)" stroke="#ff8a80" stroke-width="2"/><text x="${ox(x) + 32}" y="${oy(y) + 60}" font-size="9" text-anchor="middle" fill="#fff" font-weight="700">attack</text>`
       : `<rect x="${ox(x) + 2}" y="${oy(y) + 2}" width="60" height="60" rx="5" fill="rgba(80,150,255,.28)" stroke="#7fb2ff" stroke-width="1.5"/>`;
   }
@@ -478,7 +480,7 @@ export function homeMapSvg(c: CastleContent, s: CastleState, v: HomeView, b: Bou
     const [x, y] = coords(v.selTile);
     out += `<rect x="${ox(x) + 1}" y="${oy(y) + 1}" width="62" height="62" fill="none" stroke="#fff" stroke-width="2.5"/>`;
   }
-  for (const e of s.enemies) {
+  for (const e of sighted(s)) {
     const siege = siegeOf(s, e.id);
     const eta = siege ? undefined : etaOf(c, s, e);
     const f = featuresAt(c.tileTypes, s.tiles, e.target, 'C', a)[0];
@@ -514,7 +516,7 @@ export function homeMapSvg(c: CastleContent, s: CastleState, v: HomeView, b: Bou
             ...(siege.into !== undefined ? { into: siege.into } : {}),
           }
         : raidPlan(c, s, e.at, e.target);
-      if (plan) {
+      if (plan && plan.type !== 'field') {
         let bx: number;
         let by: number;
         const [a1, a2] = coords(plan.at);
@@ -547,6 +549,10 @@ export function homeMapSvg(c: CastleContent, s: CastleState, v: HomeView, b: Bou
           ? `<rect x="-8" y="42" width="48" height="15" rx="7" fill="#a3262a" stroke="#fff"/><text x="16" y="53" font-size="10.5" text-anchor="middle" fill="#fff" font-weight="800">siege</text>`
           : ''
     }</g>`;
+  }
+  for (const x of s.carts) {
+    const [cx, cy] = coords(x.at);
+    out += `<g transform="translate(${ox(cx) + 40},${oy(cy) + 12})"><path d="M-9 -4h18l-2 8h-14z" fill="#a8763e" stroke="#3a2a20" stroke-width="1.4"/><circle cx="-5" cy="6" r="3" fill="#3a2a20"/><circle cx="5" cy="6" r="3" fill="#3a2a20"/><text y="-6" font-size="9" text-anchor="middle" fill="#fff" stroke="#000" stroke-width="2.2" paint-order="stroke" font-weight="700">${x.amount}</text></g>`;
   }
   const perTile = new Map<string, number>();
   for (const g of s.groups) {
@@ -587,7 +593,13 @@ function placeSvg(
   const name = esc(placeName(c, p));
   const width = Math.min(150, name.length * 5.9 + 12);
   const label = `<rect x="${32 - width / 2}" y="-16" width="${width}" height="15" rx="4" fill="${isStanding(k) ? '#5b1a24' : '#3d4a38'}" opacity=".94"/><text x="32" y="-4.7" font-size="9.5" text-anchor="middle" fill="#fff" font-weight="700">${name}</text>`;
-  const note = sieged ? 'your siege' : seen ? '' : `seen T${k.turn}`;
+  const note = sieged
+    ? 'your siege'
+    : p.work !== undefined
+      ? `ready in ${p.work}`
+      : seen
+        ? ''
+        : `seen T${k.turn}`;
   const foot = note
     ? `<text x="32" y="71" font-size="9" text-anchor="middle" fill="#fff" stroke="#000" stroke-width="2.4" paint-order="stroke" font-weight="700">${note}</text>`
     : '';

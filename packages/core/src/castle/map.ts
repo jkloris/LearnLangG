@@ -345,17 +345,27 @@ export function liftBlock(c: CastleContent, s: CastleState, k: string): LiftBloc
   if (featuresAt(c.tileTypes, s.tiles, k, 'C', a).some((f) => a.features[f]?.closed)) {
     return 'closedCity';
   }
-  const seen = new Set([KEEP_KEY]);
-  const stack = [KEEP_KEY];
-  while (stack.length > 0) {
-    const u = stack.pop() ?? KEEP_KEY;
-    for (let d = 0; d < 4; d++) {
-      const v = neighbour(u, d);
-      if (v !== k && s.tiles[v] && !seen.has(v)) {
-        seen.add(v);
-        stack.push(v);
+  // A rebuilt city may lie apart: only the land this tile holds together counts.
+  const rest = { ...s.tiles };
+  dropKey(rest, k);
+  return partsOf(rest) > partsOf(s.tiles) ? 'split' : undefined;
+}
+
+/** In how many separate pieces these tiles lie. */
+function partsOf(tiles: Readonly<Record<string, unknown>>): number {
+  const left = new Set(Object.keys(tiles));
+  let parts = 0;
+  for (const first of left) {
+    parts++;
+    const stack = [first];
+    left.delete(first);
+    while (stack.length > 0) {
+      const u = stack.pop() ?? first;
+      for (let d = 0; d < 4; d++) {
+        const v = neighbour(u, d);
+        if (left.delete(v)) stack.push(v);
       }
     }
   }
-  return seen.size < Object.keys(s.tiles).length - 1 ? 'split' : undefined;
+  return parts;
 }

@@ -78,11 +78,21 @@ export class CastleLogComponent {
     const b = this.castle.theme.baseLang;
     const a = analysisOf(c, s);
     return s.enemies.map((e) => {
+      const letters = { letter: e.letter[t], letterEn: e.letter[b] ?? '' };
+      if (e.vague)
+        return {
+          id: e.id,
+          text: e.text[t] ?? '',
+          textEn: e.text[b] ?? '',
+          ...letters,
+          info: 'They are still far off: nobody knows yet how many they are or where they are going. They will be seen a few squares away from your land or soldiers.',
+        };
       const eta = etaOf(c, s, e);
       const plan = raidPlan(c, s, e.at, e.target);
       const f = featuresAt(c.tileTypes, s.tiles, e.target, 'C', a)[0];
       const size = f === undefined ? 0 : (a.features[f]?.size ?? 0);
       const isKeep = f !== undefined && (a.features[f]?.tiles.has('0,0') ?? false);
+      const ruin = plan?.type === 'field';
       const how = !plan
         ? 'They have no way in.'
         : plan.type === 'gap'
@@ -92,11 +102,12 @@ export class CastleLogComponent {
         id: e.id,
         text: e.text[t] ?? '',
         textEn: e.text[b] ?? '',
-        letter: e.letter[t],
-        letterEn: e.letter[b] ?? '',
+        ...letters,
         info: siegeOf(s, e.id)
           ? `${e.strength} raiders besiege the ${isKeep ? 'keep city' : 'city'}.`
-          : `${e.strength} raiders, ${eta !== undefined ? `${turnsText(eta)} away` : 'no way to reach you'}. Target: the ${isKeep ? 'keep city' : 'city'} shaded red (${size} tile${size === 1 ? '' : 's'}). ${how} The arrow shows their next move.`,
+          : ruin
+            ? `${e.strength} raiders, ${eta !== undefined ? turnsText(eta) : 'some turns'} away. They are after your soldiers in the ruin.`
+            : `${e.strength} raiders, ${eta !== undefined ? `${turnsText(eta)} away` : 'no way to reach you'}. Target: the ${isKeep ? 'keep city' : 'city'} shaded red (${size} tile${size === 1 ? '' : 's'}). ${how} The arrow shows their next move.`,
       };
     });
   });

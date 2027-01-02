@@ -33,6 +33,7 @@ export function raidTexts(
   n: number,
   dir: number,
   eta: number,
+  ruin = false,
 ): { text: Record<string, string>; letter: Record<string, string> } {
   const t = c.pack.texts;
   const values = (lang: string): Record<string, string | number> => {
@@ -44,9 +45,22 @@ export function raidTexts(
     };
   };
   return {
-    text: fillAll(t.raid[ctx.level], values),
+    text: fillAll((ruin ? t.raidRuin : t.raid)[ctx.level], values),
     letter: fillAll(t.letter[ctx.level], () => ({ lord: c.pack.lord })),
   };
+}
+
+/** What is known of raiders far away: one of two directions. */
+export function vagueText(
+  c: CastleContent,
+  ctx: CastleContext,
+  sides: readonly [number, number],
+): Record<string, string> {
+  const t = c.pack.texts;
+  return fillAll(t.raidVague[ctx.level], (lang) => ({
+    dir: t.directions[sides[0]]?.[lang] ?? '',
+    dir2: t.directions[sides[1]]?.[lang] ?? '',
+  }));
 }
 
 interface Phrase {
@@ -90,6 +104,10 @@ export function chronicleEntry(
   if (n.taken !== undefined) {
     const castle = c.pack.world.names.find((x) => x.id === n.taken);
     add('taken', { castle: castle?.accusative ?? n.taken, name: castle?.name ?? n.taken });
+  }
+  if (n.rebuilt !== undefined) {
+    const castle = c.pack.world.names.find((x) => x.id === n.rebuilt);
+    add('rebuilt', { castle: castle?.accusative ?? n.rebuilt, name: castle?.name ?? n.rebuilt });
   }
   if (n.raid !== undefined) add('raid', { dir: n.raid });
   const day = s.turn;

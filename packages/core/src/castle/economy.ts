@@ -1,22 +1,25 @@
-import { addGood, keepCityId, soldiers } from './army.js';
+import { addGood, removeSoldiers, soldiers } from './army.js';
 import type { CastleContent } from './content.js';
 import { recoverPrices } from './market.js';
 import {
   analysisOf,
+  citiesAt,
   cityIdOf,
   citiesByAge,
   deliveryCity,
   cityOfPlot,
   landLeft,
   levelOf,
+  nearestCity,
   plotsAt,
   spotOf,
   storageOf,
   working,
 } from './map.js';
 import type { Building } from './schema.js';
-import type { CastleState, Flow, PlacedBuilding } from './state.js';
+import type { CastleState, Flow, Group, PlacedBuilding } from './state.js';
 import { hasOpenLand, neighbour, type Analysis } from './tiles.js';
+import { placeAt } from './world.js';
 
 /**
  * Income at the start of a turn: cities feed their buildings (without food
@@ -317,33 +320,7 @@ export function income(c: CastleContent, s: CastleState): Flow[] {
     }
   }
 
-  // Soldiers eat, from the keep's city first.
-  const army = s.groups.reduce((sum, g) => sum + soldiers(g.units), 0);
-  let eat = Math.ceil(army / c.pack.balance.soldiersPerFood);
-  if (eat > 0) {
-    const need = eat;
-    const keep = keepCityId(c, s);
-    const order = [
-      ...(keep !== undefined ? [keep] : []),
-      ...citiesByAge(s)
-        .map((x) => x.id)
-        .filter((id) => id !== keep),
-    ];
-    for (const good of c.pack.food) {
-      for (const id of order) {
-        if (eat <= 0) break;
-        const g = s.cities[id]?.goods;
-        if (!g) continue;
-        const n = Math.min(eat, g[good] ?? 0);
-        if (n > 0) {
-          g[good] = (g[good] ?? 0) - n;
-          eat -= n;
-          flows.push({ kind: 'eaten', city: id, good, amount: n });
-        }
-      }
-    }
-    if (eat > 0) flows.push({ kind: 'hungry', amount: eat, count: need });
-  }
+  feedArmy(c, s, a, flows);
 
   // Storage limits per city.
   for (const city of citiesByAge(s)) {
@@ -358,4 +335,92 @@ export function income(c: CastleContent, s: CastleState): Flow[] {
   }
   recoverPrices(c, s);
   return flows;
+}
+
+// ---------------------------------------------------------------- soldiers
+
+/** What soldiers take from a store of food; returns what is missing. */
+function eatFrom(c: CastleContent, store: Record<string, number>, need: number, flow: FoodFlow) {
+  let left = need;
+  for (const good of c.pack.food) {
+    const n = Math.min(left, store[good] ?? 0);
+    if (n <= 0) continue;
+    store[good] = (store[good] ?? 0) - n;
+    left -= n;
+    flow(good, n);
+  }
+  return left;
+}
+type FoodFlow = (good: string, amount: number) => void;
+
+/**
+ * Soldiers eat. On own land from the closest city, then from the others;
+ * in a ruin from its store; elsewhere what they carry. Without food they
+ * fight worse, and from the second turn on some leave.
+ */
+function feedArmy(c: CastleContent, s: CastleState, a: Analysis, flows: Flow[]): void {
+  const bal = c.pack.balance;
+  const home = new Map<string, Group[]>();
+  for (const g of s.groups) {
+    if (s.tiles[g.at]) {
+      const city = nearestCity(s, g.at, a) ?? '';
+      home.set(city, [...(home.get(city) ?? []), g]);
+      continue;
+    }
+    const need = Math.ceil(soldiers(g.units) / bal.soldiersPerFood);
+    const store = placeAt(s, g.at)?.store;
+    if (store && c.pack.food.reduce((n, good) => n + (store[good] ?? 0), 0) >= need) {
+      eatFrom(c, store, need, (good, amount) => flows.push({ kind: 'eaten', good, amount }));
+      delete g.hungry;
+      continue;
+    }
+    const food = g.food ?? bal.armyFood;
+    if (food > 0) {
+      g.food = food - 1;
+      delete g.hungry;
+    } else goHungry(c, [g], flows, need, need);
+  }
+  for (const [city, groups] of home) {
+    const count = groups.reduce((n, g) => n + soldiers(g.units), 0);
+    const need = Math.ceil(count / bal.soldiersPerFood);
+    const order = [city, ...citiesByAge(s).map((x) => x.id)].filter(
+      (id, i, all) => all.indexOf(id) === i,
+    );
+    let left = need;
+    for (const id of order) {
+      const goods = s.cities[id]?.goods;
+      if (goods && left > 0)
+        left = eatFrom(c, goods, left, (good, amount) =>
+          flows.push({ kind: 'eaten', city: id, good, amount }),
+        );
+    }
+    for (const g of groups) {
+      delete g.food;
+      if (left === 0) delete g.hungry;
+    }
+    // In a siege the camp outside already starves them (siege.ts).
+    const shut = s.sieges.some((x) => citiesAt(c, s, x.into ?? x.at, a).some((y) => y.id === city));
+    if (left > 0) goHungry(c, groups, flows, left, need, shut ? 0 : undefined);
+  }
+  s.groups = s.groups.filter((g) => soldiers(g.units) > 0);
+}
+
+function goHungry(
+  c: CastleContent,
+  groups: readonly Group[],
+  flows: Flow[],
+  missing: number,
+  need: number,
+  loss = c.pack.balance.hungryLoss,
+): void {
+  flows.push({ kind: 'hungry', amount: missing, count: need });
+  let gone = 0;
+  for (const g of groups) {
+    g.hungry = (g.hungry ?? 0) + 1;
+    if (g.hungry < 2 || loss === 0) continue;
+    const before = soldiers(g.units);
+    removeSoldiers(g.units, Math.max(1, Math.round(before * loss)));
+    gone += before - soldiers(g.units);
+  }
+  if (gone > 0) flows.push({ kind: 'deserted', amount: gone });
 }

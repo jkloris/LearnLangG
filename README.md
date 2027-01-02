@@ -104,11 +104,13 @@ stops while you are away.
 - **Building:** open a tile to build on its plots. Producers go on matching land (forest
   → woodcutter) and deliver along roads to a city gate. You order each building with a
   German sentence.
-- **Raids:** raiders arrive on a countdown. Recruit soldiers, move groups and fight in
-  rounds; giving the battle order in German makes your soldiers hit harder.
+- **Raids:** raiders set out from the castles and camps around you. At first you hear only
+  rough directions; close by, you see their number, target and countdown. Defend a city over
+  several turns, with one German order each.
 - **The world:** castles, villages, ruins and bandit camps lie in the fog around your land.
   Move your soldiers there by hand, scout a castle by reading a German report, and besiege
-  it with one German order per turn. Farther castles speak harder German.
+  it with one German order per turn. Farther castles speak harder German. A taken castle is a
+  ruin: hold it, send food, wood and stone by cart, and rebuild it as a city of yours.
 - **Shared German:** words you know from the zoo count, but castle unlocks need answers
   given in the castle or a passed **Prove it**.
 - **On a phone** the map takes the top half of the screen (drag to pan, pinch or +/− to

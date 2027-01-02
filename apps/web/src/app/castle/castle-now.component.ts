@@ -1,9 +1,9 @@
 import { Component, computed, inject } from '@angular/core';
-import { etaOf, siegeOf, type Token } from '@sprachzoo/core';
+import { etaOf, sighted, siegeOf, type Token } from '@sprachzoo/core';
 import { CastleService } from './castle.service';
 import { CastleHandComponent } from './castle-hand.component';
 import { CastleInfoComponent } from './castle-guide.component';
-import { goodName, landName, pct, placeText, turnsText, word } from './castle-text';
+import { goodName, landName, pct, placeText, sidesText, turnsText, word } from './castle-text';
 import { CastleUi } from './castle-ui';
 
 interface Coming {
@@ -248,11 +248,15 @@ export class CastleNowComponent {
     const s = this.castle.state();
     if (!s) return undefined;
     const c = this.castle.content;
-    const coming = s.enemies.filter((e) => !siegeOf(s, e.id));
+    const coming = sighted(s).filter((e) => !siegeOf(s, e.id));
+    const far = s.enemies.find((e) => e.vague)?.vague;
     const near = coming
       .map((e) => ({ e, eta: etaOf(c, s, e) }))
       .sort((a, b) => (a.eta ?? 99) - (b.eta ?? 99))[0];
-    if (!near) return undefined;
+    if (!near)
+      return far
+        ? `Raiders are coming from the ${sidesText(far)}. Nobody knows yet how many.`
+        : undefined;
     const more = coming.length > 1 ? ` (${coming.length} raids)` : '';
     return near.eta === undefined
       ? `${near.e.strength} raiders, no way to reach you${more}.`
@@ -264,7 +268,7 @@ export class CastleNowComponent {
     if (!s) return [];
     const c = this.castle.content;
     const out: Coming[] = [];
-    for (const e of s.enemies) {
+    for (const e of sighted(s)) {
       if (siegeOf(s, e.id)) continue;
       const eta = etaOf(c, s, e);
       if (eta !== undefined) {
@@ -281,6 +285,14 @@ export class CastleNowComponent {
         kind: 'raid2',
         text: 'a new raid may set out',
       });
+    }
+    for (const p of s.world.places) {
+      if (p.work !== undefined)
+        out.push({
+          at: s.turn + p.work - 1,
+          kind: 'build',
+          text: `${placeText(this.castle, s, p.id)} is rebuilt, if your soldiers stay`,
+        });
     }
     if (s.delayed.length > 0) {
       out.push({ at: s.turn, kind: 'build', text: `orders done: ${this.delayedText()}` });

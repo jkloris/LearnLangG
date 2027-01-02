@@ -24,7 +24,7 @@ import {
   opposite,
   type Analysis,
 } from './tiles.js';
-import { isStanding } from './world.js';
+import { isStanding, placeAt } from './world.js';
 
 /**
  * Soldiers, raiders and battles: movement on whole tiles, the raiders' way
@@ -103,8 +103,9 @@ export function reach(
 /** The raiders' way into a city: through a gap, or by battering the weakest wall. */
 export interface RaidPlan {
   readonly cost: number;
-  readonly type: 'wall' | 'gap';
-  /** Where it ends: the wall tile, or the spot before the gap. */
+  /** `field`: soldiers in a ruin, out in the open. */
+  readonly type: 'wall' | 'gap' | 'field';
+  /** Where it ends: the wall tile, the spot before the gap, or the ruin. */
   readonly at: string;
   /** The city tile behind the gap. */
   readonly into?: string;
@@ -123,28 +124,30 @@ export function raidPlan(
 ): RaidPlan | undefined {
   const a = analysisOf(c, s);
   const ci = featuresAt(c.tileTypes, s.tiles, target, 'C', a)[0];
-  if (ci === undefined) return undefined;
-  const city = a.features[ci];
-  if (!city) return undefined;
+  const city = ci === undefined ? undefined : a.features[ci];
+  const ruin = placeAt(s, target)?.kind === 'ruin';
+  if (!city && !ruin) return undefined;
   const shut = new Set(s.world.places.filter(isStanding).map((p) => p.at));
-  const inCity = (k: string): boolean => city.tiles.has(k);
+  const inCity = (k: string): boolean => city?.tiles.has(k) ?? false;
   const [fx, fy] = coords(from);
   const dist = new Map<string, number>([[from, 0]]);
   const prev = new Map<string, string>();
   const done = new Set<string>();
-  const open = [from];
+  // Every step costs a multiple of 1/2: one list per cost, cheapest first.
+  const open: string[][] = [[from]];
   let best: Omit<RaidPlan, 'path'> | undefined;
-  while (open.length > 0) {
-    let bi = 0;
-    for (let i = 1; i < open.length; i++) {
-      if ((dist.get(open[i] ?? '') ?? 0) < (dist.get(open[bi] ?? '') ?? 0)) bi = i;
+  for (let half = 0; half < open.length;) {
+    const u = open[half]?.pop();
+    if (u === undefined) {
+      half++;
+      continue;
     }
-    const u = open.splice(bi, 1)[0] ?? from;
     if (done.has(u)) continue;
     done.add(u);
-    const du = dist.get(u) ?? 0;
+    const du = half / 2;
     if (best && du >= best.cost) break;
     const tu = s.tiles[u];
+    if (ruin && u === target) best = { cost: du, type: 'field', at: u };
     if (tu && inCity(u)) {
       const cost = du + (WALL_COST[wallState(c, s, u, a)] ?? 2);
       if (!best || cost < best.cost) best = { cost, type: 'wall', at: u };
@@ -152,7 +155,7 @@ export function raidPlan(
     for (let d = 0; d < 4; d++) {
       const v = neighbour(u, d);
       const [vx, vy] = coords(v);
-      if (shut.has(v) || Math.abs(vx - fx) + Math.abs(vy - fy) > 16) continue;
+      if (shut.has(v) || Math.abs(vx - fx) + Math.abs(vy - fy) > 20) continue;
       const tv = s.tiles[v];
       if (tu && edgeOf(c.tileTypes, tu, d) === 'C') continue;
       if (tv && edgeOf(c.tileTypes, tv, opposite(d)) === 'C') {
@@ -167,7 +170,7 @@ export function raidPlan(
       if (dv === undefined || cost < dv) {
         dist.set(v, cost);
         prev.set(v, u);
-        open.push(v);
+        (open[cost * 2] ??= []).push(v);
       }
     }
   }
@@ -195,7 +198,7 @@ export function etaOf(
   const plan = raidPlan(c, s, e.at, e.target);
   if (!plan) return undefined;
   const a = analysisOf(c, s);
-  const defended = cityGroups(c, s, plan.into ?? plan.at, a).length > 0;
+  const defended = plan.type === 'field' || cityGroups(c, s, plan.into ?? plan.at, a).length > 0;
   const fortress = plan.type === 'wall' && isFortress(c, s, plan.at, a);
   let raw = plan.type === 'wall' ? (s.tiles[plan.at]?.wall ?? 0) : 0;
   const state = (): number => (fortress ? Math.max(0, raw - 1) : Math.min(2, raw));
@@ -415,10 +418,19 @@ function endBattle(d: CastleDraft, result: 'won' | 'lost'): void {
   d.events.push({ type: 'battleOver', kind: b.kind, won });
 }
 
-/** Cover land (forest, hills) makes whoever stands on it 25 % harder to beat. */
+/** How well groups fight: worse without food. */
+export function vigour(c: CastleContent, groups: readonly Group[]): number {
+  const all = soldiers(unitsOf(groups));
+  const hungry = soldiers(unitsOf(groups.filter((g) => g.hungry !== undefined)));
+  return all === 0 ? 1 : 1 - (1 - c.pack.balance.hungryPower) * (hungry / all);
+}
+
+/** Cover land (forest, hills, a ruin) makes whoever stands on it 25 % harder to beat. */
 export function coverOf(c: CastleContent, s: CastleState, k: string): number {
   const t = s.tiles[k];
-  return t && c.land(t.land)?.cover && hasOpenLand(c.tileTypes, t) ? 0.25 : 0;
+  // Old walls are good cover too.
+  if (!t) return placeAt(s, k)?.kind === 'ruin' ? 0.25 : 0;
+  return c.land(t.land)?.cover && hasOpenLand(c.tileTypes, t) ? 0.25 : 0;
 }
 
 /** What the best working tower of a city adds to its archers. */
@@ -444,7 +456,7 @@ export function attack(d: CastleDraft, group: Group, enemy: Enemy): void {
     units: group.units,
     groups: [group.id],
     foe: enemy.strength,
-    ourPower: powerOf(c, group.units, 'attack'),
+    ourPower: powerOf(c, group.units, 'attack') * vigour(c, [group]),
     foePower: 1 + cover,
     bonus: -cover,
     enemy: enemy.id,
@@ -471,7 +483,7 @@ export function nextBattle(d: CastleDraft): void {
         units,
         groups: gs.map((g) => g.id),
         foe: enemy.strength,
-        ourPower: powerOf(c, units, 'field') * (1 + cover),
+        ourPower: powerOf(c, units, 'field') * (1 + cover) * vigour(c, gs),
         foePower: 1,
         bonus: cover,
         enemy: enemy.id,

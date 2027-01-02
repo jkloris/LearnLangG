@@ -13,6 +13,7 @@ import {
   type Units,
 } from './army.js';
 import { assaultOn, assaultStep, orderAttack, startAssault } from './assault.js';
+import { cartsStep, sendCart, type CartGoal } from './carts.js';
 import type { CastleContent } from './content.js';
 import {
   CastleRuleError,
@@ -47,7 +48,8 @@ import {
   syncCities,
   working,
 } from './map.js';
-import { moveEnemy, spawnRaid } from './raids.js';
+import { moveEnemy, raidWhims, sightRaids, spawnRaids } from './raids.js';
+import { checkRebuild, livePlaces, rebuildStep, startRebuild } from './ruins.js';
 import type { AttackTactic, Building, DefenceTactic, Era, Kit } from './schema.js';
 import { orderTactic, siegeOf, siegeStep } from './siege.js';
 import {
@@ -55,6 +57,7 @@ import {
   type CastleState,
   type DelayedOrder,
   type HandTile,
+  type Place,
   type PlacedBuilding,
   type TileState,
 } from './state.js';
@@ -133,6 +136,17 @@ export type CastleAction =
   /** This turn's order before its walls (no action; one per turn). */
   | { type: 'assault'; place: string; tactic: AttackTactic; said: SaidAs }
   | { type: 'retreat'; place: string }
+  /** One load of goods by cart to soldiers away from home, or to a ruin they hold. */
+  | {
+      type: 'cart';
+      from: string;
+      good: string;
+      amount: number;
+      goal: CartGoal;
+      said: SaidAs;
+    }
+  /** Soldiers in a ruin rebuild it with what the carts brought. */
+  | { type: 'rebuild'; place: string; said: SaidAs }
   | { type: 'claimReward'; reward: Reward }
   /** Wissen buys a token (no action). */
   | { type: 'buyToken'; token: Token }
@@ -177,6 +191,7 @@ export function applyCastleAction(
     if (MAP_ACTIONS.has(action.type)) {
       growWorld(d);
       lookAround(d);
+      sightRaids(d);
     }
   } catch (e) {
     if (e instanceof CastleRuleError) return { ok: false, error: e.code };
@@ -311,6 +326,7 @@ export function createCastleState(c: CastleContent, ctx: CastleContext, seed: nu
     market: {},
     world: { open: false, regions: [], explored: [], places: [] },
     assaults: [],
+    carts: [],
     notes: emptyNotes(),
     chronicle: [],
     flows: [],
@@ -338,7 +354,7 @@ export function createCastleState(c: CastleContent, ctx: CastleContext, seed: nu
     if (l.harvest) s.harvest[l.id] = { clean: 0, open: false, refresh: 0 };
   openWorld(d);
   gainTile(d, drawTile(d));
-  spawnRaid(d);
+  spawnRaids(d);
   recordUnlocks(d);
   s.notes = emptyNotes();
   s.rngState = rng.state();
@@ -781,7 +797,7 @@ function apply(d: CastleDraft, action: CastleAction): void {
       const a = analysisOf(c, s);
       const store = s.cities[from]?.goods;
       if (!store || !s.cities[to]) fail('noCity');
-      if (!joined(c, s, from, to, a)) fail('noRoad');
+      if (from === to) fail('illegal');
       if (c.isTreasury(good) || !Number.isInteger(amount) || amount < 2) fail('illegal');
       if ((store[good] ?? 0) < amount) fail('notEnough');
       needAction(d);
@@ -790,6 +806,11 @@ function apply(d: CastleDraft, action: CastleAction): void {
         return;
       }
       spend(d);
+      // Without a road a cart has to find its way across the land.
+      if (!joined(c, s, from, to, a)) {
+        sendCart(d, from, good, amount, { city: to }, action.said);
+        return;
+      }
       store[good] = (store[good] ?? 0) - amount;
       if (action.said === 'ok') {
         addGood(c, s, to, good, amount);
@@ -961,7 +982,14 @@ function apply(d: CastleDraft, action: CastleAction): void {
         g.units[u] = (g.units[u] ?? 0) - n;
         if (g.units[u] === 0) dropKey(g.units, u);
       }
-      s.groups.push({ id: s.nextId++, at: g.at, units: take, moved: g.moved });
+      s.groups.push({
+        id: s.nextId++,
+        at: g.at,
+        units: take,
+        moved: g.moved,
+        ...(g.food !== undefined ? { food: g.food } : {}),
+        ...(g.hungry !== undefined ? { hungry: g.hungry } : {}),
+      });
       d.events.push({ type: 'groupsSplit', group: g.id, soldiers: moving });
       return;
     }
@@ -972,6 +1000,8 @@ function apply(d: CastleDraft, action: CastleAction): void {
       for (const g of rest) {
         for (const [u, n] of Object.entries(g.units)) first.units[u] = (first.units[u] ?? 0) + n;
         first.moved = first.moved || g.moved;
+        if (g.food !== undefined) first.food = Math.min(first.food ?? g.food, g.food);
+        if (g.hungry !== undefined) first.hungry = Math.max(first.hungry ?? 0, g.hungry);
         const kit = [...new Set([...(first.kit ?? []), ...(g.kit ?? [])])];
         if (kit.length > 0) first.kit = kit;
       }
@@ -1027,6 +1057,32 @@ function apply(d: CastleDraft, action: CastleAction): void {
       if (!x) fail('unknown');
       s.assaults = s.assaults.filter((y) => y !== x);
       d.events.push({ type: 'retreated', place: action.place });
+      return;
+    }
+    case 'cart': {
+      const { from, good, amount, goal } = action;
+      const store = s.cities[from]?.goods;
+      if (!store) fail('noCity');
+      if (c.isTreasury(good) || !Number.isInteger(amount) || amount < 2) fail('illegal');
+      if ((store[good] ?? 0) < amount) fail('notEnough');
+      needAction(d);
+      if (action.said === 'major') {
+        d.events.push({ type: 'misunderstood', order: 'send' });
+        return;
+      }
+      spend(d);
+      sendCart(d, from, good, amount, goal, action.said);
+      return;
+    }
+    case 'rebuild': {
+      const p = checkRebuild(d, action.place);
+      needAction(d);
+      if (action.said === 'major') {
+        d.events.push({ type: 'misunderstood', order: 'rebuild' });
+        return;
+      }
+      spend(d);
+      startRebuild(d, p, action.said);
       return;
     }
     case 'claimReward': {
@@ -1099,13 +1155,17 @@ function endTurn(d: CastleDraft): void {
   for (const o of orders) finishOrder(d, o);
   siegeStep(d);
   assaultStep(d);
+  cartsStep(d);
+  raidWhims(d);
   for (const e of [...s.enemies]) {
     if (s.enemies.includes(e) && !s.pending.some((p) => p.enemy === e.id)) moveEnemy(d, e);
   }
   if (s.enemies.length === 0 && s.turn >= s.quietUntil && s.turn >= s.nextRaid) {
-    spawnRaid(d);
+    spawnRaids(d);
     s.nextRaid = s.turn + bal.raidEvery;
   }
+  for (const p of rebuildStep(d)) newCity(d, p);
+  livePlaces(d);
   s.chronicle.unshift(chronicleEntry(c, s, ctx));
   s.chronicle = s.chronicle.slice(0, 40);
   d.events.push({ type: 'turnEnded', turn: s.turn });
@@ -1116,4 +1176,17 @@ function endTurn(d: CastleDraft): void {
   s.notes = emptyNotes();
   s.flows = income(c, s);
   nextBattle(d);
+}
+
+/** A rebuilt ruin is a city of ours: its square becomes a tile like any other. */
+function newCity(d: CastleDraft, p: Place): void {
+  const { c, s } = d;
+  const before = closedSignatures(d);
+  s.world.places = s.world.places.filter((x) => x !== p);
+  s.tiles = { ...s.tiles, [p.at]: { ...p.face, wall: 0, buildings: {} } };
+  s.notes.rebuilt = p.name;
+  d.events.push({ type: 'rebuilt', name: p.name, at: p.at });
+  afterMapChange(d, before.closed, before.monks);
+  const city = citiesAt(c, s, p.at, analysisOf(c, s))[0]?.id;
+  for (const [g, n] of Object.entries(p.store ?? {})) addGood(c, s, city, g, n);
 }

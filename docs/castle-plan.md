@@ -508,10 +508,8 @@ Each step is playable, is committed on its own, and passes build, lint, tests an
 2. **[Done] Economy.** Food, pausing, wear and its drawing, building levels, market, sending goods.
 3. **[Done] Sieges.** Phases, tactics and their German orders, equipment; first used when defending against today's raids.
 4. **[Done] World.** Fog, generated places, army movement, scouting, attacking castles; the rival map goes; the save is converted.
-5. **Living enemies.** Raids from places, several groups, vague reports, changing castles, ruins, supplies, rebuilding.
+5. **[Done] Living enemies.** Raids from places, several groups, vague reports, changing castles, ruins, supplies, rebuilding.
 6. **Depth.** Eras, villages, scrolls, bandit camps, Handbook and hints for everything new.
-
-Steps 4 and 5 are the largest. Until step 5, raids keep their present size and targets.
 
 ### Not in this version
 

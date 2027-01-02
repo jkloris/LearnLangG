@@ -77,6 +77,10 @@ export const GroupSchema = z.strictObject({
   moved: z.boolean(),
   /** Siege equipment it takes along. */
   kit: z.array(z.enum(KITS)).optional(),
+  /** Turns of food left away from own land (not written: all it can carry). */
+  food: z.number().int().nonnegative().optional(),
+  /** Turns in a row without food. */
+  hungry: z.number().int().positive().optional(),
 });
 export type Group = z.infer<typeof GroupSchema>;
 
@@ -90,6 +94,12 @@ export const EnemySchema = z.strictObject({
   /** The announcement and the rival's letter, as read when it set out. */
   text: TextSchema,
   letter: TextSchema,
+  /** Still far away: only known to come from one of these two sides. */
+  vague: z.tuple([z.number().int().min(0).max(3), z.number().int().min(0).max(3)]).optional(),
+  /** It split or changed its target already. */
+  turned: z.boolean().optional(),
+  /** Producers it wrecked on its way. */
+  wrecked: z.number().int().positive().optional(),
 });
 export type Enemy = z.infer<typeof EnemySchema>;
 
@@ -209,6 +219,12 @@ export const PlaceSchema = z.strictObject({
   scouted: z.boolean().optional(),
   /** The turn its report was misread: the scout goes again next turn. */
   misread: z.number().int().positive().optional(),
+  /** A ruin: since when nobody of ours was there or near. */
+  since: z.number().int().positive().optional(),
+  /** A ruin: goods our carts brought. */
+  store: AmountsSchema.optional(),
+  /** A ruin: turns of rebuilding left. */
+  work: z.number().int().nonnegative().optional(),
   /** What the player last saw of it, and when. */
   known: z
     .strictObject({
@@ -230,6 +246,23 @@ export const WorldSchema = z.strictObject({
   explored: z.array(KeySchema),
   places: z.array(PlaceSchema),
 });
+
+/** Goods on their way where no road helps (castle/carts.ts). */
+export const CartSchema = z.strictObject({
+  id: z.number().int().positive(),
+  /** The city that sent it. */
+  from: IdSchema,
+  at: KeySchema,
+  to: KeySchema,
+  good: IdSchema,
+  amount: z.number().int().positive(),
+  /** It follows this group; or it goes to this city; or to the ruin at `to`. */
+  group: z.number().int().positive().optional(),
+  city: IdSchema.optional(),
+  /** Ordered with a small slip: it sets out a turn later. */
+  wait: z.boolean().optional(),
+});
+export type Cart = z.infer<typeof CartSchema>;
 
 const AttackSchema = z.enum([...ATTACK_TACTICS, 'stand']);
 
@@ -289,6 +322,7 @@ export const TurnNotesSchema = z.strictObject({
   lost: z.number().int().nonnegative(),
   raid: z.number().int().min(0).max(3).optional(),
   taken: IdSchema.optional(),
+  rebuilt: IdSchema.optional(),
 });
 export type TurnNotes = z.infer<typeof TurnNotesSchema>;
 
@@ -357,6 +391,7 @@ export const CastleStateSchema = z.strictObject({
   market: z.record(IdSchema, z.number().int()).default({}),
   world: WorldSchema.default({ open: false, regions: [], explored: [], places: [] }),
   assaults: z.array(AssaultSchema).default([]),
+  carts: z.array(CartSchema).default([]),
   rival: OldRivalSchema.optional(),
   notes: TurnNotesSchema,
   /** Newest first: the chronicle in the Präteritum (target and base language). */

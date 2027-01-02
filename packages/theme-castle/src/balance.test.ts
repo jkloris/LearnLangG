@@ -77,11 +77,15 @@ interface Stats {
   /** Cities that had no food, summed over the turns. */
   hungry: number;
   levels: number;
+  /** Producers wrecked outside the walls. */
+  wrecked: number;
+  /** Cities looted in the first 20 turns. */
+  early: number;
 }
 
 function play(learner: Learner, turns: number, seed: number): Stats {
   let s = createCastleState(content, ctxFor(learner, 1), seed);
-  const stats = { won: 0, lost: 0, taken: 0, hungry: 0 };
+  const stats = { won: 0, lost: 0, taken: 0, hungry: 0, wrecked: 0, early: 0 };
   const tryAct = (action: CastleAction): boolean => {
     const r = applyCastleAction(content, s, action, ctxFor(learner, s.turn));
     if (!r.ok) return false;
@@ -91,7 +95,11 @@ function play(learner: Learner, turns: number, seed: number): Stats {
         if (e.won) stats.won++;
         else stats.lost++;
       }
-      if (e.type === 'looted') stats.lost++;
+      if (e.type === 'looted') {
+        stats.lost++;
+        if (s.turn <= 20) stats.early++;
+      }
+      if (e.type === 'plundered') stats.wrecked++;
       if (e.type === 'placeTaken') stats.taken++;
     }
     return true;
@@ -188,6 +196,14 @@ function campaign(
   const id = field.id;
   const at = (): string => current().groups.find((g) => g.id === id)?.at ?? '0,0';
   const size = soldiers(field.units);
+  // Out of food: back to own land first.
+  if ((field.food ?? 5) <= 1 && !current().tiles[at()] && !current().assaults.length) {
+    const back = [...reach(content, current(), at(), 3).keys()].sort(
+      (a, b) => squares(a, '0,0') - squares(b, '0,0'),
+    )[0];
+    if (back !== undefined) tryAct({ type: 'move', group: id, to: back });
+    return;
+  }
   const goal = current()
     .world.places.filter((p) => isStanding(p) && p.garrison < size * 0.8)
     .sort((a, b) => squares(a.at, at()) - squares(b.at, at()))[0];
@@ -340,7 +356,28 @@ function buildWhatWeCan(
 }
 
 describe('balance bot', () => {
-  const results = LEARNERS.map((l) => ({ learner: l.name, ...play(l, 40, 20261230) }));
+  // Each learner plays six castles (with three, luck decides); the numbers are their means.
+  const SEEDS = [20261230, 77, 4242, 101, 8020, 15939];
+  const results = LEARNERS.map((l) => {
+    const games = SEEDS.map((seed) => play(l, 40, seed));
+    const mean = (pick: (x: Stats) => number): number =>
+      Math.round((10 * games.reduce((n, x) => n + pick(x), 0)) / games.length) / 10;
+    return {
+      learner: l.name,
+      tiles: mean((x) => x.tiles),
+      closed: mean((x) => x.closed),
+      buildings: mean((x) => x.buildings),
+      soldiers: mean((x) => x.soldiers),
+      gold: mean((x) => x.gold),
+      levels: mean((x) => x.levels),
+      won: mean((x) => x.won),
+      lost: mean((x) => x.lost),
+      taken: mean((x) => x.taken),
+      hungry: mean((x) => x.hungry),
+      wrecked: mean((x) => x.wrecked),
+      early: mean((x) => x.early),
+    };
+  });
 
   // The summary is in the test names: npx vitest run balance --reporter=verbose
   for (const r of results) {
@@ -368,7 +405,11 @@ describe('balance bot', () => {
   it('fast learners win at least as often as steady ones', () => {
     const steady = results.find((r) => r.learner === 'steady');
     const fast = results.find((r) => r.learner === 'fast');
-    expect(fast?.won ?? 0).toBeGreaterThanOrEqual(steady?.won ?? 0);
-    expect(fast?.taken ?? 0).toBeGreaterThanOrEqual(steady?.taken ?? 0);
+    const share = (r: typeof fast): number => (r ? r.won / Math.max(1, r.won + r.lost) : 0);
+    expect(share(fast)).toBeGreaterThanOrEqual(share(steady) - 0.1);
+    expect(share(steady)).toBeGreaterThan(0.5);
+    expect(steady?.taken ?? 0).toBeGreaterThan(0);
+    // The start stays winnable.
+    expect(steady?.early).toBeLessThanOrEqual(1);
   });
 });

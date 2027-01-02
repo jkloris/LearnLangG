@@ -61,7 +61,18 @@ export type CastleEvent =
   | { type: 'groupMoved'; group: number; to: string }
   | { type: 'groupsSplit'; group: number; soldiers: number }
   | { type: 'groupsJoined'; soldiers: number }
-  | { type: 'raidSpawned'; enemy: number; strength: number; eta: number | undefined }
+  | { type: 'raidSpawned'; enemy: number }
+  | { type: 'raidSighted'; enemy: number; strength: number; eta: number | undefined }
+  | { type: 'raidSplit'; enemy: number; strength: number }
+  | { type: 'raidTurned'; enemy: number }
+  | { type: 'plundered'; at: string; building: string; good?: string; amount?: number }
+  | { type: 'cartSent'; good: string; amount: number }
+  | { type: 'cartArrived'; good: string; amount: number }
+  | { type: 'cartBack'; good: string; amount: number }
+  | { type: 'cartRobbed'; good: string; amount: number }
+  | { type: 'rebuildStarted'; place: string; turns: number }
+  | { type: 'rebuildLost'; place: string }
+  | { type: 'rebuilt'; name: string; at: string }
   | { type: 'wallBattered'; at: string; state: number }
   | { type: 'raidTurnedBack'; enemy: number }
   | { type: 'raidBrokeIn'; enemy: number; at: string; viaGap: boolean; defended: boolean }
@@ -82,6 +93,7 @@ export type CastleEvent =
   | { type: 'battleOver'; kind: string; won: boolean }
   | { type: 'scouted'; place: string; ok: boolean }
   | { type: 'placeSeen'; place: string }
+  | { type: 'placeChanged'; place: string; was: PlaceKind }
   | { type: 'equipped'; group: number; kit: Kit }
   | { type: 'assaultStarted'; place: string }
   | {
@@ -133,6 +145,8 @@ export type CastleError =
   | 'notEmpty'
   | 'noMarket'
   | 'noRoad'
+  | 'noWay'
+  | 'notHeld'
   | 'notEnough'
   | 'besieged'
   | 'unknown';

@@ -702,6 +702,34 @@ export const castlePack: CastlePackInput = {
         en: 'According to the scouts, {n} raiders coming from the {dir} will stand before the town in {days}.',
       },
     },
+    raidVague: {
+      A2: {
+        de: 'Räuber kommen! Sie kommen aus dem {dir} oder aus dem {dir2}.',
+        en: 'Raiders are coming! They are coming from the {dir} or from the {dir2}.',
+      },
+      B1: {
+        de: 'Ein Händler hat Räuber gesehen. Sie kommen entweder aus dem {dir} oder aus dem {dir2}.',
+        en: 'A merchant has seen raiders. They are coming either from the {dir} or from the {dir2}.',
+      },
+      B2: {
+        de: 'Noch ist ungewiss, ob die Räuber, von denen man hört, aus dem {dir} oder aus dem {dir2} kommen.',
+        en: 'It is still uncertain whether the raiders one hears of are coming from the {dir} or from the {dir2}.',
+      },
+    },
+    raidRuin: {
+      A2: {
+        de: 'Aus dem {dir} kommen {n} Räuber. In {days} sind sie bei unseren Soldaten in der Ruine.',
+        en: '{n} raiders are coming from the {dir}. In {days} they reach our soldiers in the ruin.',
+      },
+      B1: {
+        de: 'Aus dem {dir} kommen {n} Räuber. Sie wollen in {days} unsere Soldaten in der Ruine angreifen.',
+        en: '{n} raiders are coming from the {dir}. In {days} they want to attack our soldiers in the ruin.',
+      },
+      B2: {
+        de: 'Den Spähern zufolge haben es {n} Räuber aus dem {dir} auf die Ruine abgesehen, die unsere Soldaten halten. In {days} sind sie dort.',
+        en: 'According to the scouts, {n} raiders from the {dir} have their eyes on the ruin our soldiers hold. In {days} they will be there.',
+      },
+    },
     letter: {
       A2: {
         de: 'Hier schreibt {lord}. Deine Mauer hat Lücken. Meine Männer kommen bald!',
@@ -853,6 +881,11 @@ export const castlePack: CastlePackInput = {
           plain: 'wir eroberten {castle}',
           en: 'we took {name}',
         },
+        rebuilt: {
+          after: 'bauten wir {castle} wieder auf',
+          plain: 'wir bauten {castle} wieder auf',
+          en: 'we rebuilt {name}',
+        },
         raid: {
           after: 'sahen Späher Räuber im {dir}',
           plain: 'Späher sahen Räuber im {dir}',
@@ -865,6 +898,7 @@ export const castlePack: CastlePackInput = {
     wallRepair: { stein: 2 },
     ladderCost: { holz: 6 },
     ramCost: { holz: 10, eisen: 4 },
+    rebuildCost: { holz: 12, stein: 12 },
     buildingRepair: { holz: 2, stein: 1 },
     victoryReward: { gold: 3, eisen: 2 },
     upgradeCost: [

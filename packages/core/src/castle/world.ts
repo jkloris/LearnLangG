@@ -87,6 +87,8 @@ export function lookAround(d: CastleDraft): void {
   for (const p of s.world.places) {
     if (!seen.has(p.at)) continue;
     if (!p.known) d.events.push({ type: 'placeSeen', place: p.id });
+    else if (p.known.kind !== p.kind)
+      d.events.push({ type: 'placeChanged', place: p.id, was: p.known.kind });
     p.known = { turn: s.turn, kind: p.kind, garrison: p.garrison, wall: p.wall };
   }
 }
@@ -108,11 +110,20 @@ export function levelAt(k: string): CastleLevel {
 
 const BASE: Readonly<Record<CastleLevel, number>> = { A2: 3, B1: 6, B2: 10 };
 
+/** What a castle or camp recruits up to: more with the distance and the turns. */
+export function fullGarrison(
+  c: CastleContent,
+  s: CastleState,
+  p: Pick<Place, 'kind' | 'at' | 'level'>,
+): number {
+  const [x, y] = coords(p.at);
+  const n = BASE[p.level] + Math.hypot(x, y) * 0.5 + 2 + s.turn * c.pack.balance.castleGrows;
+  return Math.max(3, Math.round(p.kind === 'camp' ? n * 0.6 : n));
+}
+
 function garrisonFor(d: CastleDraft, kind: PlaceKind, k: string, level: CastleLevel): number {
   if (kind !== 'castle' && kind !== 'camp') return 0;
-  const [x, y] = coords(k);
-  const n = BASE[level] + Math.hypot(x, y) * 0.5 + d.rng.int(0, 4);
-  return Math.max(3, Math.round(kind === 'camp' ? n * 0.6 : n));
+  return Math.max(3, fullGarrison(d.c, d.s, { kind, at: k, level }) + d.rng.int(-2, 3));
 }
 
 /** Puts a place on the map. */

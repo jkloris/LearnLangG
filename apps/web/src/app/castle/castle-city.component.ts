@@ -2,6 +2,7 @@ import { Component, computed, inject, input, signal } from '@angular/core';
 import {
   analysisOf,
   citiesByAge,
+  cartTurns,
   cityFood,
   cityOfPlot,
   deliveryCity,
@@ -145,6 +146,9 @@ const ASKS = [5, 10, 15, 20] as const;
         </p>
         <p class="muted small">
           Two sentences: you ask, and the other city answers with what it can send.
+          @if (giver()?.cart; as turns) {
+            No road joins them: a cart needs {{ turns }} turns and can be robbed.
+          }
           <app-castle-info id="sending" />
         </p>
       </details>
@@ -231,16 +235,19 @@ export class CastleCityComponent {
     }));
   });
 
-  /** Cities a road joins to this one, with what they could send. */
+  /** The other cities with what they could send; `cart`: turns it takes where no road leads. */
   readonly givers = computed(() => {
     const s = this.castle.state();
     if (!s) return [];
     const c = this.castle.content;
     const a = analysisOf(c, s);
     return citiesByAge(s)
-      .filter((x) => x.id !== this.id() && joined(c, s, x.id, this.id(), a))
+      .filter((x) => x.id !== this.id())
       .map((x) => ({
         id: x.id,
+        cart: joined(c, s, x.id, this.id(), a)
+          ? undefined
+          : (cartTurns(c, s, x.id, { city: this.id() }) ?? 0),
         name: cityName(this.castle, s, x.id),
         goods: c.storedGoods
           .map((g) => ({
@@ -250,7 +257,7 @@ export class CastleCityComponent {
           }))
           .filter((g) => g.have >= 2),
       }))
-      .filter((x) => x.goods.length > 0);
+      .filter((x) => x.goods.length > 0 && x.cart !== 0);
   });
   readonly giver = computed(
     () => this.givers().find((g) => g.id === this.from()) ?? this.givers()[0],

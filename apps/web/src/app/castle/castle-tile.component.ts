@@ -13,6 +13,7 @@ import {
   neighbour,
   plotsAt,
   powerOf,
+  sighted,
   soldiers,
   towerBonus,
   wearStep,
@@ -389,7 +390,7 @@ export class CastleTileComponent {
       (b) => working(b) && c.building(b.id)?.barracks,
     );
     const adjacent = new Set([k, ...[0, 1, 2, 3].map((d) => neighbour(k, d))]);
-    const foes = s.enemies.filter((e) => adjacent.has(e.at));
+    const foes = sighted(s).filter((e) => adjacent.has(e.at));
     const walled = isWalled(c, t);
     const groups = groupsAt(s, k).map((g) => this.groupInfo(s, a, k, g, walled, foes));
     const here = s.enemies.filter((e) => e.at === k);

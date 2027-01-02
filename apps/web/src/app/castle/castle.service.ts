@@ -13,6 +13,7 @@ import {
   type AnswerContext,
   type AnswerLog,
   type AttackTactic,
+  type CartGoal,
   type CastleAction,
   type CastleError,
   type CastleEvent,
@@ -89,6 +90,8 @@ const FIRSTS: Partial<Record<CastleEvent['type'], string>> = {
   battleQueued: 'army',
   siegeStarted: 'siege',
   placeSeen: 'world',
+  placeTaken: 'ruins',
+  plundered: 'raids',
   assaultStarted: 'assault',
   tokenGained: 'tokens',
 };
@@ -551,6 +554,37 @@ export class CastleService implements OnDestroy, CastleNames {
     if (this.act({ type: 'besiege', group, place }).ok) this.assault.set(place);
   }
 
+  /** One load by cart, to soldiers away from home or to a ruin they hold. */
+  async cart(from: string, good: string, amount: number, goal: CartGoal): Promise<void> {
+    await this.order(
+      'send',
+      { goods: { good, amount } },
+      `A cart with ${amount} ${goodName(this, good)}`,
+      (said) => ({ type: 'cart', from, good, amount, goal, said }),
+      'Say what you send. A small slip: the cart sets out a turn later. Raiders, castles and camps rob carts that pass right beside them.',
+    );
+  }
+
+  async rebuild(place: string): Promise<void> {
+    await this.order(
+      'rebuild',
+      {},
+      'Rebuild the ruin',
+      (said) => ({ type: 'rebuild', place, said }),
+      'Give the order in German. A small slip: it takes one turn more. Your soldiers must stay until it is done.',
+    );
+  }
+
+  /** Armies away from home that are out of food, or will be. */
+  armyWarnings(): string[] {
+    return (this.state()?.groups ?? [])
+      .filter((g) => !this.state()?.tiles[g.at] && (g.food === 0 || g.hungry !== undefined))
+      .map(
+        (g) =>
+          `An army of ${Object.values(g.units).reduce((n, x) => n + x, 0)} away from home has no food left: it fights worse and then loses soldiers. Send a cart or bring it home.`,
+      );
+  }
+
   /** Our sieges still waiting for this turn's order. */
   openAssaults(): string[] {
     return (this.state()?.assaults ?? []).filter((x) => !x.order).map((x) => x.place);
@@ -609,6 +643,7 @@ export class CastleService implements OnDestroy, CastleNames {
     if (
       this.actionsLeft() > 0 ||
       this.foodWarnings().length > 0 ||
+      this.armyWarnings().length > 0 ||
       this.openSieges().length > 0 ||
       this.openAssaults().length > 0
     )
@@ -631,6 +666,7 @@ export class CastleService implements OnDestroy, CastleNames {
     if (kinds.has('paused')) this.hints.first('refresh');
     if (kinds.has('cut')) this.hints.first('producers');
     if (kinds.has('starved')) this.hints.first('food');
+    if (r.state.groups.some((g) => g.food !== undefined)) this.hints.first('supplies');
     if ([...kinds].some((k) => k.startsWith('empty-'))) this.hints.first('wear');
     const lines = r.events
       .map((e) => describeCastleEvent(e, this, r.state))
@@ -665,7 +701,12 @@ export class CastleService implements OnDestroy, CastleNames {
     if (line) this.note(line.text, line.tone);
     const first = FIRSTS[e.type];
     if (first !== undefined) this.hints.first(first);
-    if (e.type === 'unlocked' || e.type === 'placeTaken' || e.type === 'cityClosed') {
+    if (
+      e.type === 'unlocked' ||
+      e.type === 'placeTaken' ||
+      e.type === 'rebuilt' ||
+      e.type === 'cityClosed'
+    ) {
       if (line) this.showToast(line.text);
     }
   }

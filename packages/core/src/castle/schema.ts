@@ -211,6 +211,7 @@ export const ORDER_KINDS = [
   ...ATTACK_TACTICS,
   'makeLadders',
   'makeRam',
+  'rebuild',
 ] as const;
 export type OrderKind = (typeof ORDER_KINDS)[number];
 
@@ -303,6 +304,10 @@ export const CastleTextsSchema = z.strictObject({
   numbers: z.record(LangCodeSchema, z.array(z.string().min(1)).min(31)),
   /** A raid's announcement, by level: {n} raiders, {dir}, {days}. */
   raid: LeveledSchema,
+  /** The same while they are far away: {dir} or {dir2}. */
+  raidVague: LeveledSchema,
+  /** Raiders on their way to our soldiers in a ruin. */
+  raidRuin: LeveledSchema,
   /** The rival lord's letter with a raid, by level. */
   letter: LeveledSchema,
   /** What the watch reports in a siege: on the approach, each plan at the wall, and a breach. */
@@ -330,7 +335,7 @@ export const CastleTextsSchema = z.strictObject({
     start: LocalizedSchema,
     quiet: LocalizedSchema,
     and: LocalizedSchema,
-    /** Keys: placed, placedMany, cityClosed, roadClosed, built, won, lost, taken, raid. */
+    /** Keys: placed, placedMany, cityClosed, roadClosed, built, won, lost, taken, rebuilt, raid. */
     phrases: z.record(z.string().min(1), ChroniclePhraseSchema),
   }),
 });
@@ -417,12 +422,39 @@ export const CastleBalanceSchema = z.strictObject({
   harvestSlip: z.number().int().nonnegative().default(2),
   /** Soldiers eat one food per this many each turn. */
   soldiersPerFood: z.number().int().positive().default(8),
-  /** A raid's size: base + tiles × perTile + up to spread − 1 more. */
+  /** A raid's size: base + tiles × perTile + turn × perTurn + up to spread − 1 more. */
   raidBase: z.number().int().nonnegative().default(4),
-  raidPerTile: z.number().nonnegative().default(0.4),
+  raidPerTile: z.number().nonnegative().default(0.25),
+  raidPerTurn: z.number().nonnegative().default(0.1),
   raidSpread: z.number().int().positive().default(3),
-  /** Raids set out about this many turns away. */
-  raidEta: z.number().int().positive().default(5),
+  /** Raids are first heard of about this many turns away. */
+  raidEta: z.number().int().positive().default(6),
+  /** Castles and camps this near to own land (in squares) send raids. */
+  raidFrom: z.number().int().positive().default(22),
+  /** A camp's raids are smaller by this factor. */
+  campRaid: z.number().positive().default(0.6),
+  /** How often a raid goes for soldiers in a ruin, if there are any. */
+  raidRuin: z.number().min(0).max(1).default(0.35),
+  /** Each turn on the way a group may split or turn aside, from this turn on. */
+  whims: z.number().min(0).max(1).default(0.12),
+  whimsFrom: z.number().int().positive().default(15),
+  /** What raiders take from a producer they wreck on their way. */
+  plunder: z.number().int().nonnegative().default(3),
+  /** Castles mend and recruit every so many turns. */
+  castleEvery: z.number().int().positive().default(4),
+  /** Soldiers a castle's full garrison grows by each turn. */
+  castleGrows: z.number().nonnegative().default(0.06),
+  /** An empty ruin is safe this long, then may be taken with this chance each turn. */
+  ruinSafe: z.number().int().nonnegative().default(8),
+  ruinTaken: z.number().min(0).max(1).default(0.05),
+  /** What carts must bring to rebuild a ruin, and how long it takes. */
+  rebuildCost: AmountsSchema.default({}),
+  rebuildTurns: z.number().int().positive().default(3),
+  /** Turns of food an army carries away from home, and how it suffers without. */
+  armyFood: z.number().int().positive().default(5),
+  hungryPower: z.number().min(0).max(1).default(0.75),
+  hungryLoss: z.number().min(0).max(1).default(0.12),
+  cartMovement: z.number().positive().default(4),
   /** Quiet turns when an older castle moves into the open world. */
   quietAfterMove: z.number().int().nonnegative().default(8),
   /** Siege equipment, made in a city of one's own. */

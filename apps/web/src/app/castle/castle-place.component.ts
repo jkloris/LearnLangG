@@ -1,11 +1,14 @@
 import { Component, computed, inject } from '@angular/core';
 import {
   assaultOn,
+  cartTurns,
   groupsAt,
   isStanding,
   placeAt,
+  rebuildLacks,
   soldiers,
   squares,
+  type CartGoal,
   type CastleState,
   type Place,
   type PlaceKind,
@@ -13,7 +16,17 @@ import {
 import { conceptLabel } from '../presentation';
 import { CastleInfoComponent } from './castle-guide.component';
 import { defendersText, placesNear } from './castle-svg';
-import { castleName, KIT_NAMES, PLACE_TEXT, TACTIC_NAMES, unitName } from './castle-text';
+import {
+  amounts,
+  castleName,
+  cityName,
+  goodName,
+  KIT_NAMES,
+  PLACE_TEXT,
+  TACTIC_NAMES,
+  turnsText,
+  unitName,
+} from './castle-text';
 import { CastleService } from './castle.service';
 import { CastleUi } from './castle-ui';
 
@@ -21,7 +34,7 @@ const ABOUT: Readonly<Record<PlaceKind, string>> = {
   castle: '',
   camp: 'Bandits live here. It has no wall: your army can storm it at once.',
   village: 'A neutral village. Its roads can join yours if the edges match.',
-  ruin: 'What is left of a castle. Your land can grow up to it if the edges match.',
+  ruin: 'What is left of a castle. Left empty, it may be taken by bandits or a new lord. Soldiers who hold it can rebuild it as a city of yours.',
 };
 
 /** The sheet for a square without a tile: a castle, village, ruin or camp, and our groups out there. */
@@ -71,9 +84,34 @@ const ABOUT: Readonly<Record<PlaceKind, string>> = {
             }
           }
         }
+        @if (v.ruin; as r) {
+          <p><b>Rebuild it:</b> {{ r.text }} <app-castle-info id="ruins" /></p>
+          <p class="row acts">
+            @if (r.ready) {
+              <button
+                type="button"
+                class="primary"
+                [class.noact]="castle.actionsLeft() <= 0"
+                (click)="castle.rebuild(r.id)"
+              >
+                Rebuild · 1 action
+              </button>
+            }
+            @for (x of r.carts; track x.good) {
+              <button
+                type="button"
+                [class.noact]="castle.actionsLeft() <= 0"
+                (click)="castle.cart(x.from, x.good, x.amount, { place: r.id })"
+              >
+                Send {{ x.text }} · 1 action
+              </button>
+            }
+          </p>
+        }
         @for (g of v.groups; track g.id) {
           <p>
-            <b>Group of {{ g.n }}</b> · {{ g.mix }}
+            <b>Group of {{ g.n }}</b> · {{ g.mix }} ·
+            <span [class.bad]="g.short">{{ g.food }}</span> <app-castle-info id="supplies" />
           </p>
           <p class="row acts">
             <button
@@ -92,6 +130,16 @@ const ABOUT: Readonly<Record<PlaceKind, string>> = {
             >
               Split
             </button>
+            @if (g.cart; as x) {
+              <button
+                type="button"
+                class="small"
+                [class.noact]="castle.actionsLeft() <= 0"
+                (click)="castle.cart(x.from, x.good, x.amount, { group: g.id })"
+              >
+                Send {{ x.text }} · 1 action
+              </button>
+            }
             @for (p of g.near; track p.id) {
               @if (p.siege) {
                 <button type="button" class="primary" (click)="castle.assault.set(p.id)">
@@ -122,6 +170,7 @@ const ABOUT: Readonly<Record<PlaceKind, string>> = {
 export class CastlePlaceComponent {
   readonly castle = inject(CastleService);
   readonly ui = inject(CastleUi);
+  private readonly bal = this.castle.content.pack.balance;
 
   readonly view = computed(() => {
     const s = this.castle.state();
@@ -136,6 +185,20 @@ export class CastlePlaceComponent {
         Object.entries(g.units)
           .map(([u, n]) => `${n} ${unitName(this.castle, u)}`)
           .join(', ') + (g.kit ?? []).map((kit) => `, with ${KIT_NAMES[kit]}`).join(''),
+      food:
+        g.hungry !== undefined
+          ? 'hungry: it fights worse'
+          : `food for ${turnsText(g.food ?? this.bal.armyFood)}`,
+      short: g.hungry !== undefined || (g.food ?? this.bal.armyFood) <= 1,
+      cart:
+        g.food === undefined && g.hungry === undefined
+          ? undefined
+          : this.load(
+              s,
+              this.castle.content.pack.food,
+              Math.ceil(soldiers(g.units) / this.bal.soldiersPerFood) * this.bal.armyFood,
+              { group: g.id },
+            ),
       near: placesNear(s, k, 2)
         .filter((x) => isStanding(x))
         .map((x) => ({
@@ -150,9 +213,58 @@ export class CastlePlaceComponent {
     return {
       title: p?.known ? castleName(this.castle, p.name) : 'Wilderness',
       place: p?.known ? this.placeInfo(s, p) : undefined,
+      ruin: p?.kind === 'ruin' && groups.length > 0 ? this.ruinInfo(s, p) : undefined,
       groups,
     };
   });
+
+  /** What the quickest city could send of the first of these goods it has. */
+  private load(s: CastleState, goods: readonly string[], want: number, goal: CartGoal) {
+    const c = this.castle.content;
+    for (const good of goods) {
+      const best = Object.values(s.cities)
+        .filter((x) => (x.goods[good] ?? 0) >= 2)
+        .map((x) => ({
+          from: x.id,
+          amount: Math.max(2, Math.min(20, want, x.goods[good] ?? 0)),
+          turns: cartTurns(c, s, x.id, goal) ?? Infinity,
+        }))
+        .filter((x) => x.turns < Infinity)
+        .sort((x, y) => y.amount - x.amount || x.turns - y.turns)[0];
+      if (!best) continue;
+      return {
+        ...best,
+        good,
+        text: `${best.amount} ${goodName(this.castle, good)} from ${cityName(this.castle, s, best.from)} (${turnsText(best.turns)})`,
+      };
+    }
+    return undefined;
+  }
+
+  private ruinInfo(s: CastleState, p: Place) {
+    const lacks = rebuildLacks(this.castle.content, p);
+    const ready = Object.keys(lacks).length === 0;
+    const store = amounts(this.castle, p.store ?? {});
+    const coming = s.carts.filter((x) => x.to === p.at && x.group === undefined);
+    for (const x of coming) lacks[x.good] = (lacks[x.good] ?? 0) - x.amount;
+    return {
+      id: p.id,
+      ready: ready && p.work === undefined,
+      text:
+        p.work !== undefined
+          ? `work goes on, ready in ${turnsText(p.work)}. Your soldiers must stay.`
+          : ready
+            ? `everything is here. It takes ${turnsText(this.bal.rebuildTurns)}, and your soldiers must stay.`
+            : `it needs ${amounts(this.castle, this.bal.rebuildCost)}, brought by cart. Here: ${store}${coming.length > 0 ? `; on the way: ${coming.map((x) => `${x.amount} ${goodName(this.castle, x.good)}`).join(', ')}` : ''}.`,
+      carts:
+        p.work !== undefined
+          ? []
+          : Object.entries(lacks)
+              .filter(([, n]) => n > 0)
+              .map(([good, n]) => this.load(s, [good], n, { place: p.id }))
+              .filter((x) => x !== undefined),
+    };
+  }
 
   private canScout(s: CastleState, p: Place): boolean {
     return (

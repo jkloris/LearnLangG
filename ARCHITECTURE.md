@@ -815,6 +815,16 @@ saves written by the first version.
 - **Attacking mirrors defending** (`assault.ts`). `state.assaults` holds the phase and what
   the garrison is doing; the army is whoever stands on the besieging square. The castle's
   level picks the German of its orders and reports, and nothing is locked by grammar.
+- **Raids set out from places** (`raids.ts`). `enemy.vague` marks raiders nobody has seen
+  yet: the app gets them only through `sighted` and shows two directions, never a position.
+  `raidSize` reads the turn and the land, never the army, so training soldiers is no
+  mistake.
+- **Supplies** (`economy.ts`, `carts.ts`). An army eats from a city only on own land;
+  elsewhere `group.food` counts down. A cart is a unit of its own on the grid, used
+  wherever no road joins two points, and `cartTurns` is the same walk the cart makes.
+- **Ruins change hands unseen** (`ruins.ts`). `livePlaces` changes the place but not its
+  `known`, so the player finds out by looking. A rebuilt ruin becomes an ordinary tile and
+  leaves `places`; from then on no rule treats it specially.
 - **The old save is kept.** `parseCastleSave` moves a save with the separate rival map onto
   the grid (`openWorld`) and says so; the app first stores the original in the slot
   `castle-before-world`.

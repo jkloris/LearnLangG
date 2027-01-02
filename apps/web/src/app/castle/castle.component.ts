@@ -4,6 +4,7 @@ import {
   citiesByAge,
   currentEra,
   etaOf,
+  sighted,
   siegeOf,
   storageOf,
   wearStep,
@@ -26,7 +27,7 @@ import { CastlePlaceComponent } from './castle-place.component';
 import { CASTLE_LEARNER, CastleQuizComponent } from './castle-quiz.component';
 import { CastleService } from './castle.service';
 import { isCut } from './castle-svg';
-import { goodName, turnsText } from './castle-text';
+import { goodName, sidesText, turnsText } from './castle-text';
 import { CastleSiegeComponent } from './castle-siege.component';
 import { CastleTileComponent } from './castle-tile.component';
 import { CastleUi, type CastlePanel } from './castle-ui';
@@ -364,7 +365,7 @@ export class CastleComponent implements OnDestroy {
   readonly raidEta = computed(() => {
     const s = this.castle.state();
     if (!s) return undefined;
-    const etas = s.enemies
+    const etas = sighted(s)
       .filter((e) => !siegeOf(s, e.id))
       .map((e) => etaOf(this.castle.content, s, e))
       .filter((x) => x !== undefined);
@@ -376,6 +377,8 @@ export class CastleComponent implements OnDestroy {
     const s = this.castle.state();
     if (s && s.sieges.length > 0) return 'Under siege';
     if (eta !== undefined) return eta === 1 ? 'Raid at End turn' : `Raid in ${turnsText(eta)}`;
+    const far = s?.enemies.find((e) => e.vague)?.vague;
+    if (far) return `Raiders: ${sidesText(far)}`;
     return s && s.enemies.length > 0 ? 'Raiders can’t reach you' : 'No raid';
   });
 

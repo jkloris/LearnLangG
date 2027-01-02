@@ -67,7 +67,7 @@ export const HANDBOOK: readonly HelpEntry[] = [
   {
     id: 'sending',
     title: 'Goods between cities',
-    text: 'A city can ask another one for goods if a road joins them (Kingdom tab). You say both sentences: the request, and the answer with what it sends. It uses one action.',
+    text: 'A city can ask another one for goods (Kingdom tab). Along a road they arrive at once; without one a cart crosses the land, slowly, and raiders can rob it. You say both sentences: the request, and the answer with what it sends. It uses one action.',
   },
   {
     id: 'refresh',
@@ -82,7 +82,7 @@ export const HANDBOOK: readonly HelpEntry[] = [
   {
     id: 'raids',
     title: 'Raids',
-    text: 'Raiders set out towards a city and show a countdown. The target city is shaded red, the star marks where they will get in, and the arrow shows their next move. Close gaps, repair walls and keep soldiers in the city before they arrive.',
+    text: 'Raiders set out from castles and bandit camps, later in up to three groups. They grow with the turns and with your land. At first you only hear of two possible directions; a few squares away from your land or soldiers they are seen: how many they are, their countdown, their target (shaded red), where they will get in (the star) and their next move (the arrow). On the way they may split or turn towards another city, and they wreck producers they pass outside the walls. Close gaps, repair walls and keep soldiers in the city before they arrive. A raid steals and damages, but never takes a city.',
   },
   {
     id: 'siege',
@@ -118,6 +118,16 @@ export const HANDBOOK: readonly HelpEntry[] = [
     id: 'assault',
     title: 'Besieging a castle',
     text: 'Move a group beside a castle or camp and besiege it. Each turn you give one order in the German of that castle; it needs no action. First advance to the wall. There, read what the defenders are doing: shoot while their archers stand on the wall, climb while they are mending or tired, starve them when food is short. A ram or axes open the wall, unless it is being mended. Then storm the breach. Ladders and a ram are built in your cities before you leave; a ram makes the group slower. You can withdraw at any time. A taken castle brings goods and a reward and becomes a ruin.',
+  },
+  {
+    id: 'ruins',
+    title: 'Ruins',
+    text: 'A taken castle is a ruin. Left empty, and with none of your land within 2 squares, it may be taken by bandits or a new lord; you learn of it only when you see it again. Soldiers in a ruin hold it: raiders may attack them there, and the old walls give cover. To make it a city of yours, send wood and stone by cart, then give the order in German. The work takes some turns and is lost if your soldiers leave. After that it is a city like any other, and your land can grow from there.',
+  },
+  {
+    id: 'supplies',
+    title: 'Food for the army',
+    text: 'On your land soldiers eat from the closest city. Away from it they carry food for 5 turns; in a ruin they also eat what carts brought there. Without food they fight worse, and from the second turn on some leave. Coming home fills them up. A cart brings food to them: it is fast on roads and slow in the wild, and it is robbed if it passes right beside raiders, a castle or a camp with none of your soldiers near.',
   },
   {
     id: 'german',

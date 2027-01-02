@@ -15,8 +15,9 @@ export const DIRS: readonly (readonly [number, number])[] = [
 export const opposite = (d: number): number => (d + 2) % 4;
 export const key = (x: number, y: number): string => `${x},${y}`;
 export function coords(k: string): [number, number] {
-  const [x, y] = k.split(',').map(Number);
-  return [x ?? 0, y ?? 0];
+  // Not split and map: path searches call this thousands of times a turn.
+  const i = k.indexOf(',');
+  return [Number(k.slice(0, i)), Number(k.slice(i + 1))];
 }
 export function neighbour(k: string, d: number): string {
   const [x, y] = coords(k);

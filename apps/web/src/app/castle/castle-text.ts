@@ -136,6 +136,12 @@ export const TACTIC_NAMES: Readonly<Record<DefenceTactic | AttackTactic | 'stand
   stand: 'Hold position',
 };
 
+export const SIDE_TEXT = ['north', 'east', 'south', 'west'] as const;
+
+/** "north or east" */
+export const sidesText = (sides: readonly number[]): string =>
+  sides.map((i) => SIDE_TEXT[i] ?? '').join(' or ');
+
 export const PLACE_TEXT = {
   castle: 'castle',
   village: 'village',
@@ -185,6 +191,8 @@ const ERRORS: Readonly<Record<CastleError, string>> = {
   notEmpty: 'there is still something to dig here',
   noMarket: 'that needs a working market in this city',
   noRoad: 'no road joins these cities',
+  noWay: 'no cart can get there',
+  notHeld: 'your soldiers must stand in the ruin',
   notEnough: 'not enough of it there',
   besieged: 'raiders besiege this place: give the siege’s order instead',
   unknown: 'something went wrong',
@@ -218,6 +226,7 @@ const ORDERS: Readonly<Record<string, string>> = {
   goods: 'The cart with goods',
   makeLadders: 'The ladders',
   makeRam: 'The ram',
+  rebuild: 'The rebuilding',
 };
 
 /** A line for the news, or nothing for events not worth one. */
@@ -334,10 +343,48 @@ export function describeCastleEvent(
     case 'groupsJoined':
       return { text: `Groups joined: ${e.soldiers} soldiers`, tone: 'info' };
     case 'raidSpawned':
+      return { text: 'Raiders are on their way, still far off (report in the Log)', tone: 'bad' };
+    case 'raidSighted':
       return {
-        text: `${e.strength} raiders set out${e.eta !== undefined ? `: about ${turnsText(e.eta)} away` : ''}`,
+        text: `${e.strength} raiders in sight${e.eta !== undefined ? `: about ${turnsText(e.eta)} away` : ''}`,
         tone: 'bad',
       };
+    case 'raidSplit':
+      return { text: `The raiders split: ${e.strength} of them go for another city`, tone: 'bad' };
+    case 'raidTurned':
+      return { text: 'The raiders change direction: look at the map', tone: 'bad' };
+    case 'plundered':
+      return {
+        text: `Raiders wreck ${buildingName(n, e.building)} outside the walls${e.good !== undefined ? ` and take ${e.amount ?? 0} ${goodName(n, e.good)}` : ''}`,
+        tone: 'bad',
+      };
+    case 'cartSent':
+      return { text: `A cart with ${e.amount} ${goodName(n, e.good)} sets out`, tone: 'info' };
+    case 'cartArrived':
+      return { text: `The cart with ${e.amount} ${goodName(n, e.good)} has arrived`, tone: 'good' };
+    case 'cartBack':
+      return { text: `The cart with ${e.amount} ${goodName(n, e.good)} is back`, tone: 'info' };
+    case 'cartRobbed':
+      return { text: `A cart with ${e.amount} ${goodName(n, e.good)} was robbed`, tone: 'bad' };
+    case 'rebuildStarted':
+      return {
+        text: `Work begins at ${placeText(n, s, e.place)}: ${turnsText(e.turns)}, if your soldiers stay`,
+        tone: 'good',
+      };
+    case 'rebuildLost':
+      return {
+        text: `Nobody guards ${placeText(n, s, e.place)}: the work there is lost`,
+        tone: 'bad',
+      };
+    case 'rebuilt':
+      return { text: `${castleName(n, e.name)} is rebuilt: a city of yours`, tone: 'good' };
+    case 'placeChanged': {
+      const now = s.world.places.find((x) => x.id === e.place);
+      return {
+        text: `${placeText(n, s, e.place)} has changed: now a ${now ? PLACE_TEXT[now.kind] : 'ruin'}`,
+        tone: 'bad',
+      };
+    }
     case 'wallBattered':
       return { text: `Raiders batter a wall: now ${wallText(e.state)}`, tone: 'bad' };
     case 'raidTurnedBack':
@@ -468,6 +515,8 @@ export function flowText(f: Flow, n: CastleNames, s: CastleState): Line {
       return { text: `Soldiers ate ${amount} ${g}${city}`, tone: 'info' };
     case 'hungry':
       return { text: `Not enough food: ${amount} of ${count} missing`, tone: 'bad' };
+    case 'deserted':
+      return { text: `${amount} hungry soldiers left the army`, tone: 'bad' };
     case 'lost':
       return { text: `Storage full${city}: ${amount} ${g} lost`, tone: 'bad' };
     default:

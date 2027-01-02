@@ -401,6 +401,24 @@ export const assaultOrders: OrderInput[] = [
     'We need a ram so that we can break the gate.',
     ['könnt', 'ein'],
   ),
+  order('rebuild', 'A2', 'Baut die alte Burg wieder auf!', 'Rebuild the old castle!', [
+    'Bauen',
+    'der',
+  ]),
+  order(
+    'rebuild',
+    'B1',
+    'Baut neben dem Turm eine neue Mauer und räumt den Hof auf!',
+    'Build a new wall beside the tower and clear up the courtyard!',
+    ['den', 'räumen'],
+  ),
+  order(
+    'rebuild',
+    'B2',
+    'Wir bauen die Burg wieder auf, damit hier bald Menschen leben können.',
+    'We are rebuilding the castle so that people can soon live here.',
+    ['kann', 'baut'],
+  ),
 ];
 
 /** What the scouts report during our siege. */

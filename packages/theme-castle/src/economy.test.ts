@@ -330,7 +330,10 @@ describe('sending goods', () => {
     expect(errorOf(s, send('ok', 11))).toBe('notEnough');
     const cut = copy(s);
     delete cut.tiles['2,0'];
-    expect(errorOf(cut, send('ok'))).toBe('noRoad');
+    // No road: a cart crosses the land, and arrives some turns later.
+    const sent = act(cut, send('ok'));
+    expect(sent.carts).toHaveLength(1);
+    expect(sent.cities[other]?.goods.brot ?? 0).toBe(0);
   });
 
   it('asks and answers with the amount in words', () => {
