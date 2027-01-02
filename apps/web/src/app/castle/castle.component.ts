@@ -1,5 +1,5 @@
 import { Component, computed, inject, type OnDestroy } from '@angular/core';
-import { analysisOf, citiesByAge, currentEra, etaOf, storageOf } from '@sprachzoo/core';
+import { analysisOf, citiesByAge, currentEra, etaOf, storageOf, wearStep } from '@sprachzoo/core';
 import { Fullscreen } from '../fullscreen';
 import { GameToggleComponent } from '../game-toggle.component';
 import { SaveFiles } from '../save-files.service';
@@ -319,7 +319,7 @@ export class CastleComponent implements OnDestroy {
           warn: delta < 0 && value + delta < 0,
           title:
             g.id === 'gold'
-              ? 'Gold, from roads, markets and trade'
+              ? 'Gold, from finished roads and the market'
               : 'Knowledge, from monasteries; buys tokens (Now tab)',
         };
       });
@@ -350,6 +350,11 @@ export class CastleComponent implements OnDestroy {
     const a = analysisOf(c, s);
     return (
       this.goods().some((g) => g.warn) ||
+      this.castle.foodWarnings().length > 0 ||
+      Object.values(s.tiles).some(
+        (t) =>
+          wearStep(c, t) === 3 && Object.values(t.buildings).some((b) => c.building(b.id)?.make),
+      ) ||
       Object.values(s.harvest).some((h) => h.open && h.refresh <= s.turn) ||
       Object.keys(s.tiles).some((k) => isCut(c, s, k, a))
     );

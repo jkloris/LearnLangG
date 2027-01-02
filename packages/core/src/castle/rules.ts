@@ -26,21 +26,36 @@ import {
   type CastleLevel,
   type SaidAs,
 } from './draft.js';
-import { income } from './economy.js';
+import { eats, income } from './economy.js';
+import { lotPrice, marketLevel } from './market.js';
 import {
   analysisOf,
   citiesAt,
+  cityOfPlot,
   connections,
+  deliveryCity,
+  exhausted,
   featureOfCity,
   homeCity,
+  joined,
+  levelOf,
   liftBlock,
   nearestCity,
   plotsAt,
+  running,
+  spotOf,
   syncCities,
   working,
 } from './map.js';
 import type { Building, Era } from './schema.js';
-import { emptyNotes, type CastleState, type DelayedOrder, type HandTile } from './state.js';
+import {
+  emptyNotes,
+  type CastleState,
+  type DelayedOrder,
+  type HandTile,
+  type PlacedBuilding,
+  type TileState,
+} from './state.js';
 import { chronicleEntry } from './texts.js';
 import {
   deadSpots,
@@ -75,6 +90,25 @@ export type CastleAction =
   | { type: 'lift'; at: string }
   | { type: 'build'; at: string; plot: string; building: string; said: SaidAs }
   | { type: 'repair'; at: string; plot: string; said: SaidAs }
+  | { type: 'upgrade'; at: string; plot: string; said: SaidAs }
+  /** Pauses a building or sets it to work again (no action). */
+  | { type: 'pause'; at: string; plot: string; off: boolean }
+  /** The one building its city keeps going without food (no action). */
+  | { type: 'vital'; at: string; plot: string }
+  /** Takes down a quarry or mine whose land is empty (no action). */
+  | { type: 'clear'; at: string; plot: string }
+  | { type: 'plough'; at: string; said: SaidAs }
+  /** One lot sold or bought at a city's market (no action). */
+  | { type: 'trade'; city: string; good: string; sell: boolean }
+  /** Goods from one city to another along a road. */
+  | {
+      type: 'sendGoods';
+      from: string;
+      to: string;
+      good: string;
+      amount: number;
+      said: SaidAs;
+    }
   | { type: 'wall'; at: string; said: SaidAs }
   | { type: 'recruit'; at: string; unit: string; said: SaidAs }
   | { type: 'role'; city: string; role: string; said: SaidAs }
@@ -184,6 +218,28 @@ export const nextEra = (c: CastleContent, s: CastleState): Era | undefined => c.
 export const currentEra = (c: CastleContent, s: CastleState): Era | undefined =>
   s.era > 0 ? c.pack.eras[s.era - 1] : undefined;
 
+/**
+ * Whether a building may stand on a plot: city buildings in cities, producers
+ * on their land, and workshops also where stone or iron ran out.
+ */
+export function standsOn(
+  c: CastleContent,
+  b: Building,
+  t: TileState,
+  plot: 'city' | 'land',
+): boolean {
+  if (b.on !== 'city') return plot === 'land' && b.on === t.land && !exhausted(c, t);
+  return plot === 'city' || (b.process !== undefined && exhausted(c, t));
+}
+
+/** What a building's next level costs, if it has one. */
+export function levelCost(
+  c: CastleContent,
+  placed: PlacedBuilding,
+): Readonly<Record<string, number>> | undefined {
+  return c.building(placed.id)?.keep ? undefined : c.pack.balance.upgradeCost[levelOf(placed) - 1];
+}
+
 /** Whether a city can pay a cost (treasury goods from the treasury). */
 export function canAfford(
   c: CastleContent,
@@ -245,6 +301,7 @@ export function createCastleState(c: CastleContent, ctx: CastleContext, seed: nu
     nextId: 1,
     harvest: {},
     unlocked: [],
+    market: {},
     rival: { castles: {} },
     notes: emptyNotes(),
     chronicle: [],
@@ -398,9 +455,9 @@ function barracksCity(d: CastleDraft, at: string): string | undefined {
   const a = analysisOf(c, s);
   for (const plot of plotsAt(c, s, at, a)) {
     const b = t.buildings[plot.id];
-    if (b && working(b) && c.building(b.id)?.barracks) {
-      return homeCity(c, s, at, plot, a) ?? citiesAt(c, s, at, a)[0]?.id ?? '';
-    }
+    if (!b || !c.building(b.id)?.barracks) continue;
+    const city = homeCity(c, s, at, plot, a) ?? citiesAt(c, s, at, a)[0]?.id ?? '';
+    if (running(s, city, { at, plot, building: b })) return city;
   }
   return undefined;
 }
@@ -435,6 +492,17 @@ function finishOrder(d: CastleDraft, o: DelayedOrder): void {
       d.events.push({ type: 'delayedDone', order: 'recruit' });
       return;
     }
+    case 'upgrade': {
+      const b = s.tiles[o.at]?.buildings[o.plot];
+      if (b) b.level = levelOf(b) + 1;
+      d.events.push({ type: 'delayedDone', order: 'upgrade', ...(b ? { building: b.id } : {}) });
+      return;
+    }
+    case 'goods':
+      // The city may have joined another one meanwhile: then the keep gets them.
+      addGood(c, s, s.cities[o.to] ? o.to : keepCityId(c, s), o.good, o.amount);
+      d.events.push({ type: 'delayedDone', order: 'goods' });
+      return;
     case 'role': {
       const city = s.cities[o.city];
       if (city) city.role = o.role;
@@ -555,8 +623,7 @@ function apply(d: CastleDraft, action: CastleAction): void {
       if (!plot.active || t.buildings[plot.id]) fail('notFree');
       const b = c.building(action.building);
       if (!b || b.keep) fail('unknown');
-      if (b.on === 'city' ? plot.kind !== 'city' : plot.kind !== 'land' || b.on !== t.land)
-        fail('wrongLand');
+      if (!standsOn(c, b, t, plot.kind)) fail('wrongLand');
       if (!buildingUnlocked(c, s, ctx, b)) fail('locked');
       const city = homeCity(c, s, action.at, plot, analysisOf(c, s));
       if (!canAfford(c, s, city, b.cost)) fail('cannotAfford');
@@ -599,6 +666,130 @@ function apply(d: CastleDraft, action: CastleAction): void {
       } else {
         s.delayed.push({ kind: 'repair', at: action.at, plot: plot.id });
         d.events.push({ type: 'delayed', order: 'repair' });
+      }
+      return;
+    }
+    case 'upgrade': {
+      const { t, plot } = plotOf(d, action.at, action.plot);
+      const placed = t.buildings[plot.id];
+      if (!placed || !working(placed)) fail('illegal');
+      const cost = levelCost(c, placed);
+      if (!cost) fail('topLevel');
+      if (s.delayed.some((o) => o.kind === 'upgrade' && o.at === action.at && o.plot === plot.id))
+        fail('busy');
+      const city = homeCity(c, s, action.at, plot, analysisOf(c, s));
+      if (!canAfford(c, s, city, cost)) fail('cannotAfford');
+      needAction(d);
+      if (action.said === 'major') {
+        d.events.push({ type: 'misunderstood', order: 'upgrade' });
+        return;
+      }
+      spend(d);
+      pay(c, s, city, cost);
+      if (action.said === 'ok') {
+        placed.level = levelOf(placed) + 1;
+        d.events.push({
+          type: 'upgraded',
+          at: action.at,
+          building: placed.id,
+          level: placed.level,
+        });
+      } else {
+        s.delayed.push({ kind: 'upgrade', at: action.at, plot: plot.id });
+        d.events.push({ type: 'delayed', order: 'upgrade' });
+      }
+      return;
+    }
+    case 'pause': {
+      const { t, plot } = plotOf(d, action.at, action.plot);
+      const placed = t.buildings[plot.id];
+      const b = placed && c.building(placed.id);
+      if (!b || !eats(b)) fail('illegal');
+      if (action.off) placed.off = true;
+      else delete placed.off;
+      d.events.push({ type: 'paused', building: b.id, off: action.off });
+      return;
+    }
+    case 'vital': {
+      const { t, plot } = plotOf(d, action.at, action.plot);
+      const placed = t.buildings[plot.id];
+      const b = placed && c.building(placed.id);
+      if (!b || !eats(b)) fail('illegal');
+      const a = analysisOf(c, s);
+      const city =
+        plot.kind === 'city' ? cityOfPlot(s, a, plot) : deliveryCity(c, s, action.at, placed, a);
+      const home = city === undefined ? undefined : s.cities[city];
+      if (!home) fail('noCity');
+      home.vital = spotOf(action.at, plot.id);
+      if (home.hungry !== undefined) home.hungry = home.vital;
+      return;
+    }
+    case 'clear': {
+      const { t, plot } = plotOf(d, action.at, action.plot);
+      const placed = t.buildings[plot.id];
+      if (!placed || !c.building(placed.id)?.make || !exhausted(c, t)) fail('notEmpty');
+      dropKey(t.buildings, plot.id);
+      s.delayed = s.delayed.filter(
+        (o) => !('plot' in o && o.at === action.at && o.plot === plot.id),
+      );
+      d.events.push({ type: 'cleared', building: placed.id });
+      return;
+    }
+    case 'plough': {
+      const t = s.tiles[action.at];
+      if (!t?.wear || c.land(t.land)?.wear?.kind !== 'plough') fail('notDue');
+      if (action.said === 'major') {
+        d.events.push({ type: 'misunderstood', order: 'plough' });
+        return;
+      }
+      delete t.wear;
+      d.events.push({ type: 'ploughed', at: action.at });
+      return;
+    }
+    case 'trade': {
+      const a = analysisOf(c, s);
+      const city = s.cities[action.city];
+      if (!city || marketLevel(c, s, action.city, a) === 0) fail('noMarket');
+      const gold = lotPrice(c, s, action.city, action.good, action.sell, a);
+      if (gold === undefined || gold <= 0) fail('noMarket');
+      const lot = bal.marketLot;
+      const have = city.goods[action.good] ?? 0;
+      if (action.sell ? have < lot : (s.treasury.gold ?? 0) < gold) fail('notEnough');
+      city.goods[action.good] = have + (action.sell ? -lot : lot);
+      s.treasury.gold = (s.treasury.gold ?? 0) + (action.sell ? gold : -gold);
+      const moved = (s.market[action.good] ?? 0) + (action.sell ? 1 : -1);
+      if (moved === 0) dropKey(s.market, action.good);
+      else s.market[action.good] = moved;
+      d.events.push({
+        type: 'traded',
+        good: action.good,
+        amount: lot,
+        gold,
+        sold: action.sell,
+      });
+      return;
+    }
+    case 'sendGoods': {
+      const { from, to, good, amount } = action;
+      const a = analysisOf(c, s);
+      const store = s.cities[from]?.goods;
+      if (!store || !s.cities[to]) fail('noCity');
+      if (!joined(c, s, from, to, a)) fail('noRoad');
+      if (c.isTreasury(good) || !Number.isInteger(amount) || amount < 2) fail('illegal');
+      if ((store[good] ?? 0) < amount) fail('notEnough');
+      needAction(d);
+      if (action.said === 'major') {
+        d.events.push({ type: 'misunderstood', order: 'send' });
+        return;
+      }
+      spend(d);
+      store[good] = (store[good] ?? 0) - amount;
+      if (action.said === 'ok') {
+        addGood(c, s, to, good, amount);
+        d.events.push({ type: 'goodsSent', from, to, good, amount });
+      } else {
+        s.delayed.push({ kind: 'goods', to, good, amount });
+        d.events.push({ type: 'delayed', order: 'send' });
       }
       return;
     }

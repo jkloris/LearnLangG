@@ -6,6 +6,7 @@ export * from './map.js';
 export * from './draft.js';
 export * from './army.js';
 export * from './economy.js';
+export * from './market.js';
 export * from './texts.js';
 export * from './rules.js';
 export * from './save.js';

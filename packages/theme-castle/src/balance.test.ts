@@ -5,6 +5,7 @@ import {
   applyCastleAction,
   buildingUnlocked,
   canAfford,
+  cityFood,
   candidates,
   createCastleState,
   homeCity,
@@ -12,6 +13,7 @@ import {
   plotsAt,
   renderTarget,
   soldiers,
+  wearStep,
   type CastleAction,
   type CastleContext,
   type CastleState,
@@ -64,11 +66,14 @@ interface Stats {
   lost: number;
   taken: number;
   gold: number;
+  /** Cities that had no food, summed over the turns. */
+  hungry: number;
+  levels: number;
 }
 
 function play(learner: Learner, turns: number, seed: number): Stats {
   let s = createCastleState(content, ctxFor(learner, 1), seed);
-  const stats = { won: 0, lost: 0, taken: 0 };
+  const stats = { won: 0, lost: 0, taken: 0, hungry: 0 };
   const tryAct = (action: CastleAction): boolean => {
     const r = applyCastleAction(content, s, action, ctxFor(learner, s.turn));
     if (!r.ok) return false;
@@ -108,6 +113,11 @@ function play(learner: Learner, turns: number, seed: number): Stats {
         tryAct({ type: 'recruit', at: k, unit: u, said: learner.said });
     }
     for (const land of Object.keys(s.harvest)) tryAct({ type: 'refresh', land, said: 'ok' });
+    keepHouse(
+      () => s,
+      (a) => tryAct(a),
+      learner.said,
+    );
     for (const k of Object.keys(s.tiles)) {
       if (actionsLeft(content, s) <= 0) break;
       tryAct({ type: 'harvest', at: k, said: 'ok' });
@@ -118,6 +128,7 @@ function play(learner: Learner, turns: number, seed: number): Stats {
       for (const c of content.pack.rival.castles)
         if (tryAct({ type: 'send', castle: c.id, group: big.id })) break;
     tryAct({ type: 'endTurn' });
+    stats.hungry += Object.values(s.cities).filter((x) => x.hungry !== undefined).length;
     for (let i = 0; i < 20 && s.battle; i++) {
       if (!s.battle.result) tryAct({ type: 'battleFinish' });
       tryAct({ type: 'battleClose' });
@@ -130,8 +141,45 @@ function play(learner: Learner, turns: number, seed: number): Stats {
     buildings: Object.values(s.tiles).reduce((n, t) => n + Object.keys(t.buildings).length, 0),
     soldiers: s.groups.reduce((n, g) => n + soldiers(g.units), 0),
     gold: s.treasury.gold ?? 0,
+    levels: Object.values(s.tiles).reduce(
+      (n, t) => n + Object.values(t.buildings).reduce((m, b) => m + (b.level ?? 1) - 1, 0),
+      0,
+    ),
     ...stats,
   };
+}
+
+/** Ploughs, trades surplus, upgrades, and pauses what a hungry city can't feed. */
+function keepHouse(
+  current: () => CastleState,
+  tryAct: (a: CastleAction) => boolean,
+  said: 'ok' | 'minor',
+): void {
+  for (const [at, t] of Object.entries(current().tiles)) {
+    if (wearStep(content, t) === 3) {
+      tryAct({ type: 'plough', at, said: 'ok' });
+      for (const plot of Object.keys(t.buildings)) tryAct({ type: 'clear', at, plot });
+    }
+    for (const plot of Object.keys(t.buildings)) tryAct({ type: 'pause', at, plot, off: false });
+  }
+  for (const f of cityFood(content, current())) {
+    const extra = f.eaters.filter((x) => x.spot !== f.vital).reverse();
+    for (const x of extra) {
+      const now = cityFood(content, current()).find((y) => y.city === f.city);
+      if (!now || now.have >= now.need) break;
+      const [at, plot] = x.spot.split('|');
+      if (at !== undefined && plot !== undefined) tryAct({ type: 'pause', at, plot, off: true });
+    }
+  }
+  for (const city of Object.values(current().cities)) {
+    for (const [good, n] of Object.entries(city.goods)) {
+      if (n >= 25) tryAct({ type: 'trade', city: city.id, good, sell: true });
+    }
+  }
+  if (current().turn % 3 !== 0) return;
+  for (const [at, t] of Object.entries(current().tiles))
+    for (const plot of Object.keys(t.buildings))
+      if (tryAct({ type: 'upgrade', at, plot, said })) return;
 }
 
 function ctxFor(learner: Learner, turn: number): CastleContext {

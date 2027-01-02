@@ -18,6 +18,12 @@ export const PlacedBuildingSchema = z.strictObject({
   damaged: z.boolean().optional(),
   /** A producer's chosen city (a city id); otherwise the closest connected one. */
   route: IdSchema.optional(),
+  /** Level 2 or 3; the first is not written. */
+  level: z.number().int().min(2).max(3).optional(),
+  /** Paused by the player: it neither works nor eats. */
+  off: z.boolean().optional(),
+  /** The forest is used up: the producer waits until half of it is back. */
+  rest: z.boolean().optional(),
 });
 export type PlacedBuilding = z.infer<typeof PlacedBuildingSchema>;
 
@@ -29,6 +35,8 @@ export const TileStateSchema = z.strictObject({
   wall: z.number().int().min(0).max(3),
   /** Buildings by plot id. */
   buildings: z.record(IdSchema, PlacedBuildingSchema),
+  /** How far the land is used up, of its `wear.stock`. */
+  wear: z.number().int().nonnegative().optional(),
 });
 export type TileState = z.infer<typeof TileStateSchema>;
 
@@ -45,6 +53,10 @@ export const CitySchema = z.strictObject({
   founded: z.number().int().nonnegative(),
   goods: AmountsSchema,
   role: IdSchema.optional(),
+  /** The building ("x,y|plot") that works on when there is no food, as marked by the player. */
+  vital: IdSchema.optional(),
+  /** Without food since the last income: only this building works. */
+  hungry: IdSchema.optional(),
 });
 export type City = z.infer<typeof CitySchema>;
 
@@ -77,6 +89,13 @@ export const DelayedOrderSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('wall'), at: KeySchema }),
   z.strictObject({ kind: z.literal('recruit'), at: KeySchema, unit: IdSchema }),
   z.strictObject({ kind: z.literal('role'), city: IdSchema, role: IdSchema }),
+  z.strictObject({ kind: z.literal('upgrade'), at: KeySchema, plot: IdSchema }),
+  z.strictObject({
+    kind: z.literal('goods'),
+    to: IdSchema,
+    good: IdSchema,
+    amount: z.number().int().positive(),
+  }),
 ]);
 export type DelayedOrder = z.infer<typeof DelayedOrderSchema>;
 
@@ -212,6 +231,8 @@ export const CastleStateSchema = z.strictObject({
   ),
   /** Buildings unlocked for good (by their words, or standing already). */
   unlocked: z.array(IdSchema).default([]),
+  /** Lots sold (+) or bought (−) lately, by good: they move its price. */
+  market: z.record(IdSchema, z.number().int()).default({}),
   rival: z.strictObject({
     castles: z.record(
       IdSchema,

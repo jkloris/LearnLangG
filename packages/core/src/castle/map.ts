@@ -150,7 +150,20 @@ export function cityBuildings(
   return out;
 }
 
+/** Built and not damaged (it may still be paused, or stand still for want of food). */
 export const working = (b: PlacedBuilding): boolean => !b.site && !b.damaged;
+
+export const levelOf = (b: PlacedBuilding): number => b.level ?? 1;
+
+/** A building's address on the map: "x,y|plot". */
+export const spotOf = (at: string, plotId: string): string => `${at}|${plotId}`;
+
+/** At work: not paused, and its city has food (or keeps this one going without). */
+export function running(s: CastleState, cityId: string | undefined, x: BuildingAt): boolean {
+  if (!working(x.building) || x.building.off) return false;
+  const only = cityId === undefined ? undefined : s.cities[cityId]?.hungry;
+  return only === undefined || only === spotOf(x.at, x.plot.id);
+}
 
 /** Storage per good in a city: the base plus its working storehouses. */
 export function storageOf(c: CastleContent, s: CastleState, cityId: string, a: Analysis): number {
@@ -158,7 +171,7 @@ export function storageOf(c: CastleContent, s: CastleState, cityId: string, a: A
     c.pack.balance.storage +
     cityBuildings(c, s, cityId, a)
       .filter((x) => working(x.building))
-      .reduce((sum, x) => sum + (c.building(x.building.id)?.storage ?? 0), 0)
+      .reduce((sum, x) => sum + (c.building(x.building.id)?.storage ?? 0) * levelOf(x.building), 0)
   );
 }
 
@@ -230,6 +243,41 @@ export function deliveryCity(
   if (b.route !== undefined && cs.some((x) => x.city === b.route)) return b.route;
   return cs[0]?.city;
 }
+
+/** Whether a road joins two cities (goods can be sent between them). */
+export function joined(
+  c: CastleContent,
+  s: CastleState,
+  from: string,
+  to: string,
+  a: Analysis,
+): boolean {
+  if (from === to) return false;
+  const f = featureOfCity(s, a, from);
+  return [...((f === undefined ? undefined : a.features[f]?.tiles) ?? [])].some((k) =>
+    connections(c, s, k, a).some((x) => x.city === to),
+  );
+}
+
+// ---------------------------------------------------------------- land
+
+type WornLand = Pick<TileState, 'land' | 'wear'>;
+
+/** What is left of a tile's land, 0–1 (1 where nothing wears it). */
+export function landLeft(c: CastleContent, t: WornLand): number {
+  const stock = c.land(t.land)?.wear?.stock;
+  return stock === undefined ? 1 : Math.max(0, 1 - (t.wear ?? 0) / stock);
+}
+
+/** The land's state in four steps, as drawn: 0 fresh, 1 worn, 2 nearly used up, 3 empty. */
+export function wearStep(c: CastleContent, t: WornLand): 0 | 1 | 2 | 3 {
+  const left = landLeft(c, t);
+  return left <= 0 ? 3 : left < 1 / 3 ? 2 : left < 2 / 3 ? 1 : 0;
+}
+
+/** Stone or iron at an end: its plot can take a workshop instead. */
+export const exhausted = (c: CastleContent, t: WornLand): boolean =>
+  c.land(t.land)?.wear?.kind === 'finite' && landLeft(c, t) <= 0;
 
 /** The city closest to a tile as the crow flies (hand harvests need no road). */
 export function nearestCity(s: CastleState, k: string, a: Analysis): string | undefined {

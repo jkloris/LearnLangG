@@ -35,6 +35,12 @@ export type CastleEvent =
   | { type: 'delayed'; order: OrderKind }
   | { type: 'delayedDone'; order: DelayedOrder['kind']; building?: string }
   | { type: 'misunderstood'; order: OrderKind | 'harvest' | 'refresh' }
+  | { type: 'upgraded'; at: string; building: string; level: number }
+  | { type: 'ploughed'; at: string }
+  | { type: 'paused'; building: string; off: boolean }
+  | { type: 'cleared'; building: string }
+  | { type: 'traded'; good: string; amount: number; gold: number; sold: boolean }
+  | { type: 'goodsSent'; from: string; to: string; good: string; amount: number }
   | { type: 'repaired'; at: string; building?: string }
   | { type: 'recruited'; at: string; unit: string; count: number }
   | { type: 'harvested'; at: string; good: string; amount: number; city?: string }
@@ -88,6 +94,11 @@ export type CastleError =
   | 'noRole'
   | 'cannotLift'
   | 'noReward'
+  | 'topLevel'
+  | 'notEmpty'
+  | 'noMarket'
+  | 'noRoad'
+  | 'notEnough'
   | 'unknown';
 
 /** The working copy an action changes, with what it needs. */

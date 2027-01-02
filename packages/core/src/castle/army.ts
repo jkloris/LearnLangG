@@ -8,6 +8,8 @@ import {
   isFortress,
   isWalled,
   keepCity,
+  levelOf,
+  running,
   wallState,
   working,
 } from './map.js';
@@ -452,8 +454,11 @@ export function cityDefenceBonus(
     ? Math.max(
         0,
         ...cityBuildings(c, s, city.id, a)
-          .filter((x) => working(x.building))
-          .map((x) => c.building(x.building.id)?.defence ?? 0),
+          .filter((x) => running(s, city.id, x))
+          .map(
+            (x) =>
+              (c.building(x.building.id)?.defence ?? 0) * (1 + 0.5 * (levelOf(x.building) - 1)),
+          ),
       )
     : 0;
   return (viaGap ? 0 : 0.1) + tower;

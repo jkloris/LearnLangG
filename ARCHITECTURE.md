@@ -793,6 +793,13 @@ saves written by the first version.
 - **Unlocks are permanent.** The state keeps `unlocked` (buildings opened by words). The
   reducer adds to it after every action, and the app sends `learned` after every answer
   and when a castle loads. A building that already stands counts as unlocked.
+- **Food is a forecast and a rule in one.** `cityFood` says what each city needs and has;
+  End turn and every warning use it, so the screen can't promise something else. Short of
+  food, all buildings of a city stop but one (`vital`, a farm unless the player chose).
+- **Wear is stored only where land was used.** `tile.wear` is missing on fresh land, so old
+  saves start unworn. The pack says how a land wears (`plough`, `regrow`, `finite`).
+- **Prices are remembered trades.** `state.market` counts lots sold and bought lately;
+  `lotPrice` turns that into a price, and End turn lets it recover.
 
 ## Known limitations
 

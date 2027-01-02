@@ -14,6 +14,7 @@ import {
   plotsAt,
   powerOf,
   soldiers,
+  wearStep,
   working,
   type Analysis,
   type CastleState,
@@ -45,6 +46,14 @@ const LIFT: Readonly<Record<LiftBlock, string>> = {
   split: 'the map would fall apart',
   missing: 'there is no tile',
 };
+
+const WEAR: Readonly<Record<string, readonly [string, string, string, string]>> = {
+  plough: ['freshly ploughed', 'ploughed a while ago', 'needs ploughing soon', 'needs ploughing'],
+  regrow: ['full of trees', 'partly cut', 'almost cut down', 'cut down'],
+  finite: ['untouched', 'partly dug', 'almost empty', 'empty'],
+};
+const wearText = (kind: string | undefined, step: number): string =>
+  kind === undefined ? '' : (WEAR[kind]?.[step] ?? '');
 
 /**
  * A tile's sheet: one line of facts, its main actions as buttons, the rest
@@ -101,6 +110,11 @@ const LIFT: Readonly<Record<LiftBlock, string>> = {
           @if (t.harvest) {
             <button type="button" [class.noact]="noActions()" (click)="castle.harvest(k())">
               Harvest {{ t.harvest }} · 1 action
+            </button>
+          }
+          @if (t.plough) {
+            <button type="button" class="primary" (click)="castle.plough(k())">
+              Plough the field
             </button>
           }
           @if (t.walled && t.wallState > 0) {
@@ -195,7 +209,7 @@ const LIFT: Readonly<Record<LiftBlock, string>> = {
           }
           @if (t.land) {
             <p>
-              <b>Land</b>: {{ t.land }}. {{ t.producer }}
+              <b>Land</b>: {{ t.land }}{{ t.wear ? ', ' + t.wear : '' }}. {{ t.producer }}
               <app-castle-info id="producers" />
             </p>
           }
@@ -364,6 +378,8 @@ export class CastleTileComponent {
     const walled = isWalled(c, t);
     const groups = groupsAt(s, k).map((g) => this.groupInfo(s, a, k, g, walled, foes));
     const here = s.enemies.filter((e) => e.at === k);
+    const wear = land?.wear?.kind;
+    const step = wearStep(c, t);
     const facts = [
       ...cities.map(
         (x) =>
@@ -371,6 +387,7 @@ export class CastleTileComponent {
       ),
       ...roads.map((r) => (r.closed ? `road finished (+${r.gold} gold)` : 'road')),
       placed ? buildingName(this.castle, placed.id) : landPlot ? 'free field plot' : '',
+      open && step > 0 ? wearText(wear, step) : '',
       walled && t.wall > 0 ? `wall ${wallText(t.wall)}` : '',
       groups.length > 0 ? `${groups.reduce((n, g) => n + g.n, 0)} soldiers` : '',
       ...here.map((e) => `${e.strength} raiders here`),
@@ -383,7 +400,9 @@ export class CastleTileComponent {
       monastery: ty?.monastery ? (a.monasteries.get(k) ?? 0) : undefined,
       land: open ? land?.name.en : undefined,
       producer,
-      cut: !!placed && c.building(placed.id)?.on !== 'city' && connections(c, s, k, a).length === 0,
+      wear: open ? wearText(wear, step) : '',
+      plough: open && wear === 'plough' && step >= 2 && !!placed,
+      cut: !!placed && connections(c, s, k, a).length === 0,
       walled,
       wall: wallText(t.wall),
       wallState: t.wall,

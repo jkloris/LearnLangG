@@ -70,7 +70,7 @@ describe('castle packs', () => {
       [],
     );
     for (const kind of ORDER_KINDS) {
-      for (const b of kind === 'build' || kind === 'repair'
+      for (const b of ['build', 'repair', 'upgrade'].includes(kind)
         ? content.pack.buildings.filter((x) => !x.keep)
         : [undefined]) {
         for (const u of kind === 'recruit' ? content.pack.units : [undefined]) {
@@ -79,6 +79,7 @@ describe('castle packs', () => {
               ...(b ? { building: b.id, ...(b.on !== 'city' ? { land: b.on } : {}) } : {}),
               ...(u ? { unit: u.id } : {}),
               ...(r ? { role: r.id } : {}),
+              goods: { good: 'brot', amount: 12 },
             });
             const sol = plan.exercise.solution as { sentence: string };
             expect(sol.sentence).not.toMatch(/[{}]/u);

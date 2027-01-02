@@ -74,7 +74,7 @@ export function roleHint(n: CastleNames, id: string): string {
   const role = n.content.role(id);
   const effect =
     role?.effect === 'trade'
-      ? 'gold every turn for each finished road that reaches the city'
+      ? 'trades without a market, at prices 30 % better'
       : role?.effect === 'fortress'
         ? 'its walls count one state better (damaged holds like intact, broken like damaged)'
         : role?.effect === 'monastery'
@@ -133,6 +133,11 @@ const ERRORS: Readonly<Record<CastleError, string>> = {
   noRole: 'unknown role',
   cannotLift: 'this tile can’t be lifted',
   noReward: 'no reward to claim',
+  topLevel: 'it is at its highest level',
+  notEmpty: 'there is still something to dig here',
+  noMarket: 'that needs a working market in this city',
+  noRoad: 'no road joins these cities',
+  notEnough: 'not enough of it there',
   unknown: 'something went wrong',
 };
 
@@ -159,6 +164,9 @@ const ORDERS: Readonly<Record<string, string>> = {
   wall: 'The wall repair',
   recruit: 'The recruits',
   role: 'The city’s new role',
+  upgrade: 'The next level',
+  send: 'The cart',
+  goods: 'The cart with goods',
 };
 
 /** A line for the news, or nothing for events not worth one. */
@@ -219,6 +227,30 @@ export function describeCastleEvent(
           e.building !== undefined
             ? `${cap(buildingName(n, e.building))} repaired`
             : 'Wall repaired',
+        tone: 'good',
+      };
+    case 'upgraded':
+      return { text: `${cap(buildingName(n, e.building))} is now level ${e.level}`, tone: 'good' };
+    case 'ploughed':
+      return { text: 'The field is ploughed: it gives grain again', tone: 'good' };
+    case 'paused':
+      return {
+        text: `${cap(buildingName(n, e.building))} ${e.off ? 'paused' : 'works again'}`,
+        tone: 'info',
+      };
+    case 'cleared':
+      return {
+        text: `${cap(buildingName(n, e.building))} taken down: a workshop can stand there now`,
+        tone: 'info',
+      };
+    case 'traded':
+      return {
+        text: `${e.sold ? 'Sold' : 'Bought'} ${e.amount} ${goodName(n, e.good)} for ${e.gold} ${goodName(n, 'gold')}`,
+        tone: 'good',
+      };
+    case 'goodsSent':
+      return {
+        text: `${cap(cityName(n, s, e.from))} sent ${e.amount} ${goodName(n, e.good)} to ${cityName(n, s, e.to)}`,
         tone: 'good',
       };
     case 'recruited':
@@ -333,6 +365,19 @@ export function flowText(f: Flow, n: CastleNames, s: CastleState): Line {
       return { text: `${cap(b)}${count > 1 ? ` ×${count}` : ''} worked${city}`, tone: 'good' };
     case 'idle':
       return { text: `${cap(b)} idle${city}: inputs missing`, tone: 'bad' };
+    case 'fed':
+      return { text: `Buildings ate ${amount} ${g}${city}`, tone: 'info' };
+    case 'starved':
+      return {
+        text: `No food${city}: ${count} building${count === 1 ? '' : 's'} stood still`,
+        tone: 'bad',
+      };
+    case 'empty-plough':
+      return { text: 'A field needs ploughing: its farm waits', tone: 'bad' };
+    case 'empty-regrow':
+      return { text: 'A forest is cut down: the woodcutter waits until it is back', tone: 'bad' };
+    case 'empty-finite':
+      return { text: `${cap(b)}: nothing left to dig there`, tone: 'bad' };
     case 'eaten':
       return { text: `Soldiers ate ${amount} ${g}${city}`, tone: 'info' };
     case 'hungry':

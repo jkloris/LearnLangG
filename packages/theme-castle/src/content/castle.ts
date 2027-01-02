@@ -203,7 +203,112 @@ const orders: OrderInput[] = [
     'From now on the town shall be a {role:sg}.',
     ['sollen', 'ist'],
   ),
+  order(
+    'upgrade-a2',
+    'upgrade',
+    'A2',
+    'Baut {building:acc.sg.def} aus!',
+    'Extend the {building:sg}!',
+    ['Bauen', 'auf'],
+    [CASE],
+  ),
+  order(
+    'upgrade-b1',
+    'upgrade',
+    'B1',
+    'In dieser Woche bauen wir {building:acc.sg.def} aus.',
+    'This week we are extending the {building:sg}.',
+    ['diese', 'baut'],
+    [CASE],
+  ),
+  order(
+    'upgrade-b2',
+    'upgrade',
+    'B2',
+    'Sobald genug Holz da ist, soll {building:nom.sg.def} ausgebaut werden.',
+    'As soon as there is enough wood, the {building:sg} is to be extended.',
+    ['ausbauen', 'sollen'],
+    [SUBCLAUSE],
+  ),
+  order('plough-a2', 'plough', 'A2', 'Pflügt das Feld!', 'Plough the field!', ['Pflügen', 'den']),
+  order(
+    'plough-b1',
+    'plough',
+    'B1',
+    'Heute pflügt der Bauer das ganze Feld.',
+    'Today the farmer ploughs the whole field.',
+    ['pflügen', 'ganzen'],
+    [CASE],
+  ),
+  order(
+    'plough-b2',
+    'plough',
+    'B2',
+    'Bevor wir wieder säen können, muss das Feld gepflügt werden.',
+    'Before we can sow again, the field must be ploughed.',
+    ['pflügen', 'müssen'],
+    [SUBCLAUSE],
+  ),
+  order('ask-a2', 'ask', 'A2', 'Wir brauchen {goods}.', 'We need {goods}.', ['brauche', 'braucht']),
+  order(
+    'ask-b1',
+    'ask',
+    'B1',
+    'Könnt ihr uns bitte {goods} schicken?',
+    'Can you please send us {goods}?',
+    ['schickt', 'unser'],
+  ),
+  order(
+    'ask-b2',
+    'ask',
+    'B2',
+    'Es wäre gut, wenn ihr uns {goods} schicken könntet.',
+    'It would be good if you could send us {goods}.',
+    ['könnt', 'unsere'],
+    [CONJ, SUBCLAUSE],
+  ),
+  order('send-a2', 'send', 'A2', 'Wir schicken euch {goods}.', 'We are sending you {goods}.', [
+    'schickt',
+    'ihr',
+  ]),
+  order(
+    'send-b1',
+    'send',
+    'B1',
+    'Noch heute schicken wir euch {goods}.',
+    'We are sending you {goods} this very day.',
+    ['schickt', 'eure'],
+  ),
+  order(
+    'send-b2',
+    'send',
+    'B2',
+    'Sobald der Wagen beladen ist, schicken wir euch {goods}.',
+    'As soon as the cart is loaded, we will send you {goods}.',
+    ['beladet', 'euer'],
+    [SUBCLAUSE],
+  ),
 ];
+
+/** German number words from 0 to 60. */
+const ONES =
+  'null eins zwei drei vier fünf sechs sieben acht neun zehn elf zwölf dreizehn vierzehn fünfzehn sechzehn siebzehn achtzehn neunzehn'.split(
+    ' ',
+  );
+const TENS = ['', '', 'zwanzig', 'dreißig', 'vierzig', 'fünfzig', 'sechzig'];
+const germanNumber = (n: number): string => {
+  const one = n % 10;
+  return (
+    ONES[n] ??
+    (one === 0
+      ? (TENS[n / 10] ?? '')
+      : `${one === 1 ? 'ein' : ONES[one]}und${TENS[Math.floor(n / 10)]}`)
+  );
+};
+const numbers = {
+  de: Array.from({ length: 61 }, (_, n) => germanNumber(n)),
+  en: Array.from({ length: 61 }, (_, n) => String(n)),
+};
 
 const LAND = { Holz: 'forest', Feld: 'plains', Stein: 'hills', Eisen: 'mountain' } as const;
 const rivalTiles = (
@@ -261,6 +366,7 @@ export const castlePack: CastlePackInput = {
       placeItem: 'im-wald',
       harvest: { good: 'holz', itemId: 'holz' },
       cover: true,
+      wear: { kind: 'regrow', stock: 30 },
       weight: 3,
       color: { base: '#4f8a3c', dot: '#2c5a25' },
       name: { de: 'Wald', en: 'forest' },
@@ -270,6 +376,7 @@ export const castlePack: CastlePackInput = {
       itemId: 'huegel',
       placeItem: 'am-huegel',
       harvest: { good: 'stein', itemId: 'stein' },
+      wear: { kind: 'finite', stock: 40 },
       weight: 2,
       color: { base: '#a6a892', dot: '#6c6d5c' },
       name: { de: 'Hügel', en: 'hills' },
@@ -279,6 +386,7 @@ export const castlePack: CastlePackInput = {
       itemId: 'berg',
       placeItem: 'am-berg',
       harvest: { good: 'eisen', itemId: 'eisen' },
+      wear: { kind: 'finite', stock: 30 },
       weight: 1,
       color: { base: '#8c8992', dot: '#4a4751' },
       name: { de: 'Berg', en: 'mountain' },
@@ -288,20 +396,25 @@ export const castlePack: CastlePackInput = {
       itemId: 'feld',
       placeItem: 'auf-dem-feld',
       fields: { good: 'getreide', amount: 1 },
+      wear: { kind: 'plough', stock: 8 },
       weight: 3,
       color: { base: '#b9ca60', dot: '#dcc357' },
       name: { de: 'Feld', en: 'plains' },
     },
   ],
   goods: [
-    { id: 'holz', itemId: 'holz' },
-    { id: 'stein', itemId: 'stein' },
-    { id: 'eisen', itemId: 'eisen' },
-    { id: 'getreide', itemId: 'getreide' },
-    { id: 'mehl', itemId: 'mehl' },
-    { id: 'brot', itemId: 'brot' },
-    { id: 'schwert', itemId: 'schwert' },
-    { id: 'bogen', itemId: 'bogen' },
+    { id: 'holz', itemId: 'holz', counted: { de: '{n} Stämme Holz', en: '{n} logs of wood' } },
+    { id: 'stein', itemId: 'stein', counted: { de: '{n} Steine', en: '{n} stones' } },
+    { id: 'eisen', itemId: 'eisen', counted: { de: '{n} Barren Eisen', en: '{n} bars of iron' } },
+    {
+      id: 'getreide',
+      itemId: 'getreide',
+      counted: { de: '{n} Säcke Getreide', en: '{n} sacks of grain' },
+    },
+    { id: 'mehl', itemId: 'mehl', counted: { de: '{n} Säcke Mehl', en: '{n} sacks of flour' } },
+    { id: 'brot', itemId: 'brot', counted: { de: '{n} Brote', en: '{n} loaves of bread' } },
+    { id: 'schwert', itemId: 'schwert', counted: { de: '{n} Schwerter', en: '{n} swords' } },
+    { id: 'bogen', itemId: 'bogen', counted: { de: '{n} Bögen', en: '{n} bows' } },
     { id: 'gold', itemId: 'gold', treasury: true },
     { id: 'wissen', itemId: 'wissen', treasury: true },
   ],
@@ -437,7 +550,7 @@ export const castlePack: CastlePackInput = {
       icon: 'house',
       color: '#c9a227',
       cost: { holz: 6, stein: 2 },
-      marketGold: 1,
+      market: true,
       unlock: { kind: 'words', items: ['markt', 'platz', 'strasse'], min: 0.3 },
       parts: ['markt', 'platz'],
     },
@@ -599,6 +712,7 @@ export const castlePack: CastlePackInput = {
       { de: 'Süden', en: 'south' },
       { de: 'Westen', en: 'west' },
     ],
+    numbers,
     days: { one: { de: 'einem Tag', en: 'one day' }, many: { de: '{n} Tagen', en: '{n} days' } },
     raid: {
       A2: {
@@ -690,5 +804,19 @@ export const castlePack: CastlePackInput = {
     wallRepair: { stein: 2 },
     buildingRepair: { holz: 2, stein: 1 },
     victoryReward: { gold: 3, eisen: 2 },
+    upgradeCost: [
+      { holz: 6, stein: 8 },
+      { holz: 10, stein: 14, eisen: 6 },
+    ],
+    prices: {
+      holz: 1,
+      stein: 1,
+      eisen: 2,
+      getreide: 1,
+      mehl: 1,
+      brot: 1,
+      schwert: 4,
+      bogen: 2,
+    },
   },
 };

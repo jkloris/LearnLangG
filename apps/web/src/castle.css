@@ -1484,3 +1484,17 @@
     max-height: 70%;
   }
 }
+.castle-app .house {
+  flex-wrap: nowrap;
+  padding: 0.2rem 0;
+  border-top: 1px solid #0001;
+}
+
+.castle-app .house .row {
+  margin: 0;
+  flex-wrap: nowrap;
+}
+
+.castle-app .house.idle > span:first-child {
+  color: var(--cmuted);
+}

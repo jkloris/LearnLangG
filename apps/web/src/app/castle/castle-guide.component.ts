@@ -63,13 +63,20 @@ export class CastleInfoComponent {
     } @else if (castle.confirmEnd()) {
       <div class="overlay castle-overlay">
         <div class="dialog castle-dialog narrow" role="alertdialog" aria-modal="true">
-          <h2>
-            End turn with {{ castle.actionsLeft() }} action{{
-              castle.actionsLeft() === 1 ? '' : 's'
-            }}
-            left?
-          </h2>
-          <p class="muted">Unused actions are lost. Tile tests and practice stay free.</p>
+          @for (w of castle.foodWarnings(); track $index) {
+            <p class="fb major">{{ w }} Pause buildings or bring food (Kingdom tab).</p>
+          }
+          @if (castle.actionsLeft() > 0) {
+            <h2>
+              End turn with {{ castle.actionsLeft() }} action{{
+                castle.actionsLeft() === 1 ? '' : 's'
+              }}
+              left?
+            </h2>
+            <p class="muted">Unused actions are lost. Tile tests and practice stay free.</p>
+          } @else {
+            <h2>End turn anyway?</h2>
+          }
           <p class="row">
             <button type="button" class="primary" (click)="end()">End turn</button>
             <button type="button" (click)="castle.confirmEnd.set(false)">Keep playing</button>

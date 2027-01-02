@@ -1,6 +1,7 @@
 import { computed, inject, Injectable, signal, type OnDestroy } from '@angular/core';
 import {
   actionsLeft,
+  cityFood,
   CASTLE_SLOT,
   CastleGame,
   createCastleSave,
@@ -27,7 +28,10 @@ import { growthText, TRAINING_NOTE, trainingPlans, type TrainingChoice } from '.
 import { CastleHints } from './castle-help';
 import {
   castleErrorText,
+  cap,
+  cityName,
   describeCastleEvent,
+  goodName,
   flowText,
   pct,
   type CastleNames,
@@ -424,6 +428,47 @@ export class CastleService implements OnDestroy, CastleNames {
     this.act(make(this.core.saidOf(last)));
   }
 
+  /** One city asks, the other answers: two sentences, and the worse one counts. */
+  async askGoods(from: string, to: string, good: string, amount: number): Promise<void> {
+    const s = this.state();
+    const sent = Math.min(amount, s?.cities[from]?.goods[good] ?? 0);
+    const make = (said: 'ok' | 'minor' | 'major'): CastleAction => ({
+      type: 'sendGoods',
+      from,
+      to,
+      good,
+      amount: sent,
+      said,
+    });
+    if (!this.possible(make('ok'))) return;
+    const plans = [
+      this.core.orderPlan('ask', { goods: { good, amount } }),
+      this.core.orderPlan('send', { goods: { good, amount: sent } }),
+    ];
+    const res = await this.ask(`Ask for ${goodName(this, good)}`, plans, 'command', {
+      note: 'First you ask for the goods, then the other city answers. A small slip: the cart arrives at the end of the turn.',
+    });
+    if (res?.length !== plans.length) return;
+    const said = res.map((g) => this.core.saidOf(g));
+    this.act(make(said.includes('major') ? 'major' : said.includes('minor') ? 'minor' : 'ok'));
+  }
+
+  async plough(at: string): Promise<void> {
+    await this.order('plough', {}, 'Plough the field', (said) => ({ type: 'plough', at, said }));
+  }
+
+  /** What will stand still after End turn for want of food, city by city. */
+  foodWarnings(): string[] {
+    const s = this.state();
+    if (!s) return [];
+    return cityFood(this.content, s)
+      .filter((f) => f.have < f.need)
+      .map(
+        (f) =>
+          `${cap(cityName(this, s, f.city))} needs ${f.need} food and has ${f.have}: all its buildings but one will stand still.`,
+      );
+  }
+
   async harvest(at: string): Promise<void> {
     const t = this.state()?.tiles[at];
     if (!t) return;
@@ -470,11 +515,11 @@ export class CastleService implements OnDestroy, CastleNames {
     if (g) this.act({ type: 'battleRound', said: this.core.saidOf(g) });
   }
 
-  /** End turn, after asking while actions are left. */
+  /** End turn, after asking while actions are left or a city runs out of food. */
   requestEndTurn(): void {
     const s = this.state();
     if (!s || s.battle) return;
-    if (this.actionsLeft() > 0) this.confirmEnd.set(true);
+    if (this.actionsLeft() > 0 || this.foodWarnings().length > 0) this.confirmEnd.set(true);
     else this.endTurn();
   }
 
@@ -490,6 +535,8 @@ export class CastleService implements OnDestroy, CastleNames {
     if (kinds.has('lost')) this.hints.first('storage');
     if (kinds.has('paused')) this.hints.first('refresh');
     if (kinds.has('cut')) this.hints.first('producers');
+    if (kinds.has('starved')) this.hints.first('food');
+    if ([...kinds].some((k) => k.startsWith('empty-'))) this.hints.first('wear');
     const lines = r.events
       .map((e) => describeCastleEvent(e, this, r.state))
       .filter((l) => l !== undefined);

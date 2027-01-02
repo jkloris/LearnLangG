@@ -3,10 +3,13 @@ import {
   candidates,
   cells,
   cityOfCell,
+  cityOfPlot,
   connections,
   coords,
+  deliveryCity,
   DIRS,
   deadSpots,
+  eats,
   edgeOf,
   etaOf,
   featuresAt,
@@ -16,7 +19,10 @@ import {
   nextSteps,
   plotsAt,
   raidPlan,
+  running,
   soldiers,
+  wearStep,
+  working,
   type Analysis,
   type CastleContent,
   type CastleState,
@@ -46,6 +52,8 @@ export interface Bounds {
 export interface PlotDraw {
   readonly plot: Plot;
   readonly building?: PlacedBuilding;
+  /** Why it stands still: paused, no food, or its forest is growing back. */
+  readonly idle?: 'paused' | 'hungry' | 'resting';
 }
 
 interface TileOpts {
@@ -87,10 +95,11 @@ export function buildingIcon(
   x: number,
   y: number,
   s: number,
+  idle?: PlotDraw['idle'],
 ): string {
   const def = c.building(b.id);
   const col = def?.color ?? '#888';
-  let g = `<g transform="translate(${x},${y}) scale(${s})">`;
+  let g = `<g transform="translate(${x},${y}) scale(${s})"${idle ? ' opacity=".55"' : ''}>`;
   if (b.site) {
     return `${g}<rect x="1.5" y="1.5" width="13" height="13" fill="rgba(255,255,255,.35)" stroke="${col}" stroke-width="1.2" stroke-dasharray="2 1.2"/><path d="M4 12l8-8M4 4l8 8" stroke="${col}" stroke-width=".7" opacity=".7"/></g>`;
   }
@@ -120,13 +129,33 @@ export function buildingIcon(
       g += `<rect x="2" y="7" width="12" height="8" fill="${col}"/><path d="M1 8 8 1.5 15 8z" fill="${col}" opacity=".8"/><rect x="7" y="11" width="2" height="4" fill="#2a1d14"/>`;
   }
   if (b.damaged) g += `<path d="M2 2l12 12M14 2 2 14" stroke="#ff3b2f" stroke-width="1.6"/>`;
-  return `${g}</g>`;
+  for (let i = 1; i < (b.level ?? 1); i++)
+    g += `<path d="M${-2 + i * 4} 15.6l1.6-2.4 1.6 2.4z" fill="#ffd34d" stroke="#5a4a12" stroke-width=".4"/>`;
+  g += '</g>';
+  if (idle === 'paused')
+    g += `<path d="M${x + 11.5} ${y + 1}v4M${x + 14} ${y + 1}v4" stroke="#fff" stroke-width="1.5"/>`;
+  else if (idle === 'hungry')
+    g += `<circle cx="${x + 13}" cy="${y + 3}" r="3" fill="#b3261e" stroke="#fff" stroke-width=".7"/><path d="M${x + 13} ${y + 1.3}v2M${x + 13} ${y + 4.3}v.5" stroke="#fff" stroke-width="1"/>`;
+  return g;
+}
+
+/** A cell of used-up land: stumps, dug pits, bare earth. */
+function wornCell(tex: Texture, px: number, py: number, h: number): string {
+  const earth = `<rect x="${px}" y="${py}" width="8.4" height="8.4" fill="${tex === 'rows' ? '#a88a5a' : '#8d7a5c'}" opacity=".55"/>`;
+  if (tex === 'trees')
+    return h < 2
+      ? `${earth}<ellipse cx="${px + 4}" cy="${py + 5}" rx="1.7" ry="1.2" fill="#e0c08a" stroke="#6b4420" stroke-width=".8"/>`
+      : earth;
+  if (tex === 'rows') return earth;
+  return h < 2
+    ? `${earth}<path d="M${px + 1} ${py + 2.5}h6l-1.5 4h-3z" fill="#3b342c" opacity=".75"/>`
+    : earth;
 }
 
 /** One tile at (ox, oy); (wx, wy) are its world coordinates, for the texture. */
 export function tileSvg(
   c: CastleContent,
-  t: TileFace & { readonly wall?: number },
+  t: TileFace & { readonly wall?: number; readonly wear?: number | undefined },
   ox: number,
   oy: number,
   wx: number,
@@ -138,6 +167,11 @@ export function tileSvg(
   const landOf = (id: string | undefined) => (id === undefined ? undefined : c.land(id));
   const own = landOf(t.land) ?? c.pack.lands[0];
   const near = opts.near ?? [];
+  // Worn land: the more used up, the fewer trees, stones or rows are left.
+  const worn = wearStep(
+    c,
+    t.wear === undefined ? { land: t.land } : { land: t.land, wear: t.wear },
+  );
   let s = `<g transform="translate(${ox},${oy})">`;
   for (let i = 0; i < 64; i++) {
     const cell = cm[i];
@@ -158,7 +192,9 @@ export function tileSvg(
       const dot = land?.color.dot ?? '#5d8a3a';
       s += `<rect x="${px}" y="${py}" width="8.4" height="8.4" fill="${base}"/>`;
       const tex = TEXTURES[land?.id ?? ''] ?? 'rows';
-      if (tex === 'trees' && h < 2)
+      const gone = worn > 0 && land === own && hash2(y * 5 + wx, x * 3 + wy) % 3 < worn;
+      if (gone) s += wornCell(tex, px, py, h);
+      else if (tex === 'trees' && h < 2)
         s += `<circle cx="${px + 4}" cy="${py + 4}" r="2.8" fill="${dot}"/>`;
       else if (tex === 'stones' && h < 1)
         s += `<ellipse cx="${px + 4}" cy="${py + 5}" rx="3" ry="2" fill="${dot}"/>`;
@@ -231,7 +267,7 @@ export function tileSvg(
     const px = p.plot.x * CS;
     const py = p.plot.y * CS;
     if (p.building) {
-      s += buildingIcon(c, p.building, px, py, 1);
+      s += buildingIcon(c, p.building, px, py, 1, p.idle);
       if (p.plot.kind === 'land' && opts.cut) {
         s += `<circle cx="${px + 14.5}" cy="${py + 1.5}" r="2.2" fill="#fff" stroke="#b3261e" stroke-width=".9"/><path d="M${px + 13} ${py + 3}l3-3" stroke="#b3261e" stroke-width=".9"/>`;
       }
@@ -288,15 +324,33 @@ export function plotDraws(c: CastleContent, s: CastleState, k: string, a: Analys
   const t = s.tiles[k];
   return plotsAt(c, s, k, a).map((plot) => {
     const building = t?.buildings[plot.id];
-    return building ? { plot, building } : { plot };
+    if (!building) return { plot };
+    const idle = idleOf(c, s, k, plot, building, a);
+    return idle ? { plot, building, idle } : { plot, building };
   });
+}
+
+function idleOf(
+  c: CastleContent,
+  s: CastleState,
+  at: string,
+  plot: Plot,
+  building: PlacedBuilding,
+  a: Analysis,
+): PlotDraw['idle'] {
+  if (building.off) return 'paused';
+  if (building.rest) return 'resting';
+  const def = c.building(building.id);
+  if (!def || !eats(def) || !working(building)) return undefined;
+  const city = plot.kind === 'city' ? cityOfPlot(s, a, plot) : deliveryCity(c, s, at, building, a);
+  return running(s, city, { at, plot, building }) ? undefined : 'hungry';
 }
 
 /** Whether producers on this tile reach no city. */
 export function isCut(c: CastleContent, s: CastleState, k: string, a: Analysis): boolean {
   const t = s.tiles[k];
   if (!t) return false;
-  const producer = Object.values(t.buildings).some((b) => c.building(b.id)?.on !== 'city');
+  const producer = plotsAt(c, s, k, a).some((p) => p.kind === 'land' && t.buildings[p.id]);
   return producer && connections(c, s, k, a).length === 0;
 }
 

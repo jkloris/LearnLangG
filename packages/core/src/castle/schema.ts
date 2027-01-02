@@ -47,6 +47,17 @@ export const LandSchema = z.strictObject({
   cover: z.boolean().default(false),
   /** Plains: each such tile next to a closed city gives it this every turn. */
   fields: z.strictObject({ good: ContentIdSchema, amount: z.number().int().positive() }).optional(),
+  /**
+   * How a producer wears the land: a field needs ploughing after `stock` turns
+   * of farming; a forest gives `stock` goods and regrows while nobody cuts it;
+   * stone and iron end for good after `stock` goods.
+   */
+  wear: z
+    .strictObject({
+      kind: z.enum(['plough', 'regrow', 'finite']),
+      stock: z.number().int().positive(),
+    })
+    .optional(),
   weight: z.number().nonnegative(),
   color: z.strictObject({ base: z.string(), dot: z.string() }),
   name: LocalizedSchema,
@@ -58,6 +69,8 @@ export const GoodSchema = z.strictObject({
   itemId: ItemIdSchema,
   /** Kept in the treasury (gold, knowledge) instead of a city's storehouse. */
   treasury: z.boolean().default(false),
+  /** An amount of it in a sentence, number first: "{n} Säcke Mehl". Needed for stored goods. */
+  counted: LocalizedSchema.optional(),
 });
 export type Good = z.infer<typeof GoodSchema>;
 
@@ -100,8 +113,8 @@ export const BuildingSchema = z.strictObject({
   storage: z.number().int().nonnegative().default(0),
   /** Defence bonus for its city's defenders (0.3 = +30 %). */
   defence: z.number().nonnegative().default(0),
-  /** Gold per closed road each turn. */
-  marketGold: z.number().int().nonnegative().default(0),
+  /** Goods are sold and bought here. */
+  market: z.boolean().default(false),
   /** Soldiers are recruited here. */
   barracks: z.boolean().default(false),
   /** The keep: placed at the start, never built. */
@@ -149,13 +162,25 @@ export const RoleSchema = z.strictObject({
 });
 export type Role = z.infer<typeof RoleSchema>;
 
-export const ORDER_KINDS = ['build', 'repair', 'wall', 'recruit', 'battle', 'role'] as const;
+export const ORDER_KINDS = [
+  'build',
+  'repair',
+  'wall',
+  'recruit',
+  'battle',
+  'role',
+  'upgrade',
+  'plough',
+  'ask',
+  'send',
+] as const;
 export type OrderKind = (typeof ORDER_KINDS)[number];
 
 /**
  * An order said as a sentence of word tiles. Slots the game fills:
  * `building`, `place` (where: im Wald), `unit`, `role`; texts use the
- * template syntax ({building:acc.sg.def}).
+ * template syntax ({building:acc.sg.def}). `{goods}` is an amount in words
+ * (zehn Säcke Mehl).
  */
 export const OrderSchema = z.strictObject({
   id: ContentIdSchema,
@@ -222,6 +247,8 @@ export const CastleTextsSchema = z.strictObject({
   directions: z.array(LocalizedSchema).length(4),
   /** "In {days}": one day / {n} days. */
   days: z.strictObject({ one: LocalizedSchema, many: LocalizedSchema }),
+  /** Number words from 0 on, by language (for amounts of goods). */
+  numbers: z.record(LangCodeSchema, z.array(z.string().min(1)).min(31)),
   /** A raid's announcement, by level: {n} raiders, {dir}, {days}. */
   raid: LeveledSchema,
   /** The rival lord's letter with a raid, by level. */
@@ -293,6 +320,25 @@ export const CastleBalanceSchema = z.strictObject({
   march: z.number().int().positive().default(2),
   /** A gate opens at this grammar skill, shown in the castle. */
   gateSkill: z.number().min(0).max(1).default(0.6),
+  /** A city's first buildings that eat nothing, and how many more one food feeds. */
+  freeBuildings: z.number().int().nonnegative().default(3),
+  buildingsPerFood: z.number().int().positive().default(2),
+  /** What the next level costs (to level 2, to level 3). */
+  upgradeCost: z.array(AmountsSchema).default([]),
+  /** What a forest regrows each turn nobody cuts it. */
+  regrow: z.number().int().positive().default(1),
+  /** The market: a lot's size, each good's worth, and how prices move. */
+  marketLot: z.number().int().positive().default(5),
+  prices: z.record(ContentIdSchema, z.number().positive()).default({}),
+  /** Each lot sold takes this share off the next one's price … */
+  priceFall: z.number().min(0).max(1).default(0.2),
+  /** … and the price moves one lot back every so many turns. */
+  priceRecovers: z.number().int().positive().default(2),
+  /** Buying costs this much more than a fresh market pays. */
+  buyMarkup: z.number().min(1).default(1.6),
+  /** Better prices: per market level above the first, and in a trade town. */
+  marketLevelBonus: z.number().nonnegative().default(0.1),
+  tradeBonus: z.number().nonnegative().default(0.3),
   /** What repairs cost, and what a victory pays besides its tile reward. */
   wallRepair: AmountsSchema.default({}),
   buildingRepair: AmountsSchema.default({}),

@@ -81,7 +81,13 @@ export class CastleContent {
       }
       if (l.fields) good(l.fields.good, `land ${l.id} fields`);
     }
-    for (const g of p.goods) item(g.itemId, `good ${g.id}`);
+    for (const g of p.goods) {
+      item(g.itemId, `good ${g.id}`);
+      if (!g.treasury && !g.counted) issues.push(`good ${g.id}: says no amounts (counted)`);
+    }
+    for (const id of Object.keys(p.balance.prices)) good(id, 'prices');
+    for (const cost of p.balance.upgradeCost)
+      for (const id of Object.keys(cost)) good(id, 'upgradeCost');
     for (const id of Object.keys(p.startGoods)) good(id, 'startGoods');
     for (const id of Object.keys(p.startArmy)) {
       if (!this.unitsById.has(id)) issues.push(`startArmy: unknown unit "${id}"`);

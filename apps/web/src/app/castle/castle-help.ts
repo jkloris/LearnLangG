@@ -12,7 +12,7 @@ export const HANDBOOK: readonly HelpEntry[] = [
   {
     id: 'turn',
     title: 'A turn',
-    text: 'Each turn has a few actions. Placing a tile, building, harvesting, repairing, recruiting and choosing a city role use one. Tile tests, practice and moving soldiers are free. Practice can earn extra actions. End turn brings in the goods and lets raiders move.',
+    text: 'Each turn has a few actions. Placing a tile, building, extending, harvesting, repairing, recruiting, sending goods and choosing a city role use one. Tile tests, practice and moving soldiers are free. Practice can earn extra actions. End turn brings in the goods and lets raiders move.',
   },
   {
     id: 'tiles',
@@ -32,7 +32,7 @@ export const HANDBOOK: readonly HelpEntry[] = [
   {
     id: 'roles',
     title: 'City roles',
-    text: 'A closed city can take one role, said in German. A trade town earns gold for each finished road that reaches it. A fortress’s walls count one state better. A monastery town brings Wissen every turn. A city’s role words come first in tile tests.',
+    text: 'A closed city can take one role, said in German. A trade town trades without a market square, at better prices. A fortress’s walls count one state better. A monastery town brings Wissen every turn. A city’s role words come first in tile tests.',
   },
   {
     id: 'producers',
@@ -43,6 +43,31 @@ export const HANDBOOK: readonly HelpEntry[] = [
     id: 'storage',
     title: 'Storage',
     text: 'Each city stores a limited amount of every good; what comes in above the limit is lost. A storehouse (Lager) in the city raises the limit. The top bar shows the totals of all cities; the Kingdom tab and an opened tile show each city.',
+  },
+  {
+    id: 'food',
+    title: 'Food',
+    text: 'A city’s first three buildings eat nothing. Every two more eat one food (bread first, then grain) each turn. Without enough food all but one stop; the star marks the one that works on, usually a farm. You can pause buildings: a paused one neither works nor eats. Storehouses and the keep never eat, and building and harvesting by hand never need food.',
+  },
+  {
+    id: 'wear',
+    title: 'Land gets used up',
+    text: 'The picture of a tile shows how much is left. A field needs ploughing now and then, with a short German order. A forest shrinks while a woodcutter works and grows back while nobody cuts it. Stone and iron end for good: then take the building down, and a workshop can stand there. Harvesting by hand does not use up the land.',
+  },
+  {
+    id: 'levels',
+    title: 'Building levels',
+    text: 'Every building has three levels, paid in goods. A higher level makes, stores or protects more and eats no more than before. The order to extend it is given in German and uses an action.',
+  },
+  {
+    id: 'market',
+    title: 'The market',
+    text: 'A market square sells and buys goods in lots of five. Each lot sold lowers that good’s price, and the price recovers over some turns: so sell a little of many things. A trade town gets better prices and needs no market square.',
+  },
+  {
+    id: 'sending',
+    title: 'Goods between cities',
+    text: 'A city can ask another one for goods if a road joins them (Kingdom tab). You say both sentences: the request, and the answer with what it sends. It uses one action.',
   },
   {
     id: 'refresh',

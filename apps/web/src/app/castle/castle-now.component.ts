@@ -208,6 +208,10 @@ export class CastleNowComponent {
             return 'recruits join';
           case 'role':
             return 'a city takes its role';
+          case 'upgrade':
+            return 'a building reaches its next level';
+          case 'goods':
+            return `${o.amount} ${goodName(this.castle, o.good)} arrive`;
         }
       })
       .join(', ');

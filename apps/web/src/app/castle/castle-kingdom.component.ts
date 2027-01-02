@@ -8,8 +8,10 @@ import {
   isWalled,
   soldiers,
   storageOf,
+  wearStep,
 } from '@sprachzoo/core';
 import { CastleService } from './castle.service';
+import { CastleCityComponent } from './castle-city.component';
 import { CastleInfoComponent } from './castle-guide.component';
 import { isCut } from './castle-svg';
 import {
@@ -29,14 +31,14 @@ const NEAR_FULL = 0.85;
 
 interface Warning {
   readonly text: string;
-  readonly fix: string;
-  readonly act: () => void;
+  readonly fix?: string;
+  readonly act?: () => void;
 }
 
 /** The Kingdom tab: what needs fixing, goods per city, the army. */
 @Component({
   selector: 'app-castle-kingdom',
-  imports: [CastleInfoComponent],
+  imports: [CastleCityComponent, CastleInfoComponent],
   template: `
     @if (castle.state(); as s) {
       @if (warnings().length > 0) {
@@ -45,7 +47,9 @@ interface Warning {
           @for (w of warnings(); track $index) {
             <p class="warn">
               <span>{{ w.text }}</span>
-              <button type="button" class="small" (click)="w.act()">{{ w.fix }}</button>
+              @if (w.act; as act) {
+                <button type="button" class="small" (click)="act()">{{ w.fix }}</button>
+              }
             </p>
           }
         </div>
@@ -72,6 +76,7 @@ interface Warning {
           } @empty {
             <p class="muted">Nothing stored yet (storage {{ c.cap }} of each good).</p>
           }
+          <app-castle-city [id]="c.id" />
         } @empty {
           <p class="muted">No city yet.</p>
         }
@@ -170,6 +175,27 @@ export class CastleKingdomComponent {
         fix: 'Show city',
         act: () => {
           this.showCity(city.id);
+        },
+      });
+    }
+    for (const w of this.castle.foodWarnings())
+      out.push({ text: `${w} Pause some below, or bring food.` });
+    for (const [k, t] of Object.entries(s.tiles)) {
+      const wear = c.land(t.land)?.wear?.kind;
+      if (wearStep(c, t) !== 3 || Object.keys(t.buildings).length === 0) continue;
+      const maker = Object.values(t.buildings).find((b) => c.building(b.id)?.make);
+      if (!maker) continue;
+      out.push({
+        text:
+          wear === 'plough'
+            ? 'A field needs ploughing: its farm waits.'
+            : wear === 'regrow'
+              ? 'A forest is cut down. Its woodcutter starts again when half of it is back.'
+              : `${cap(buildingName(this.castle, maker.id))}: nothing left to dig. Take it down, and a workshop can stand there.`,
+        fix: wear === 'plough' ? 'Plough' : 'Show tile',
+        act: () => {
+          if (wear === 'plough') void this.castle.plough(k);
+          else this.ui.showTile(k);
         },
       });
     }

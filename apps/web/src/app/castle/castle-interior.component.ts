@@ -7,14 +7,18 @@ import {
   citiesAt,
   connections,
   homeCity,
-  plotsAt,
+  eats,
+  exhausted,
+  levelCost,
+  levelOf,
+  standsOn,
   storageOf,
   type Building,
   type ItemId,
 } from '@sprachzoo/core';
 import { growthText } from '../training';
 import { CastleService } from './castle.service';
-import { interiorSvg, type PlotDraw } from './castle-svg';
+import { interiorSvg, plotDraws, type PlotDraw } from './castle-svg';
 import {
   amounts,
   bare,
@@ -85,6 +89,37 @@ interface LockInfo {
                       </button>
                     </p>
                   }
+                  @if (p.idle === 'hungry') {
+                    <p class="tag open">Stands still: its city has no food.</p>
+                  } @else if (p.idle === 'resting') {
+                    <p class="tag open">Waits until half of the forest is back.</p>
+                  }
+                  @if (house(); as h) {
+                    <p class="muted">Level {{ h.level }} of {{ h.top }}.</p>
+                    <p class="row">
+                      @if (h.cost !== undefined && !b.site && !b.damaged) {
+                        <button
+                          type="button"
+                          [class.primary]="h.afford"
+                          [disabled]="!h.afford"
+                          (click)="upgrade(p.plot.id, b.id)"
+                        >
+                          To level {{ h.level + 1 }} ({{ h.cost }}) · 1 action
+                        </button>
+                      }
+                      @if (h.eats) {
+                        <button type="button" (click)="pause(p.plot.id, !b.off)">
+                          {{ b.off ? 'Start work' : 'Pause' }}
+                        </button>
+                      }
+                      @if (h.empty) {
+                        <button type="button" class="primary" (click)="clear(p.plot.id)">
+                          Take it down: nothing left here
+                        </button>
+                      }
+                      <app-castle-info id="levels" />
+                    </p>
+                  }
                   @if (routes().length > 1) {
                     <p>
                       <label>
@@ -116,7 +151,9 @@ interface LockInfo {
                     {{
                       p.plot.kind === 'city'
                         ? 'City buildings.'
-                        : 'Only ' + v.land + ' producers stand here.'
+                        : v.empty
+                          ? 'Nothing left to dig: workshops can stand here now.'
+                          : 'Only ' + v.land + ' producers stand here.'
                     }}
                     Building uses an action; the order is given in German.
                   </p>
@@ -207,13 +244,32 @@ export class CastleInteriorComponent {
     const t = k === undefined ? undefined : s?.tiles[k];
     if (!s || !t || k === undefined) return [];
     const a = analysisOf(this.castle.content, s);
-    return plotsAt(this.castle.content, s, k, a).map((plot) => {
-      const building = t.buildings[plot.id];
-      return building ? { plot, building } : { plot };
-    });
+    return plotDraws(this.castle.content, s, k, a);
   });
 
   readonly plot = computed(() => this.plots().find((p) => p.plot.id === this.ui.plot()));
+
+  /** The picked building's level, next step and switches. */
+  readonly house = computed(() => {
+    const s = this.castle.state();
+    const k = this.ui.interior();
+    const p = this.plot();
+    const t = k === undefined ? undefined : s?.tiles[k];
+    const placed = p?.building;
+    const c = this.castle.content;
+    const b = placed && c.building(placed.id);
+    if (!s || !t || !b || k === undefined || b.keep) return undefined;
+    const cost = levelCost(c, placed);
+    const city = homeCity(c, s, k, p.plot, analysisOf(c, s));
+    return {
+      level: levelOf(placed),
+      top: c.pack.balance.upgradeCost.length + 1,
+      cost: cost && amounts(this.castle, cost),
+      afford: !!cost && canAfford(c, s, city, cost),
+      eats: eats(b),
+      empty: !!b.make && exhausted(c, t),
+    };
+  });
 
   /** Where the tile opened from on screen: the panel opens out of it. */
   readonly from = computed(() => {
@@ -274,6 +330,7 @@ export class CastleInteriorComponent {
     return {
       k,
       name: c.tileType(t.type)?.name.en ?? t.type,
+      empty: exhausted(c, t),
       land: landName(this.castle, t.land),
       // Our own markup, drawn from the game's content.
       svg: this.sanitizer.bypassSecurityTrustHtml(svg),
@@ -314,7 +371,7 @@ export class CastleInteriorComponent {
     const ctx = this.castle.core.ctx;
     const city = homeCity(c, s, k, p.plot, analysisOf(c, s));
     return c.pack.buildings
-      .filter((b) => !b.keep && (p.plot.kind === 'city' ? b.on === 'city' : b.on === t.land))
+      .filter((b) => !b.keep && standsOn(c, b, t, p.plot.kind))
       .map((b) => {
         const open = buildingUnlocked(c, s, ctx, b);
         return {
@@ -391,8 +448,7 @@ export class CastleInteriorComponent {
     if (b.storage > 0) parts.push(`Its city stores ${b.storage} more of every good.`);
     if (b.defence > 0)
       parts.push(`Defenders of its city fight ${Math.round(b.defence * 100)} % better.`);
-    if (b.marketGold > 0)
-      parts.push(`${b.marketGold} gold for every finished road that reaches its city.`);
+    if (b.market) parts.push('Goods are sold and bought here (Kingdom tab).');
     if (b.barracks) parts.push('Soldiers are recruited here (from the tile card).');
     return parts.join(' ');
   }
@@ -433,6 +489,27 @@ export class CastleInteriorComponent {
       `Repair: ${buildingName(this.castle, building)}`,
       (said) => ({ type: 'repair', at, plot, said }),
     );
+  }
+
+  upgrade(plot: string, building: string): void {
+    const at = this.ui.interior();
+    if (at === undefined) return;
+    void this.castle.order(
+      'upgrade',
+      { building },
+      `Extend: ${buildingName(this.castle, building)}`,
+      (said) => ({ type: 'upgrade', at, plot, said }),
+    );
+  }
+
+  pause(plot: string, off: boolean): void {
+    const at = this.ui.interior();
+    if (at !== undefined) this.castle.act({ type: 'pause', at, plot, off });
+  }
+
+  clear(plot: string): void {
+    const at = this.ui.interior();
+    if (at !== undefined) this.castle.act({ type: 'clear', at, plot });
   }
 
   route(plot: string, city: string): void {

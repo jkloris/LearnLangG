@@ -31,6 +31,8 @@ export interface OrderSlots {
   readonly land?: string;
   readonly unit?: string;
   readonly role?: string;
+  /** An amount of a good, said in words (zehn Säcke Mehl). */
+  readonly goods?: { readonly good: string; readonly amount: number };
 }
 
 /** A tile test, and what it was built from (for its note). */
@@ -215,7 +217,8 @@ export class CastleGame {
     if (unit) bindings.unit = unit.itemId;
     const role = slots.role === undefined ? undefined : c.role(slots.role);
     if (role) bindings.role = role.itemId;
-    const target = order.text[this.theme.targetLang] ?? '';
+    const say = (lang: string): string => this.withGoods(order.text[lang] ?? '', lang, slots.goods);
+    const target = say(this.theme.targetLang);
     const used = Object.fromEntries(
       Object.entries(bindings).filter(([slot]) => target.includes(`{${slot}`)),
     );
@@ -230,10 +233,11 @@ export class CastleGame {
       this.theme,
       {
         target,
-        instruction: renderBase(this.theme, order.text[this.theme.baseLang], used),
+        instruction: renderBase(this.theme, say(this.theme.baseLang), used),
         extraDistractors: order.distractors,
         concepts: order.concepts,
         alternatives,
+        ...(slots.goods ? { wrongWords: this.otherNumbers(slots.goods.amount) } : {}),
       },
       used,
       this.tutor.rng,
@@ -241,6 +245,20 @@ export class CastleGame {
       plan.difficulty,
     );
     return { exercise, ...plan };
+  }
+
+  /** Puts an amount of goods into an order's text. */
+  private withGoods(text: string, lang: string, goods: OrderSlots['goods']): string {
+    if (!goods) return text;
+    const counted = this.content.good(goods.good)?.counted?.[lang] ?? `{n} ${goods.good}`;
+    const n = this.content.pack.texts.numbers[lang]?.[goods.amount] ?? String(goods.amount);
+    return text.replace('{goods}', counted.replace('{n}', n));
+  }
+
+  /** Number words near `n`, as wrong tiles. */
+  private otherNumbers(n: number): string[] {
+    const words = this.content.pack.texts.numbers[this.theme.targetLang] ?? [];
+    return [n - 1, n + 1, n + 10].flatMap((i) => (i >= 2 && words[i] ? [words[i]] : []));
   }
 
   /** A compound's gender from its parts (asked before building it). */
