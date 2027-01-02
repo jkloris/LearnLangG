@@ -84,7 +84,7 @@ const NEAR_FULL = 0.85;
             {{ raidLabel() }}
           </button>
           <span class="sp"></span>
-          <span class="chip lvl" [title]="'Your level: ' + level()">{{ era() }}</span>
+          <span class="chip lvl" [title]="'Your era. Your German: ' + level()">{{ era() }}</span>
           <button
             type="button"
             class="help-toggle"
@@ -354,11 +354,11 @@ export class CastleComponent implements OnDestroy {
     return this.castle.state() ? this.castle.core.level() : 'A2';
   });
 
-  /** The era reached, or until eras are defined, the one named by the level. */
+  /** The era reached; a new castle stands in the first. */
   readonly era = computed(() => {
     const s = this.castle.state();
     const reached = s && currentEra(this.castle.content, s);
-    const e = reached?.name ?? this.castle.content.pack.texts.era[this.level()];
+    const e = reached?.name ?? this.castle.content.pack.texts.era.A2;
     return e[this.castle.theme.targetLang] ?? '';
   });
 

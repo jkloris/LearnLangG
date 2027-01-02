@@ -74,6 +74,7 @@ interface Stats {
   lost: number;
   taken: number;
   gold: number;
+  era: number;
   /** Cities that had no food, summed over the turns. */
   hungry: number;
   levels: number;
@@ -167,6 +168,7 @@ function play(learner: Learner, turns: number, seed: number): Stats {
       (n, t) => n + Object.values(t.buildings).reduce((m, b) => m + (b.level ?? 1) - 1, 0),
       0,
     ),
+    era: s.era,
     ...stats,
   };
 }
@@ -280,6 +282,7 @@ function keepHouse(
       if (at !== undefined && plot !== undefined) tryAct({ type: 'pause', at, plot, off: true });
     }
   }
+  tryAct({ type: 'advanceEra' });
   for (const city of Object.values(current().cities)) {
     for (const [good, n] of Object.entries(city.goods)) {
       if (n >= 25) tryAct({ type: 'trade', city: city.id, good, sell: true });
@@ -370,6 +373,7 @@ describe('balance bot', () => {
       soldiers: mean((x) => x.soldiers),
       gold: mean((x) => x.gold),
       levels: mean((x) => x.levels),
+      era: mean((x) => x.era),
       won: mean((x) => x.won),
       lost: mean((x) => x.lost),
       taken: mean((x) => x.taken),

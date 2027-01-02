@@ -1,5 +1,6 @@
 import type { CastlePackInput } from '@sprachzoo/core';
 import { CASE, SUBCLAUSE, TWO_WAY } from './drills.js';
+import { offers, scrolls, talks } from './peaceful.js';
 
 /**
  * The land around the castle: names of castles, villages and camps, what the
@@ -74,6 +75,9 @@ export const world: World = {
     B2: { gold: 22, eisen: 10, wissen: 6 },
   },
   campSpoils: { gold: 6, holz: 4 },
+  talks,
+  offers,
+  scrolls,
   reports: [
     {
       id: 'a2-gate',

@@ -10,6 +10,8 @@ export * from './raids.js';
 export * from './world.js';
 export * from './carts.js';
 export * from './ruins.js';
+export * from './villages.js';
+export * from './eras.js';
 export * from './assault.js';
 export * from './economy.js';
 export * from './market.js';

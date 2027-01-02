@@ -468,6 +468,11 @@ li.done {
   border-color: #c7d5ea;
 }
 
+/* A text, then its question on a line of its own. */
+.reading {
+  white-space: pre-line;
+}
+
 .gap-sentence {
   font-size: 1.15rem;
   margin: 0.4rem 0;

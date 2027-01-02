@@ -217,7 +217,7 @@ export const PlaceSchema = z.strictObject({
   /** The scout's report on it. */
   report: IdSchema.optional(),
   scouted: z.boolean().optional(),
-  /** The turn its report was misread: the scout goes again next turn. */
+  /** The turn its report, text or conversation went wrong: again next turn. */
   misread: z.number().int().positive().optional(),
   /** A ruin: since when nobody of ours was there or near. */
   since: z.number().int().positive().optional(),
@@ -225,6 +225,11 @@ export const PlaceSchema = z.strictObject({
   store: AmountsSchema.optional(),
   /** A ruin: turns of rebuilding left. */
   work: z.number().int().nonnegative().optional(),
+  /** A ruin: its old text was read. */
+  searched: z.boolean().optional(),
+  /** A village: what it swaps with us, and the turn of the last swap. */
+  offer: IdSchema.optional(),
+  traded: z.number().int().positive().optional(),
   /** What the player last saw of it, and when. */
   known: z
     .strictObject({
@@ -373,6 +378,8 @@ export const CastleStateSchema = z.strictObject({
   rewards: z.number().int().nonnegative(),
   /** Eras reached (pack.eras); 0 before the first. */
   era: z.number().int().nonnegative().default(0),
+  /** The turns they began: the castles around follow later. */
+  eraTurns: z.array(z.number().int().positive()).default([]),
   quietUntil: z.number().int().nonnegative(),
   nextRaid: z.number().int().nonnegative(),
   nextId: z.number().int().positive(),

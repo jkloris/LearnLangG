@@ -1,3 +1,6 @@
+import { scrollOf } from './ruins.js';
+import type { ScoutReport } from './schema.js';
+import { talkOf } from './villages.js';
 import { ARTICLE_PICKER } from '../exercises/article-picker.js';
 import { comprehensionExercise } from '../exercises/reading-comprehension.js';
 import { TRANSLATE_WORD } from '../exercises/translate-word.js';
@@ -301,15 +304,53 @@ export class CastleGame {
   /** The scout's report on a castle: read it and pick the right reading. */
   scoutPlan(placeId: string): MinigamePlan | undefined {
     const r = this.content.report(placeById(this.current, placeId)?.report);
-    if (!r) return undefined;
+    return r && this.readingPlan(r);
+  }
+
+  /** The old text in a ruin, read the same way. */
+  scrollPlan(placeId: string): MinigamePlan | undefined {
+    const p = placeById(this.current, placeId);
+    const r = p && scrollOf(this.content, p);
+    return r && this.readingPlan(r);
+  }
+
+  /** A conversation with villagers: each line gets one of several German replies. */
+  talkPlans(placeId: string): MinigamePlan[] {
+    const p = placeById(this.current, placeId);
+    const talk = p && talkOf(this.content, p);
+    if (!talk) return [];
+    const { targetLang: t, baseLang: base } = this.theme;
+    const id = this.tutor.ids('v');
+    return talk.lines.map((line) => {
+      const replies = line.replies.map((label, i) => ({
+        id: String(i),
+        label,
+        appropriate: i === 0,
+      }));
+      const exercise = comprehensionExercise(
+        {
+          text: line.says[t] ?? '',
+          translation: `${line.says[base] ?? ''} → ${line.replies[0] ?? ''}`,
+          itemIds: talk.items,
+          reactions: this.tutor.rng.shuffle(replies),
+        },
+        id(),
+        0.5,
+      );
+      return { exercise, difficulty: 0.5, timeLimitMs: 120_000 };
+    });
+  }
+
+  private readingPlan(
+    r: Pick<ScoutReport, 'text' | 'question' | 'options' | 'answer' | 'items'>,
+  ): MinigamePlan {
     const t = this.theme.targetLang;
     const base = this.theme.baseLang;
-    const items = r.items.length > 0 ? r.items : [this.content.pack.raiderItem];
     const exercise = comprehensionExercise(
       {
         text: `${r.text[t] ?? ''}\n\n${r.question[t] ?? ''}`,
         translation: `${r.text[base] ?? ''} ${r.question[base] ?? ''}`.trim(),
-        itemIds: items,
+        itemIds: r.items.length > 0 ? r.items : [this.content.pack.raiderItem],
         reactions: r.options.map((o, i) => ({
           id: String(i),
           label: o[base] ?? o[t] ?? '',

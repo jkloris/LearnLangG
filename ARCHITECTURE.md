@@ -825,6 +825,13 @@ saves written by the first version.
 - **Ruins change hands unseen** (`ruins.ts`). `livePlaces` changes the place but not its
   `known`, so the player finds out by looking. A rebuilt ruin becomes an ordinary tile and
   leaves `places`; from then on no rule treats it specially.
+- **Eras** (`eras.ts`). `state.era` only grows, so a sinking level takes nothing back.
+  Later-era tiles reuse old edge patterns and differ in `stone` and `shield`, so no spot
+  becomes fillable or dead when an era begins. `eraTurns` says when each began, and
+  `foeEra` is the same count some turns later: enemies need no era state of their own.
+- **Texts and talks come from the pack** (`ruins.ts`, `villages.ts`). A ruin's scroll and a
+  village's conversation follow from the place's id and level, so old saves have them too.
+  The app runs the reading exercise and sends only how it went.
 - **The old save is kept.** `parseCastleSave` moves a save with the separate rival map onto
   the grid (`openWorld`) and says so; the app first stores the original in the slot
   `castle-before-world`.

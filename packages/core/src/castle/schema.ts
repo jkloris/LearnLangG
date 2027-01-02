@@ -28,6 +28,10 @@ export const TileTypeSchema = z.strictObject({
   /** A shield: one more plot in that city. */
   shield: z.boolean().default(false),
   monastery: z.boolean().default(false),
+  /** Stone walls: its wall counts one state better, as a fortress's. */
+  stone: z.boolean().default(false),
+  /** Drawn from this era on (0 = from the start). */
+  era: z.number().int().nonnegative().default(0),
   /** Relative chance to be drawn; 0 = never drawn (start tiles). */
   weight: z.number().nonnegative(),
   name: LocalizedSchema,
@@ -247,6 +251,49 @@ export const ReportSchema = z.strictObject({
 });
 export type ScoutReport = z.infer<typeof ReportSchema>;
 
+/** An old text found in a ruin. */
+export const ScrollSchema = z.strictObject({
+  id: ContentIdSchema,
+  level: z.enum(['A2', 'B1', 'B2']),
+  text: LocalizedSchema,
+  items: z.array(ItemIdSchema).default([]),
+  question: LocalizedSchema,
+  options: z.array(LocalizedSchema).min(2),
+  answer: z.number().int().nonnegative(),
+  /** What a reader who understands it finds. */
+  gives: AmountsSchema.default({}),
+  /** It tells of another place, which is then on the map. */
+  clue: z.boolean().default(false),
+});
+export type Scroll = z.infer<typeof ScrollSchema>;
+
+/** A conversation with villagers: what they say, and the replies to choose from. */
+export const TalkSchema = z.strictObject({
+  id: ContentIdSchema,
+  level: z.enum(['A2', 'B1', 'B2']),
+  items: z.array(ItemIdSchema).min(1),
+  lines: z
+    .array(
+      z.strictObject({
+        says: LocalizedSchema,
+        /** In the target language; the fitting one first. */
+        replies: z.array(z.string().min(1)).min(2),
+      }),
+    )
+    .min(1),
+});
+export type Talk = z.infer<typeof TalkSchema>;
+
+const LoadSchema = z.strictObject({ good: ContentIdSchema, amount: z.number().int().positive() });
+
+/** What a village swaps, once a turn. */
+export const VillageOfferSchema = z.strictObject({
+  id: ContentIdSchema,
+  wants: LoadSchema,
+  gives: LoadSchema,
+});
+export type VillageOffer = z.infer<typeof VillageOfferSchema>;
+
 const PerLevel = <T extends z.ZodType>(t: T) => z.strictObject({ A2: t, B1: t, B2: t });
 
 /** What the land around is made of (castle/world.ts). */
@@ -277,6 +324,9 @@ export const WorldPackSchema = z.strictObject({
   /** The grammar topic of each level's siege orders. */
   topics: PerLevel(ConceptIdSchema),
   reports: z.array(ReportSchema).min(1),
+  scrolls: z.array(ScrollSchema).min(1),
+  talks: z.array(TalkSchema).min(1),
+  offers: z.array(VillageOfferSchema).min(1),
   spoils: PerLevel(AmountsSchema),
   campSpoils: AmountsSchema,
 });
@@ -455,6 +505,14 @@ export const CastleBalanceSchema = z.strictObject({
   hungryPower: z.number().min(0).max(1).default(0.75),
   hungryLoss: z.number().min(0).max(1).default(0.12),
   cartMovement: z.number().positive().default(4),
+  /** The share of fitting replies that opens a village's trade. */
+  talkPass: z.number().min(0).max(1).default(0.6),
+  /** Turns until the castles around reach our era, and what each era adds to them. */
+  eraDelay: z.number().int().positive().default(8),
+  eraFoes: z.number().nonnegative().default(0.25),
+  eraRaids: z.number().nonnegative().default(0.15),
+  /** From this many tiles on, tiles of a new era are as common as their weight says. */
+  eraTilesFull: z.number().int().positive().default(60),
   /** Quiet turns when an older castle moves into the open world. */
   quietAfterMove: z.number().int().nonnegative().default(8),
   /** Siege equipment, made in a city of one's own. */
@@ -499,13 +557,17 @@ export const CastleBalanceSchema = z.strictObject({
 });
 export type CastleBalance = z.infer<typeof CastleBalanceSchema>;
 
-/** A step the castle takes: needs a learner level, paid from the treasury. */
+/** A step the castle takes: needs a learner level and building levels, paid from the treasury. */
 export const EraSchema = z.strictObject({
   id: ContentIdSchema,
   /** The learner level the step needs. */
   level: z.enum(['A2', 'B1', 'B2']),
   /** Treasury goods only (Wissen, gold). */
   cost: AmountsSchema,
+  /** Building levels above the first that must stand. */
+  upgrades: z.number().int().nonnegative().default(0),
+  /** What each city stores more of every good. */
+  storage: z.number().int().nonnegative().default(0),
   name: LocalizedSchema,
 });
 export type Era = z.infer<typeof EraSchema>;

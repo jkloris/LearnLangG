@@ -1,8 +1,10 @@
-import { groupsAt } from './army.js';
+import { addGood, groupsAt, keepCityId } from './army.js';
 import { assaultOn } from './assault.js';
 import type { CastleContent } from './content.js';
 import { dropKey, fail, type CastleDraft, type SaidAs } from './draft.js';
+import type { Scroll } from './schema.js';
 import type { CastleState, Place } from './state.js';
+import { coords, key } from './tiles.js';
 import { fullGarrison, isStanding, levelAt, placeById, squares } from './world.js';
 
 /**
@@ -54,6 +56,56 @@ export function settle(d: CastleDraft, p: Place, kind: 'camp' | 'castle', garris
 /** Whether raiders may settle in a ruin they find empty. */
 export const maySettle = (s: CastleState, p: Place): boolean =>
   p.kind === 'ruin' && groupsAt(s, p.at).length === 0 && !ourLandNear(s, p.at);
+
+/** The old text in a ruin: always the same one, at the place's level. */
+export function scrollOf(c: CastleContent, p: Place): Scroll | undefined {
+  const at = c.pack.world.scrolls.filter((x) => x.level === p.level);
+  return at[Number(p.id.slice(1)) % at.length];
+}
+
+/** Soldiers in a ruin read the text they found there: goods, knowledge, or word of another place. */
+export function search(d: CastleDraft, id: string, ok: boolean): void {
+  const { c, s } = d;
+  const p = placeById(s, id);
+  const scroll = p && scrollOf(c, p);
+  if (p?.kind !== 'ruin' || !scroll) fail('unknown');
+  if (groupsAt(s, p.at).length === 0) fail('notHeld');
+  if (p.searched || p.misread === s.turn) fail('busy');
+  if (!ok) {
+    p.misread = s.turn;
+    d.events.push({ type: 'searched', place: p.id, ok, gives: {} });
+    return;
+  }
+  p.searched = true;
+  const clue = scroll.clue ? unseenNear(s, p.at) : undefined;
+  if (clue) {
+    clue.known = { turn: s.turn, kind: clue.kind, garrison: clue.garrison, wall: clue.wall };
+    const [x, y] = coords(clue.at);
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const k = key(x + dx, y + dy);
+        if (!s.world.explored.includes(k)) s.world.explored.push(k);
+      }
+  }
+  // Word of a place we know already is worth a little knowledge.
+  const gives = scroll.clue && !clue ? { [c.pack.knowledge]: 3 } : scroll.gives;
+  for (const [g, n] of Object.entries(gives)) addGood(c, s, keepCityId(c, s), g, n);
+  d.events.push({
+    type: 'searched',
+    place: p.id,
+    ok,
+    gives,
+    ...(clue ? { clue: clue.id } : {}),
+  });
+}
+
+/** The nearest place nobody has seen, castles first. */
+function unseenNear(s: CastleState, k: string): Place | undefined {
+  const unseen = s.world.places
+    .filter((p) => !p.known)
+    .sort((a, b) => squares(a.at, k) - squares(b.at, k));
+  return unseen.find((p) => p.kind === 'castle') ?? unseen[0];
+}
 
 /** What a ruin still lacks before it can be rebuilt. */
 export function rebuildLacks(c: CastleContent, p: Place): Record<string, number> {

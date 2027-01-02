@@ -168,6 +168,7 @@ const ERRORS: Readonly<Record<CastleError, string>> = {
   noActions: 'no actions left this turn (a practice session earns one more, or end the turn)',
   cannotAfford: 'not enough goods in that city',
   locked: 'not unlocked yet',
+  fewUpgrades: 'too few building levels yet',
   illegal: 'that isn’t possible there',
   noTile: 'there is no such tile',
   noToken: 'you have no token for that',
@@ -190,7 +191,7 @@ const ERRORS: Readonly<Record<CastleError, string>> = {
   topLevel: 'it is at its highest level',
   notEmpty: 'there is still something to dig here',
   noMarket: 'that needs a working market in this city',
-  noRoad: 'no road joins these cities',
+  noRoad: 'no road leads there',
   noWay: 'no cart can get there',
   notHeld: 'your soldiers must stand in the ruin',
   notEnough: 'not enough of it there',
@@ -451,6 +452,35 @@ export function describeCastleEvent(
         text: `${castleName(n, e.name)} has fallen: ${amounts(n, e.spoils)}`,
         tone: 'good',
       };
+    case 'foesFollow':
+      return {
+        text: `The castles around you have reached your era (${eraName(n, e.era)}): bigger garrisons and raids`,
+        tone: 'bad',
+      };
+    case 'talked':
+      return e.ok
+        ? {
+            text: `${placeText(n, s, e.place)} trades with you now: one swap each turn`,
+            tone: 'good',
+          }
+        : {
+            text: `The people of ${placeText(n, s, e.place)} didn’t understand you. Try again next turn.`,
+            tone: 'bad',
+          };
+    case 'bartered':
+      return {
+        text: `${placeText(n, s, e.place)}: ${e.gave.amount} ${goodName(n, e.gave.good)} for ${e.got.amount} ${goodName(n, e.got.good)}`,
+        tone: 'good',
+      };
+    case 'searched': {
+      if (!e.ok) return { text: 'The old text made no sense. Try again next turn.', tone: 'bad' };
+      const clue =
+        e.clue === undefined
+          ? ''
+          : `The text leads to ${placeText(n, s, e.clue)}: it is on your map now`;
+      const found = Object.keys(e.gives).length > 0 ? `You found ${amounts(n, e.gives)}` : '';
+      return { text: [found, clue].filter((x) => x).join('. '), tone: 'good' };
+    }
     case 'eraReached':
       return { text: `A new era begins: ${eraName(n, e.era)}`, tone: 'good' };
     case 'placed':

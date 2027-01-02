@@ -1,3 +1,4 @@
+import { eraStorage } from './eras.js';
 import type { CastleContent } from './content.js';
 import { dropKey } from './draft.js';
 import type { CastleState, City, PlacedBuilding, TileState } from './state.js';
@@ -169,6 +170,7 @@ export function running(s: CastleState, cityId: string | undefined, x: BuildingA
 export function storageOf(c: CastleContent, s: CastleState, cityId: string, a: Analysis): number {
   return (
     c.pack.balance.storage +
+    eraStorage(c, s) +
     cityBuildings(c, s, cityId, a)
       .filter((x) => working(x.building))
       .reduce((sum, x) => sum + (c.building(x.building.id)?.storage ?? 0) * levelOf(x.building), 0)
@@ -320,9 +322,12 @@ export function isWalled(c: CastleContent, t: TileState | undefined): boolean {
   return !!t && [0, 1, 2, 3].some((d) => edgeOf(c.tileTypes, t, d) === 'C');
 }
 
-/** Whether a tile belongs to a fortress city (its walls count one state better). */
+/** Whether a tile's wall counts one state better: a fortress city's, or one of stone. */
 export function isFortress(c: CastleContent, s: CastleState, k: string, a: Analysis): boolean {
-  return citiesAt(c, s, k, a).some((city) => c.role(city.role ?? '')?.effect === 'fortress');
+  return (
+    c.tileType(s.tiles[k]?.type ?? '')?.stone === true ||
+    citiesAt(c, s, k, a).some((city) => c.role(city.role ?? '')?.effect === 'fortress')
+  );
 }
 
 /** The wall as it stands: 0 intact, 1 damaged, 2 broken. */

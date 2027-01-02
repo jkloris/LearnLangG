@@ -11,6 +11,7 @@ import {
 import { assaultOn } from './assault.js';
 import { isHeld } from './carts.js';
 import type { CastleDraft } from './draft.js';
+import { foeEra } from './eras.js';
 import {
   analysisOf,
   deliveryCity,
@@ -222,11 +223,11 @@ function pickTarget(d: CastleDraft, not?: string): string | undefined {
 /** How many raiders come, all groups together: more with the turns and with the land. */
 export function raidSize(d: CastleDraft): number {
   const bal = d.c.pack.balance;
-  return (
+  const n =
     bal.raidBase +
     Math.floor(Object.keys(d.s.tiles).length * bal.raidPerTile + d.s.turn * bal.raidPerTurn) +
-    d.rng.int(0, bal.raidSpread)
-  );
+    d.rng.int(0, bal.raidSpread);
+  return Math.round(n * (1 + foeEra(d.c, d.s) * bal.eraRaids));
 }
 
 /** One to three groups set out, each from another castle or camp. */

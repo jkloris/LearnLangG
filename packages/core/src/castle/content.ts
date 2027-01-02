@@ -133,6 +133,21 @@ export class CastleContent {
     }
     for (const level of ORDER_LEVELS)
       if (!p.world.reports.some((r) => r.level === level)) issues.push(`no report at ${level}`);
+    for (const r of p.world.scrolls) {
+      for (const id of r.items) item(id, `scroll ${r.id}`);
+      for (const id of Object.keys(r.gives)) good(id, `scroll ${r.id}`);
+      if (r.answer >= r.options.length) issues.push(`scroll ${r.id}: answer out of range`);
+    }
+    for (const t of p.world.talks) for (const id of t.items) item(id, `talk ${t.id}`);
+    for (const level of ORDER_LEVELS) {
+      if (!p.world.scrolls.some((r) => r.level === level)) issues.push(`no scroll at ${level}`);
+      if (!p.world.talks.some((r) => r.level === level)) issues.push(`no talk at ${level}`);
+    }
+    for (const o of p.world.offers) {
+      good(o.wants.good, `offer ${o.id}`);
+      good(o.gives.good, `offer ${o.id}`);
+      if (this.isTreasury(o.wants.good)) issues.push(`offer ${o.id}: wants a stored good`);
+    }
     for (const spoils of [...Object.values(p.world.spoils), p.world.campSpoils])
       for (const id of Object.keys(spoils)) good(id, 'spoils');
     for (const kind of ORDER_KINDS) {

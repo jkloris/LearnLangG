@@ -5,6 +5,7 @@ import {
   citiesByAge,
   featureOfCity,
   nextEra,
+  upgradesOf,
   isWalled,
   soldiers,
   storageOf,
@@ -20,7 +21,6 @@ import { defendersText, placesNear } from './castle-svg';
 import {
   buildingName,
   cap,
-  castleErrorText,
   cityName,
   flowText,
   goodName,
@@ -125,15 +125,15 @@ interface Warning {
 
       @if (nextEra(); as e) {
         <div class="card">
-          <h2>Next era: {{ e.name }}</h2>
-          <p class="muted">Needs your German at {{ e.level }} and {{ e.cost }}.</p>
+          <h2>Next: {{ e.name }} <app-castle-info id="eras" /></h2>
+          @for (x of e.needs; track x.text) {
+            <p [class.muted]="!x.done">{{ x.done ? '✓' : '·' }} {{ x.text }}</p>
+          }
+          <p class="muted">It brings {{ e.brings }}. The castles around follow some turns later.</p>
           <p class="row">
-            <button type="button" class="small" [disabled]="e.why" (click)="advanceEra()">
+            <button type="button" class="small" [disabled]="!e.ready" (click)="advanceEra()">
               Begin the new era
             </button>
-            @if (e.why) {
-              <span class="muted small">{{ e.why }}</span>
-            }
           </p>
         </div>
       }
@@ -267,20 +267,30 @@ export class CastleKingdomComponent {
     });
   });
 
-  /** The next era, once the pack defines eras. */
+  /** The next era: what it needs, and what is there already. */
   readonly nextEra = computed(() => {
     this.castle.learnerVersion();
     const s = this.castle.state();
-    const e = s && nextEra(this.castle.content, s);
+    const c = this.castle.content;
+    const e = s && nextEra(c, s);
     if (!e) return undefined;
-    const error = this.castle.errorOf({ type: 'advanceEra' });
+    const level = this.castle.core.level();
+    const ups = upgradesOf(s);
     return {
       name: e.name[this.castle.theme.targetLang] ?? e.id,
-      level: e.level,
-      cost: Object.entries(e.cost)
-        .map(([g, n]) => `${n} ${goodName(this.castle, g)}`)
-        .join(', '),
-      why: error === undefined ? '' : castleErrorText(error),
+      needs: [
+        { text: `Your German at ${e.level} (now ${level})`, done: level >= e.level },
+        {
+          text: `${e.upgrades} building levels above the first (now ${ups})`,
+          done: ups >= e.upgrades,
+        },
+        ...Object.entries(e.cost).map(([g, n]) => ({
+          text: `${n} ${goodName(this.castle, g)} (now ${s.treasury[g] ?? 0})`,
+          done: (s.treasury[g] ?? 0) >= n,
+        })),
+      ],
+      brings: `new tiles with stone walls and one more plot, and room for ${e.storage} more of every good in each city`,
+      ready: this.castle.errorOf({ type: 'advanceEra' }) === undefined,
     };
   });
 

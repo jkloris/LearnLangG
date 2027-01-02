@@ -4,10 +4,12 @@ import {
   cartTurns,
   groupsAt,
   isStanding,
+  offerOf,
   placeAt,
   rebuildLacks,
   soldiers,
   squares,
+  villageCity,
   type CartGoal,
   type CastleState,
   type Place,
@@ -32,8 +34,9 @@ import { CastleUi } from './castle-ui';
 
 const ABOUT: Readonly<Record<PlaceKind, string>> = {
   castle: '',
-  camp: 'Bandits live here. It has no wall: your army can storm it at once.',
-  village: 'A neutral village. Its roads can join yours if the edges match.',
+  camp: 'Bandits live here and raid your land until you drive them out. It has no wall: your army can storm it at once.',
+  village:
+    'A neutral village. Its roads can join yours if the edges match; then you can talk to its people and trade.',
   ruin: 'What is left of a castle. Left empty, it may be taken by bandits or a new lord. Soldiers who hold it can rebuild it as a city of yours.',
 };
 
@@ -84,7 +87,34 @@ const ABOUT: Readonly<Record<PlaceKind, string>> = {
             }
           }
         }
+        @if (v.village; as x) {
+          <p>{{ x.text }} <app-castle-info id="villages" /></p>
+          @if (x.button) {
+            <p class="row acts">
+              <button
+                type="button"
+                class="primary"
+                [disabled]="x.off"
+                (click)="x.swap ? castle.act({ type: 'barter', place: x.id }) : castle.talk(x.id)"
+              >
+                {{ x.button }}
+              </button>
+            </p>
+          }
+        }
         @if (v.ruin; as r) {
+          @if (r.text2) {
+            <p class="row acts">
+              <button
+                type="button"
+                class="primary"
+                [disabled]="r.misread"
+                (click)="castle.search(r.id)"
+              >
+                {{ r.text2 }}
+              </button>
+            </p>
+          }
           <p><b>Rebuild it:</b> {{ r.text }} <app-castle-info id="ruins" /></p>
           <p class="row acts">
             @if (r.ready) {
@@ -213,6 +243,7 @@ export class CastlePlaceComponent {
     return {
       title: p?.known ? castleName(this.castle, p.name) : 'Wilderness',
       place: p?.known ? this.placeInfo(s, p) : undefined,
+      village: p?.kind === 'village' && p.known ? this.villageInfo(s, p) : undefined,
       ruin: p?.kind === 'ruin' && groups.length > 0 ? this.ruinInfo(s, p) : undefined,
       groups,
     };
@@ -241,6 +272,44 @@ export class CastlePlaceComponent {
     return undefined;
   }
 
+  /** A village: how to start its trade, or what it swaps. */
+  private villageInfo(s: CastleState, p: Place) {
+    const c = this.castle.content;
+    const city = villageCity(c, s, p);
+    const offer = offerOf(c, p);
+    const say = (x: { good: string; amount: number }): string =>
+      `${x.amount} ${goodName(this.castle, x.good)}`;
+    if (city === undefined)
+      return {
+        id: p.id,
+        text: offer
+          ? 'The road to it is broken: no trade until one of your roads reaches it again.'
+          : 'Lead a road from one of your cities to one of its roads. Then you can talk to its people.',
+        button: '',
+        off: true,
+        swap: false,
+      };
+    if (!offer) {
+      const later = p.misread === s.turn;
+      return {
+        id: p.id,
+        text: 'Your road reaches the village. A short conversation in German opens its trade.',
+        button: later ? 'Talk again next turn' : 'Talk to the people',
+        off: later,
+        swap: false,
+      };
+    }
+    const done = p.traded === s.turn;
+    const have = s.cities[city]?.goods[offer.wants.good] ?? 0;
+    return {
+      id: p.id,
+      text: `Once a turn it gives ${say(offer.gives)} for ${say(offer.wants)} from ${cityName(this.castle, s, city)} (${have} there).`,
+      button: done ? 'Swapped this turn' : `Give ${say(offer.wants)}, get ${say(offer.gives)}`,
+      off: done || have < offer.wants.amount,
+      swap: true,
+    };
+  }
+
   private ruinInfo(s: CastleState, p: Place) {
     const lacks = rebuildLacks(this.castle.content, p);
     const ready = Object.keys(lacks).length === 0;
@@ -250,6 +319,12 @@ export class CastlePlaceComponent {
     return {
       id: p.id,
       ready: ready && p.work === undefined,
+      misread: p.misread === s.turn,
+      text2: p.searched
+        ? ''
+        : p.misread === s.turn
+          ? 'Read the old text again next turn'
+          : 'Read the old text you found',
       text:
         p.work !== undefined
           ? `work goes on, ready in ${turnsText(p.work)}. Your soldiers must stay.`

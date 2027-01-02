@@ -14,7 +14,7 @@ const tile = (
   weight: number,
   de: string,
   en: string,
-  extra: Partial<Pick<TileInput, 'connected' | 'shield' | 'monastery'>> = {},
+  extra: Partial<Pick<TileInput, 'connected' | 'shield' | 'monastery' | 'stone' | 'era'>> = {},
 ): TileInput => ({ id, edges, weight, name: { de, en }, ...extra });
 
 const tiles: TileInput[] = [
@@ -49,6 +49,31 @@ const tiles: TileInput[] = [
   tile('mon', 'FFFF', 3, 'Kloster', 'Monastery', { monastery: true }),
   tile('mon-road', 'FFRF', 2, 'Kloster mit Straße', 'Monastery with road', { monastery: true }),
   tile('plain', 'FFFF', 0, 'Offenes Land', 'Open land'),
+  // Tiles of a later era have stone walls and one more plot. Their edges are old ones.
+  tile('stone-gate', 'CRFR', 4, 'Steintor', 'Stone gate', { stone: true, shield: true, era: 1 }),
+  tile('stone-corner', 'CCRR', 4, 'Steinerne Stadtecke', 'Stone city corner', {
+    connected: true,
+    stone: true,
+    shield: true,
+    era: 1,
+  }),
+  tile('stone-half', 'CCFC', 3, 'Steinerne Stadt', 'Stone city', {
+    connected: true,
+    stone: true,
+    shield: true,
+    era: 1,
+  }),
+  tile('fort-cross', 'CRRR', 4, 'Festungstor', 'Fortress gate', {
+    stone: true,
+    shield: true,
+    era: 2,
+  }),
+  tile('fort-hall', 'CCRC', 4, 'Festungshof', 'Fortress yard', {
+    connected: true,
+    stone: true,
+    shield: true,
+    era: 2,
+  }),
 ];
 
 type OrderInput = CastlePackInput['orders'][number];
@@ -894,6 +919,25 @@ export const castlePack: CastlePackInput = {
       },
     },
   },
+  // A new castle stands in the age of palisades (texts.era.A2).
+  eras: [
+    {
+      id: 'steinburgen',
+      level: 'B1',
+      cost: { gold: 60, wissen: 10 },
+      upgrades: 6,
+      storage: 10,
+      name: { de: 'Zeit der Steinburgen', en: 'The age of stone castles' },
+    },
+    {
+      id: 'festungen',
+      level: 'B2',
+      cost: { gold: 150, wissen: 25 },
+      upgrades: 16,
+      storage: 15,
+      name: { de: 'Zeit der Festungen', en: 'The age of fortresses' },
+    },
+  ],
   balance: {
     wallRepair: { stein: 2 },
     ladderCost: { holz: 6 },

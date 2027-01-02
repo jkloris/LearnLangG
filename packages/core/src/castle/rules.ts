@@ -49,8 +49,8 @@ import {
   working,
 } from './map.js';
 import { moveEnemy, raidWhims, sightRaids, spawnRaids } from './raids.js';
-import { checkRebuild, livePlaces, rebuildStep, startRebuild } from './ruins.js';
-import type { AttackTactic, Building, DefenceTactic, Era, Kit } from './schema.js';
+import { checkRebuild, livePlaces, rebuildStep, startRebuild, search } from './ruins.js';
+import type { AttackTactic, Building, DefenceTactic, Kit } from './schema.js';
 import { orderTactic, siegeOf, siegeStep } from './siege.js';
 import {
   emptyNotes,
@@ -62,6 +62,8 @@ import {
   type TileState,
 } from './state.js';
 import { chronicleEntry } from './texts.js';
+import { nextEra, tileChance, upgradesOf } from './eras.js';
+import { barter, talk } from './villages.js';
 import { candidates, deadSpots, hasOpenLand, KEEP_KEY, key, neighbour } from './tiles.js';
 import {
   tileFits,
@@ -147,10 +149,16 @@ export type CastleAction =
     }
   /** Soldiers in a ruin rebuild it with what the carts brought. */
   | { type: 'rebuild'; place: string; said: SaidAs }
+  /** Soldiers in a ruin read the old text they found (no action). */
+  | { type: 'search'; place: string; ok: boolean }
+  /** A conversation in a village our road reaches: the share of fitting replies (no action). */
+  | { type: 'talk'; place: string; score: number }
+  /** One swap with a village that trades with us (no action, once a turn). */
+  | { type: 'barter'; place: string }
   | { type: 'claimReward'; reward: Reward }
   /** Wissen buys a token (no action). */
   | { type: 'buyToken'; token: Token }
-  /** The next era: the learner's level and its cost from the treasury (no action). */
+  /** The next era: the learner's level, building levels, and its cost (no action). */
   | { type: 'advanceEra' }
   | { type: 'battleRound'; said: SaidAs | 'skip' }
   | { type: 'battleFinish' }
@@ -232,13 +240,6 @@ export function buildingUnlocked(
 
 const LEVELS: readonly CastleLevel[] = ['A2', 'B1', 'B2'];
 
-/** The era the castle can step into next, if any. */
-export const nextEra = (c: CastleContent, s: CastleState): Era | undefined => c.pack.eras[s.era];
-
-/** The era the castle is in, if it reached one. */
-export const currentEra = (c: CastleContent, s: CastleState): Era | undefined =>
-  s.era > 0 ? c.pack.eras[s.era - 1] : undefined;
-
 /**
  * Whether a building may stand on a plot: city buildings in cities, producers
  * on their land, and workshops also where stone or iron ran out.
@@ -318,6 +319,7 @@ export function createCastleState(c: CastleContent, ctx: CastleContext, seed: nu
     pending: [],
     rewards: 0,
     era: 0,
+    eraTurns: [],
     quietUntil: 0,
     nextRaid: bal.firstRaid,
     nextId: 1,
@@ -366,7 +368,9 @@ export function createCastleState(c: CastleContent, ctx: CastleContext, seed: nu
 /** A random tile that fits somewhere (redrawn for free otherwise). */
 export function drawTile(d: CastleDraft): HandTile {
   const { c, s, rng } = d;
-  const types = c.pack.tiles.filter((t) => t.weight > 0);
+  const types = c.pack.tiles
+    .map((t) => ({ id: t.id, weight: tileChance(c, s, t) }))
+    .filter((t) => t.weight > 0);
   const lands = c.pack.lands.filter((l) => l.weight > 0);
   const weighted = <T extends { weight: number }>(list: readonly T[]): T => {
     const total = list.reduce((sum, x) => sum + x.weight, 0);
@@ -1085,6 +1089,15 @@ function apply(d: CastleDraft, action: CastleAction): void {
       startRebuild(d, p, action.said);
       return;
     }
+    case 'search':
+      search(d, action.place, action.ok);
+      return;
+    case 'talk':
+      talk(d, action.place, action.score);
+      return;
+    case 'barter':
+      barter(d, action.place);
+      return;
     case 'claimReward': {
       if (s.rewards <= 0) fail('noReward');
       if (action.reward === 'store') {
@@ -1109,9 +1122,11 @@ function apply(d: CastleDraft, action: CastleAction): void {
       const era = nextEra(c, s);
       if (!era) fail('unknown');
       if (LEVELS.indexOf(ctx.level) < LEVELS.indexOf(era.level)) fail('locked');
+      if (upgradesOf(s) < era.upgrades) fail('fewUpgrades');
       if (!canAfford(c, s, undefined, era.cost)) fail('cannotAfford');
       pay(c, s, undefined, era.cost);
       s.era++;
+      s.eraTurns.push(s.turn);
       d.events.push({ type: 'eraReached', era: era.id });
       return;
     }
@@ -1173,6 +1188,10 @@ function endTurn(d: CastleDraft): void {
   s.used = 0;
   s.extra = 0;
   for (const g of s.groups) g.moved = false;
+  for (const [i, t] of s.eraTurns.entries()) {
+    const era = c.pack.eras[i];
+    if (era && s.turn === t + bal.eraDelay) d.events.push({ type: 'foesFollow', era: era.id });
+  }
   s.notes = emptyNotes();
   s.flows = income(c, s);
   nextBattle(d);

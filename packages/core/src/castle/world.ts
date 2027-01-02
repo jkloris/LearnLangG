@@ -1,5 +1,6 @@
 import type { CastleContent } from './content.js';
 import type { CastleDraft as Draft, CastleLevel } from './draft.js';
+import { foeEra } from './eras.js';
 import type { PlaceKind } from './schema.js';
 import type { CastleState, HandTile, Place } from './state.js';
 import { coords, isLegal, key, KEEP_KEY, neighbour, type Faces, type TileFace } from './tiles.js';
@@ -110,7 +111,7 @@ export function levelAt(k: string): CastleLevel {
 
 const BASE: Readonly<Record<CastleLevel, number>> = { A2: 3, B1: 6, B2: 10 };
 
-/** What a castle or camp recruits up to: more with the distance and the turns. */
+/** What a castle or camp recruits up to: more with the distance, the turns and the era. */
 export function fullGarrison(
   c: CastleContent,
   s: CastleState,
@@ -118,7 +119,8 @@ export function fullGarrison(
 ): number {
   const [x, y] = coords(p.at);
   const n = BASE[p.level] + Math.hypot(x, y) * 0.5 + 2 + s.turn * c.pack.balance.castleGrows;
-  return Math.max(3, Math.round(p.kind === 'camp' ? n * 0.6 : n));
+  const grown = n * (1 + foeEra(c, s) * c.pack.balance.eraFoes);
+  return Math.max(3, Math.round(p.kind === 'camp' ? grown * 0.6 : grown));
 }
 
 function garrisonFor(d: CastleDraft, kind: PlaceKind, k: string, level: CastleLevel): number {

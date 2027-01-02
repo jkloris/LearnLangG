@@ -215,8 +215,9 @@ export function tileSvg(
     } else if (cell === 'M') {
       s += `<rect x="${px}" y="${py}" width="8.4" height="8.4" fill="#9cbf5a"/>`;
     } else {
-      s += `<rect x="${px}" y="${py}" width="8.4" height="8.4" fill="#d2c9b6"/>`;
-      if (h === 0) s += `<rect x="${px + 2}" y="${py + 2}" width="4" height="4" fill="#c1b69f"/>`;
+      s += `<rect x="${px}" y="${py}" width="8.4" height="8.4" fill="${ty?.stone ? '#c3c7cd' : '#d2c9b6'}"/>`;
+      if (h === 0)
+        s += `<rect x="${px + 2}" y="${py + 2}" width="4" height="4" fill="${ty?.stone ? '#adb3bc' : '#c1b69f'}"/>`;
     }
   }
   if (ty?.monastery) {
@@ -240,7 +241,7 @@ export function tileSvg(
     if (y > 0 && cm[i - 8] !== 'C') w += `M${x * 8} ${y * 8}h8`;
   }
   if (w) {
-    s += `<path d="${w}" stroke="${wc}" stroke-width="2.2" ${wd ? `stroke-dasharray="${wd}"` : ''} fill="none" stroke-linecap="square"/>`;
+    s += `<path d="${w}" stroke="${wc}" stroke-width="${ty?.stone ? 3.6 : 2.2}" ${wd ? `stroke-dasharray="${wd}"` : ''} fill="none" stroke-linecap="square"/>`;
   }
   const along = (d: number, inset: number): string => {
     let g = '';
@@ -440,10 +441,6 @@ export function homeMapSvg(c: CastleContent, s: CastleState, v: HomeView, b: Bou
     else past += square;
   }
   out += `<path d="${past}" fill="#4b4f42"/><path d="${near}" fill="#787a5f"/>`;
-  for (const p of s.world.places) {
-    const [x, y] = coords(p.at);
-    out += placeSvg(c, s, p, ox(x), oy(y), sight.has(p.at));
-  }
   for (const [k, t] of Object.entries(s.tiles)) {
     const [x, y] = coords(k);
     out += tileSvg(c, t, ox(x), oy(y), x, y, {
@@ -453,6 +450,11 @@ export function homeMapSvg(c: CastleContent, s: CastleState, v: HomeView, b: Bou
       near: nearLands(s.tiles, k),
       cut: isCut(c, s, k, a),
     });
+  }
+  // After the tiles: a place's name reaches over the square above it.
+  for (const p of s.world.places) {
+    const [x, y] = coords(p.at);
+    out += placeSvg(c, s, p, ox(x), oy(y), sight.has(p.at));
   }
   for (const k of deadSpots(c.tileTypes, s.tiles, fixedFaces(s))) {
     const [x, y] = coords(k);

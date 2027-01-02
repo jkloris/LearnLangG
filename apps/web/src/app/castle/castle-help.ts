@@ -102,7 +102,7 @@ export const HANDBOOK: readonly HelpEntry[] = [
   {
     id: 'wissen',
     title: 'Wissen (knowledge)',
-    text: 'Wissen comes from monasteries with all 8 tiles around them, from monastery towns (+1 each turn) and from castles you take. It is kept in the treasury. Spend it on tokens in the Now tab: buying one takes no action.',
+    text: 'Wissen comes from monasteries with all 8 tiles around them, from monastery towns (+1 each turn), old texts in ruins and castles you take. It is kept in the treasury. Spend it on tokens in the Now tab, which takes no action, or save it for the next era.',
   },
   {
     id: 'world',
@@ -122,12 +122,27 @@ export const HANDBOOK: readonly HelpEntry[] = [
   {
     id: 'ruins',
     title: 'Ruins',
-    text: 'A taken castle is a ruin. Left empty, and with none of your land within 2 squares, it may be taken by bandits or a new lord; you learn of it only when you see it again. Soldiers in a ruin hold it: raiders may attack them there, and the old walls give cover. To make it a city of yours, send wood and stone by cart, then give the order in German. The work takes some turns and is lost if your soldiers leave. After that it is a city like any other, and your land can grow from there.',
+    text: 'A taken castle is a ruin. Left empty, and with none of your land within 2 squares, it may be taken by bandits or a new lord; you learn of it only when you see it again. Soldiers in a ruin hold it: raiders may attack them there, and the old walls give cover. They also find an old German text: understand it, and it leads you to goods, to Wissen or to another castle. To make it a city of yours, send wood and stone by cart, then give the order in German. The work takes some turns and is lost if your soldiers leave. After that it is a city like any other, and your land can grow from there.',
   },
   {
     id: 'supplies',
     title: 'Food for the army',
     text: 'On your land soldiers eat from the closest city. Away from it they carry food for 5 turns; in a ruin they also eat what carts brought there. Without food they fight worse, and from the second turn on some leave. Coming home fills them up. A cart brings food to them: it is fast on roads and slow in the wild, and it is robbed if it passes right beside raiders, a castle or a camp with none of your soldiers near.',
+  },
+  {
+    id: 'villages',
+    title: 'Villages',
+    text: 'Villages are neutral: nobody attacks them, and you can’t take them. Lead a road from one of your cities to one of the village’s roads. Then talk to its people: for each thing they say, choose the German reply that fits. Two good replies out of three open the trade. From then on you can swap goods there once a turn, without an action.',
+  },
+  {
+    id: 'camps',
+    title: 'Bandit camps',
+    text: 'Bandits in a camp raid your land like the lords of castles, but in smaller groups, until you drive them out. A camp has no wall, so your soldiers can storm it at once. It can’t be scouted. It leaves some goods, and its place is free again.',
+  },
+  {
+    id: 'eras',
+    title: 'Eras',
+    text: 'A new castle stands in the age of palisades. The next era needs your German at its level, enough building levels, and gold and Wissen (Kingdom tab). It brings new tiles with stone walls: they stand one blow longer and have one more plot, and the bigger your land, the more often you draw them. Every city also stores more. Eight turns later the castles around you have caught up: their garrisons and raids grow. An era is never lost, even if your measured level drops.',
   },
   {
     id: 'german',

@@ -400,7 +400,7 @@ End turn asks to confirm while actions are left: "End turn with 2 actions left?"
 - The phone's bottom strip holds the hand and Tile test; End turn stays in the top bar.
 - On the rival map a phone keeps the map above the rival's panel.
 
-## 14. Second version: one world, sieges, living economy [Being built]
+## 14. Second version: one world, sieges, living economy [Done]
 
 Written 2027-01-02 after about 40 turns of play. What went wrong: waiting for mastery was never explained and one mistake cost too much; old cities piled up goods; raids got easy; the three rival castles were a comparison of numbers and then nothing followed; new tiles stopped being useful.
 
@@ -509,7 +509,7 @@ Each step is playable, is committed on its own, and passes build, lint, tests an
 3. **[Done] Sieges.** Phases, tactics and their German orders, equipment; first used when defending against today's raids.
 4. **[Done] World.** Fog, generated places, army movement, scouting, attacking castles; the rival map goes; the save is converted.
 5. **[Done] Living enemies.** Raids from places, several groups, vague reports, changing castles, ruins, supplies, rebuilding.
-6. **Depth.** Eras, villages, scrolls, bandit camps, Handbook and hints for everything new.
+6. **[Done] Depth.** Eras, villages, scrolls, bandit camps, Handbook and hints for everything new.
 
 ### Not in this version
 

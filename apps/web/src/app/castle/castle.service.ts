@@ -91,6 +91,9 @@ const FIRSTS: Partial<Record<CastleEvent['type'], string>> = {
   siegeStarted: 'siege',
   placeSeen: 'world',
   placeTaken: 'ruins',
+  eraReached: 'eras',
+  foesFollow: 'eras',
+  talked: 'villages',
   plundered: 'raids',
   assaultStarted: 'assault',
   tokenGained: 'tokens',
@@ -539,6 +542,29 @@ export class CastleService implements OnDestroy, CastleNames {
     this.hints.first('scouting');
   }
 
+  /** The old text in a ruin our soldiers hold. */
+  async search(place: string): Promise<void> {
+    const plan = this.core.scrollPlan(place);
+    if (!plan || !this.possible({ type: 'search', place, ok: true })) return;
+    const res = await this.ask('An old text', [plan], 'event', {
+      note: 'Your soldiers found this in the ruin. Understand it, and you find what it tells of; after a wrong answer you can read it again next turn.',
+    });
+    const g = res?.[0];
+    if (g) this.act({ type: 'search', place, ok: g.severity === 'none' });
+  }
+
+  /** The conversation that opens a village's trade. */
+  async talk(place: string): Promise<void> {
+    if (!this.possible({ type: 'talk', place, score: 1 })) return;
+    const res = await this.ask('In the village', this.core.talkPlans(place), 'event', {
+      note: 'Choose the reply that fits. Two good replies out of three open the trade.',
+      pass: this.content.pack.balance.talkPass,
+    });
+    if (!res || res.length === 0) return;
+    const score = res.filter((g) => g.severity === 'none').length / res.length;
+    this.act({ type: 'talk', place, score });
+  }
+
   async equip(group: number, kit: Kit): Promise<void> {
     await this.order(
       kit === 'ram' ? 'makeRam' : 'makeLadders',
@@ -699,12 +725,20 @@ export class CastleService implements OnDestroy, CastleNames {
     if (!s) return;
     const line = describeCastleEvent(e, this, s);
     if (line) this.note(line.text, line.tone);
+    if (e.type === 'placeSeen') {
+      const kind = s.world.places.find((p) => p.id === e.place)?.kind;
+      if (kind === 'village') this.hints.first('villages');
+      if (kind === 'camp') this.hints.first('camps');
+    }
     const first = FIRSTS[e.type];
     if (first !== undefined) this.hints.first(first);
     if (
       e.type === 'unlocked' ||
       e.type === 'placeTaken' ||
       e.type === 'rebuilt' ||
+      e.type === 'eraReached' ||
+      e.type === 'searched' ||
+      e.type === 'talked' ||
       e.type === 'cityClosed'
     ) {
       if (line) this.showToast(line.text);

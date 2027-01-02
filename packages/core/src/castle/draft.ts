@@ -31,6 +31,11 @@ export interface CastleContext {
 /** How well an order was said: done now, done at the end of the turn, misunderstood. */
 export type SaidAs = 'ok' | 'minor' | 'major';
 
+interface Load {
+  readonly good: string;
+  readonly amount: number;
+}
+
 /** Things that happened, for the app's news and reports. Not stored. */
 export type CastleEvent =
   | { type: 'placed'; at: string }
@@ -115,6 +120,18 @@ export type CastleEvent =
     }
   | { type: 'rewardClaimed'; reward: string }
   | { type: 'eraReached'; era: string }
+  /** The castles around have caught up with our era. */
+  | { type: 'foesFollow'; era: string }
+  | { type: 'talked'; place: string; ok: boolean }
+  | { type: 'bartered'; place: string; gave: Load; got: Load }
+  | {
+      type: 'searched';
+      place: string;
+      ok: boolean;
+      gives: Readonly<Record<string, number>>;
+      /** The place the text tells of. */
+      clue?: string;
+    }
   | { type: 'turnEnded'; turn: number };
 
 /** Why an action can't be done. */
@@ -142,6 +159,7 @@ export type CastleError =
   | 'cannotLift'
   | 'noReward'
   | 'topLevel'
+  | 'fewUpgrades'
   | 'notEmpty'
   | 'noMarket'
   | 'noRoad'

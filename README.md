@@ -110,7 +110,11 @@ stops while you are away.
 - **The world:** castles, villages, ruins and bandit camps lie in the fog around your land.
   Move your soldiers there by hand, scout a castle by reading a German report, and besiege
   it with one German order per turn. Farther castles speak harder German. A taken castle is a
-  ruin: hold it, send food, wood and stone by cart, and rebuild it as a city of yours.
+  ruin: hold it, send food, wood and stone by cart, and rebuild it as a city of yours. Ruins
+  also hold old texts to read.
+- **Villages and eras:** lead a road to a village and talk to its people in German to open
+  its trade. Better German, higher building levels, gold and Wissen open the next era, with
+  stone walls; the castles around you follow.
 - **Shared German:** words you know from the zoo count, but castle unlocks need answers
   given in the castle or a passed **Prove it**.
 - **On a phone** the map takes the top half of the screen (drag to pan, pinch or +/− to
