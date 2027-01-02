@@ -747,8 +747,8 @@ German is asked. `CastleGame` wraps both with its `Tutor`. Modules:
 - `map.ts`: cities and plots on the joined map, delivery routes along roads to a city
   gate, storage, walls and gaps.
 - `economy.ts`: producers, chains, income and storage overflow.
-- `army.ts`: groups, movement, seeded rounds-based battles (archers shoot first), raids
-  and the rival map. `etaOf` walks the raiders' way turn by turn, so the countdown shown
+- `army.ts`: groups, movement and seeded rounds-based battles (archers shoot first).
+  `raids.ts`, `siege.ts`, `world.ts` and `assault.ts`: see ADR-048. `etaOf` walks the raiders' way turn by turn, so the countdown shown
   is the turn they arrive.
 - `rules.ts`: the actions, the turn and the hand. `draft.ts`: the context from the
   learner and the working copy an action changes.
@@ -806,6 +806,18 @@ saves written by the first version.
   told only in German, and each plan has one tactic that fits. `siege.test.ts` checks that
   the right tactic said badly beats the wrong one said perfectly. Battles in the open and
   raids on empty cities work as before (`army.ts`, `raids.ts`).
+- **One grid, and places on it** (`world.ts`). Wilderness is the absence of a tile.
+  `state.world.places` holds castles, villages, ruins and camps; each also keeps `known`,
+  what the player last saw, and the app draws only that. Places are rolled once per region
+  of 6 x 6 squares, when own land or soldiers come near, and only on squares nobody has
+  seen, so the map never changes before the player's eyes. Villages and ruins pass their
+  edges to `isLegal` as `fixed` tiles; `tileFits` adds the rule about standing castles.
+- **Attacking mirrors defending** (`assault.ts`). `state.assaults` holds the phase and what
+  the garrison is doing; the army is whoever stands on the besieging square. The castle's
+  level picks the German of its orders and reports, and nothing is locked by grammar.
+- **The old save is kept.** `parseCastleSave` moves a save with the separate rival map onto
+  the grid (`openWorld`) and says so; the app first stores the original in the slot
+  `castle-before-world`.
 
 ## Known limitations
 

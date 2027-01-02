@@ -3,12 +3,12 @@ import { etaOf, siegeOf, type Token } from '@sprachzoo/core';
 import { CastleService } from './castle.service';
 import { CastleHandComponent } from './castle-hand.component';
 import { CastleInfoComponent } from './castle-guide.component';
-import { goodName, landName, pct, turnsText, word } from './castle-text';
+import { goodName, landName, pct, placeText, turnsText, word } from './castle-text';
 import { CastleUi } from './castle-ui';
 
 interface Coming {
   readonly at: number;
-  readonly kind: 'raid' | 'raid2' | 'army' | 'build' | 'learn';
+  readonly kind: 'raid' | 'raid2' | 'build' | 'learn';
   readonly text: string;
 }
 
@@ -65,6 +65,19 @@ interface Coming {
               class="small"
               [class.primary]="!x.order"
               (click)="castle.siege.set(x.enemy)"
+            >
+              {{ x.order ? 'Show the siege' : 'Give this turn’s order' }}
+            </button>
+          </p>
+        }
+        @for (x of s.assaults; track x.place) {
+          <p class="fb">
+            Your siege: {{ placeOf(x.place) }}.
+            <button
+              type="button"
+              class="small"
+              [class.primary]="!x.order"
+              (click)="castle.assault.set(x.place)"
             >
               {{ x.order ? 'Show the siege' : 'Give this turn’s order' }}
             </button>
@@ -281,16 +294,6 @@ export class CastleNowComponent {
         });
       }
     }
-    const ex = s.rival.expedition;
-    if (ex) {
-      const castle = c.castle(ex.castle);
-      if (ex.back !== undefined)
-        out.push({ at: s.turn + ex.back - 1, kind: 'army', text: 'your army is home' });
-      else if (castle && !ex.atWalls) {
-        const left = Math.ceil((castle.path.length - ex.step) / this.bal.march);
-        out.push({ at: s.turn + left - 1, kind: 'army', text: `your army reaches ${castle.name}` });
-      }
-    }
     return out.filter((e) => e.at < s.turn + 8).sort((a, b) => a.at - b.at);
   });
 
@@ -303,6 +306,11 @@ export class CastleNowComponent {
       events: ev.filter((e) => e.at === s.turn + i),
     }));
   });
+
+  placeOf(id: string): string {
+    const s = this.castle.state();
+    return s ? placeText(this.castle, s, id) : '';
+  }
 
   landOf(id: string): string {
     return landName(this.castle, id);

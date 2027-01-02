@@ -5,6 +5,7 @@ import { siegeOf, startSiege } from './siege.js';
 import type { Enemy } from './state.js';
 import { raidTexts } from './texts.js';
 import { coords, featuresAt, key, KEEP_KEY } from './tiles.js';
+import { placeAt } from './world.js';
 
 /** Raids: where they set out, how they walk, and what they do on arrival. */
 
@@ -76,7 +77,7 @@ export function spawnRaid(d: CastleDraft): void {
     const angle = rng.next() * Math.PI * 2;
     const dd = 6 + rng.int(0, 3);
     const k = key(tx + Math.round(Math.cos(angle) * dd), ty + Math.round(Math.sin(angle) * dd));
-    if (s.tiles[k] || s.enemies.some((e) => e.at === k)) continue;
+    if (s.tiles[k] || placeAt(s, k) || s.enemies.some((e) => e.at === k)) continue;
     const eta = etaOf(c, s, { at: k, target });
     if (eta === undefined) continue;
     const score = Math.abs(eta - bal.raidEta);

@@ -66,9 +66,9 @@ export class CastleInfoComponent {
           @for (w of castle.foodWarnings(); track $index) {
             <p class="fb major">{{ w }} Pause buildings or bring food (Kingdom tab).</p>
           }
-          @if (castle.openSieges().length > 0) {
+          @if (castle.openSieges().length + castle.openAssaults().length > 0) {
             <p class="fb major">
-              The siege has no order yet: your soldiers would only hold their position.
+              A siege has no order yet: your soldiers would only hold their position.
               <button type="button" class="small" (click)="toSiege()">Give the order</button>
             </p>
           }
@@ -140,6 +140,7 @@ export class CastleGuideComponent {
   toSiege(): void {
     this.castle.confirmEnd.set(false);
     this.castle.siege.set(this.castle.openSieges()[0]);
+    this.castle.assault.set(this.castle.openAssaults()[0]);
   }
 
   end(): void {

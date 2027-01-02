@@ -8,6 +8,7 @@ import {
   groupsAt,
   hasOpenLand,
   isWalled,
+  KITS,
   liftBlock,
   neighbour,
   plotsAt,
@@ -28,6 +29,7 @@ import {
   buildingName,
   cityName,
   goodName,
+  KIT_NAMES,
   roleHint,
   roleName,
   unitEnglish,
@@ -242,6 +244,19 @@ const wearText = (kind: string | undefined, step: number): string =>
                 >
                   Split
                 </button>
+                @for (e of g.kits; track e.kit) {
+                  <button
+                    type="button"
+                    class="small"
+                    [class.noact]="noActions()"
+                    (click)="castle.equip(g.id, e.kit)"
+                  >
+                    {{ e.label }} · 1 action
+                  </button>
+                }
+                @if (g.kits.length > 0) {
+                  <app-castle-info id="assault" />
+                }
               </p>
             </div>
           }
@@ -455,7 +470,13 @@ export class CastleTileComponent {
       id: g.id,
       n: soldiers(g.units),
       moved: g.moved,
-      mix: `${mix} · strength ×${x(here)}`,
+      mix: `${mix} · strength ×${x(here)}${(g.kit ?? []).map((kit) => ` · with ${KIT_NAMES[kit]}`).join('')}`,
+      kits: walled
+        ? KITS.filter((kit) => !g.kit?.includes(kit)).map((kit) => ({
+            kit,
+            label: `Build ${KIT_NAMES[kit]} (${amounts(this.castle, kit === 'ram' ? this.bal.ramCost : this.bal.ladderCost)})`,
+          }))
+        : [],
       where,
       attacks: foes.map((e) => ({
         id: e.id,

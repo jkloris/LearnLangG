@@ -33,6 +33,32 @@ function load(name: string): CastleState {
   return parsed.save.state;
 }
 
+describe('the open world', () => {
+  it('turns taken rival castles into ruins in the fog', () => {
+    const s = load('late');
+    expect(s.rival).toBeUndefined();
+    const ruins = s.world.places.filter((p) =>
+      ['eichenau', 'flusstal', 'graufels'].includes(p.name),
+    );
+    expect(ruins.map((p) => p.kind)).toEqual(['ruin', 'ruin', 'ruin']);
+    for (const p of ruins) expect(p.known).toBeUndefined();
+    expect(s.quietUntil).toBeGreaterThanOrEqual(s.turn + 8);
+    expect(s.enemies).toEqual([]);
+  });
+
+  it('brings a marching army home and keeps untaken castles standing', () => {
+    const raw = march.state;
+    const s = load('march');
+    const sent = Object.values(raw.rival.expedition.units).reduce((n, x) => n + x, 0);
+    const count = (gs: readonly { units: Readonly<Record<string, number>> }[]): number =>
+      gs.reduce((n, g) => n + Object.values(g.units).reduce((m, x) => m + x, 0), 0);
+    expect(count(s.groups)).toBe(
+      count(raw.groups as unknown as { units: Record<string, number> }[]) + sent,
+    );
+    expect(s.world.places.some((p) => p.name === 'graufels' && p.kind === 'castle')).toBe(true);
+  });
+});
+
 describe.each(['late', 'march'])('old save %s', (name) => {
   it('loads and plays on', () => {
     let s = load(name);

@@ -318,9 +318,7 @@ export function income(c: CastleContent, s: CastleState): Flow[] {
   }
 
   // Soldiers eat, from the keep's city first.
-  const army =
-    s.groups.reduce((sum, g) => sum + soldiers(g.units), 0) +
-    (s.rival.expedition ? soldiers(s.rival.expedition.units) : 0);
+  const army = s.groups.reduce((sum, g) => sum + soldiers(g.units), 0);
   let eat = Math.ceil(army / c.pack.balance.soldiersPerFood);
   if (eat > 0) {
     const need = eat;

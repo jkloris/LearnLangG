@@ -3,18 +3,24 @@ import {
   analysisOf,
   analyze,
   applyCastleAction,
+  attacksFor,
   buildingUnlocked,
   canAfford,
   cityFood,
   candidates,
+  tileFits,
   createCastleState,
+  groupMovement,
   homeCity,
-  isLegal,
+  isStanding,
   plotsAt,
+  reach,
   renderTarget,
   soldiers,
+  squares,
   tacticsFor,
   wearStep,
+  type AttackTactic,
   type CastleAction,
   type CastleContext,
   type CastleState,
@@ -86,7 +92,7 @@ function play(learner: Learner, turns: number, seed: number): Stats {
         else stats.lost++;
       }
       if (e.type === 'looted') stats.lost++;
-      if (e.type === 'castleTaken') stats.taken++;
+      if (e.type === 'placeTaken') stats.taken++;
     }
     return true;
   };
@@ -109,6 +115,12 @@ function play(learner: Learner, turns: number, seed: number): Stats {
       () => s,
       (a) => tryAct(a),
     );
+    // March on the nearest castle once the army is big enough.
+    campaign(
+      () => s,
+      (a) => tryAct(a),
+      learner,
+    );
     for (const k of Object.keys(s.tiles)) {
       if (actionsLeft(content, s) <= 0) break;
       for (const u of ['swordsmen', 'archers'])
@@ -124,11 +136,6 @@ function play(learner: Learner, turns: number, seed: number): Stats {
       if (actionsLeft(content, s) <= 0) break;
       tryAct({ type: 'harvest', at: k, said: 'ok' });
     }
-    // Send an army once the gate is open and the army is big.
-    const big = s.groups.find((g) => soldiers(g.units) >= 25);
-    if (big)
-      for (const c of content.pack.rival.castles)
-        if (tryAct({ type: 'send', castle: c.id, group: big.id })) break;
     defend(
       () => s,
       (a) => tryAct(a),
@@ -154,6 +161,59 @@ function play(learner: Learner, turns: number, seed: number): Stats {
     ),
     ...stats,
   };
+}
+
+/** Takes the field army to the nearest place it can beat, scouts and besieges it. */
+function campaign(
+  current: () => CastleState,
+  tryAct: (a: CastleAction) => boolean,
+  learner: Learner,
+): void {
+  const army = current().groups.reduce((n, g) => n + soldiers(g.units), 0);
+  let field = current().groups.find((g) => g.kit !== undefined);
+  if (!field) {
+    const home = current().groups.find((g) => soldiers(g.units) >= 20);
+    if (!home || army < 30) return;
+    const units = Object.fromEntries(
+      Object.entries(home.units).map(([u, n]) => [u, Math.floor(n * 0.6)]),
+    );
+    if (!tryAct({ type: 'equip', group: home.id, kit: 'ladders', said: learner.said })) return;
+    const rest = Object.fromEntries(
+      Object.entries(home.units).map(([u, n]) => [u, n - (units[u] ?? 0)]),
+    );
+    tryAct({ type: 'split', group: home.id, units: rest });
+    field = current().groups.find((g) => g.kit !== undefined);
+    if (!field) return;
+  }
+  const id = field.id;
+  const at = (): string => current().groups.find((g) => g.id === id)?.at ?? '0,0';
+  const size = soldiers(field.units);
+  const goal = current()
+    .world.places.filter((p) => isStanding(p) && p.garrison < size * 0.8)
+    .sort((a, b) => squares(a.at, at()) - squares(b.at, at()))[0];
+  if (!goal || size < 10) return;
+  if (squares(goal.at, at()) > 1) {
+    const g = current().groups.find((x) => x.id === id);
+    const far = (k: string): number => squares(k, goal.at);
+    const to = [...reach(content, current(), at(), g ? groupMovement(content, g) : 1).keys()]
+      .filter((k) => far(k) < far(at()))
+      .sort((a, b) => far(a) - far(b))[0];
+    if (to !== undefined) tryAct({ type: 'move', group: id, to });
+  }
+  tryAct({ type: 'scout', place: goal.id, ok: learner.name !== 'none' });
+  tryAct({ type: 'besiege', group: id, place: goal.id });
+  const x = current().assaults.find((y) => y.place === goal.id);
+  if (!x) return;
+  const open = attacksFor(content, current(), x);
+  const wish: Readonly<Record<string, AttackTactic>> = {
+    arrows: 'cover',
+    mending: 'climb',
+    tired: 'climb',
+    hungry: 'starve',
+  };
+  const best = x.phase === 'approach' ? 'advance' : x.phase === 'breach' ? 'storm' : wish[x.stance];
+  const tactic = open.find((t) => t === best) ?? open[0];
+  if (tactic) tryAct({ type: 'assault', place: goal.id, tactic, said: learner.said });
 }
 
 /** Answers each siege: a learner who reads the report picks the tactic that fits it. */
@@ -235,7 +295,7 @@ function placeBest(s0: CastleState, tryAct: (a: CastleAction) => boolean): void 
     for (const at of candidates(s.tiles)) {
       for (let rot = 0; rot < 4; rot++) {
         const face = { ...t, rot };
-        if (!isLegal(content.tileTypes, s.tiles, face, at)) continue;
+        if (!tileFits(content, s, face, at)) continue;
         const a = analyze(content.tileTypes, { ...s.tiles, [at]: face });
         const gaps = a.features.reduce((n, f) => n + f.gaps.length, 0);
         const closed = a.features.filter((f) => f.closed && f.kind === 'C').length;

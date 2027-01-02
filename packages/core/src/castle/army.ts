@@ -20,15 +20,15 @@ import {
   edgeOf,
   featuresAt,
   hasOpenLand,
-  KEEP_KEY,
   neighbour,
   opposite,
   type Analysis,
 } from './tiles.js';
+import { isStanding } from './world.js';
 
 /**
  * Soldiers, raiders and battles: movement on whole tiles, the raiders' way
- * into a city, battle rounds, raids and the expedition to the rival's map.
+ * into a city, and battle rounds.
  */
 
 export type Units = Record<string, number>;
@@ -58,6 +58,10 @@ export function moveCost(
 export const dirBetween = (a: string, b: string): number =>
   [0, 1, 2, 3].find((d) => neighbour(a, d) === b) ?? 0;
 
+/** A group's movement per turn: a ram is slow. */
+export const groupMovement = (c: CastleContent, g: Pick<Group, 'kit'>): number =>
+  c.pack.balance.movement - (g.kit?.includes('ram') ? 1 : 0);
+
 /** Tiles a group can reach with `mp` movement points (raiders stop a march). */
 export function reach(
   c: CastleContent,
@@ -69,6 +73,7 @@ export function reach(
   const done = new Set<string>();
   const open = [from];
   const foe = new Set(s.enemies.map((e) => e.at));
+  const shut = new Set(s.world.places.filter(isStanding).map((p) => p.at));
   const out = new Map<string, number>();
   while (open.length > 0) {
     let bi = 0;
@@ -83,6 +88,7 @@ export function reach(
     if (foe.has(u) && u !== from) continue;
     for (let d = 0; d < 4; d++) {
       const v = neighbour(u, d);
+      if (shut.has(v)) continue;
       const cost = du + moveCost(c, s, u, v, d);
       const dv = dist.get(v);
       if (cost <= mp && (dv === undefined || cost < dv)) {
@@ -120,6 +126,7 @@ export function raidPlan(
   if (ci === undefined) return undefined;
   const city = a.features[ci];
   if (!city) return undefined;
+  const shut = new Set(s.world.places.filter(isStanding).map((p) => p.at));
   const inCity = (k: string): boolean => city.tiles.has(k);
   const [fx, fy] = coords(from);
   const dist = new Map<string, number>([[from, 0]]);
@@ -145,7 +152,7 @@ export function raidPlan(
     for (let d = 0; d < 4; d++) {
       const v = neighbour(u, d);
       const [vx, vy] = coords(v);
-      if (Math.abs(vx - fx) + Math.abs(vy - fy) > 16) continue;
+      if (shut.has(v) || Math.abs(vx - fx) + Math.abs(vy - fy) > 16) continue;
       const tv = s.tiles[v];
       if (tu && edgeOf(c.tileTypes, tu, d) === 'C') continue;
       if (tv && edgeOf(c.tileTypes, tv, opposite(d)) === 'C') {
@@ -323,7 +330,6 @@ interface BattleSpec {
   readonly enemy?: number;
   readonly at?: string;
   readonly viaGap?: boolean;
-  readonly castle?: string;
 }
 
 /** Opens a battle: the archers' volley first, then rounds. */
@@ -344,7 +350,6 @@ function openBattle(d: CastleDraft, spec: BattleSpec): void {
     ...(spec.enemy !== undefined ? { enemy: spec.enemy } : {}),
     ...(spec.at !== undefined ? { at: spec.at } : {}),
     ...(spec.viaGap !== undefined ? { viaGap: spec.viaGap } : {}),
-    ...(spec.castle !== undefined ? { castle: spec.castle } : {}),
   };
   let shots = 0;
   for (const [id, n] of Object.entries(spec.units)) shots += n * (d.c.unit(id)?.volley ?? 0);
@@ -392,40 +397,20 @@ export function fightOut(d: CastleDraft): void {
 
 /** Applies a finished battle to the world. */
 function endBattle(d: CastleDraft, result: 'won' | 'lost'): void {
-  const { s, c } = d;
+  const { s } = d;
   const b = s.battle;
   if (!b) return;
   b.result = result;
   const enemy = s.enemies.find((e) => e.id === b.enemy);
   const won = result === 'won';
-  if (b.kind === 'siege') {
-    const ex = s.rival.expedition;
-    const castle = c.castle(b.castle ?? '');
-    const st = s.rival.castles[b.castle ?? ''];
-    if (ex) removeSoldiers(ex.units, soldiers(ex.units) - b.ours);
-    if (won && castle && st && ex) {
-      st.taken = true;
-      st.garrison = 0;
-      s.rewards++;
-      for (const [g, n] of Object.entries(castle.spoils)) addGood(c, s, keepCityId(c, s), g, n);
-      s.notes.taken = castle.id;
-      ex.back = Math.max(1, c.pack.balance.homeTurns);
-      d.events.push({ type: 'castleTaken', castle: castle.id });
-    } else if (st && castle) {
-      st.garrison = Math.max(1, b.foe);
-      delete s.rival.expedition;
-      d.events.push({ type: 'siegeFailed', castle: castle.id });
-    }
-  } else {
-    hurtGroups(s, b.groups, b.ours);
-    if (enemy) enemy.strength = b.foe;
-    if (won) {
-      s.enemies = s.enemies.filter((e) => e.id !== b.enemy);
-      s.rewards++;
-      s.notes.won++;
-    } else if (b.kind === 'city' && enemy) {
-      loot(d, enemy, b.at ?? enemy.target);
-    }
+  hurtGroups(s, b.groups, b.ours);
+  if (enemy) enemy.strength = b.foe;
+  if (won) {
+    s.enemies = s.enemies.filter((e) => e.id !== b.enemy);
+    s.rewards++;
+    s.notes.won++;
+  } else if (b.kind === 'city' && enemy) {
+    loot(d, enemy, b.at ?? enemy.target);
   }
   d.events.push({ type: 'battleOver', kind: b.kind, won });
 }
@@ -474,24 +459,6 @@ export function nextBattle(d: CastleDraft): void {
   while (s.pending.length > 0) {
     const p = s.pending.shift();
     if (!p) break;
-    if (p.kind === 'siege') {
-      const ex = s.rival.expedition;
-      const castle = c.castle(ex?.castle ?? '');
-      const st = s.rival.castles[ex?.castle ?? ''];
-      if (!ex || !castle || !st || st.taken) continue;
-      const wall = castle.wall * (st.scouted ? 0.5 : 1);
-      openBattle(d, {
-        kind: 'siege',
-        units: ex.units,
-        groups: [0],
-        foe: st.garrison,
-        ourPower: powerOf(c, ex.units, 'siege'),
-        foePower: 1 + wall,
-        bonus: -wall,
-        castle: castle.id,
-      });
-      return;
-    }
     const enemy = s.enemies.find((e) => e.id === p.enemy);
     if (!enemy) continue;
     if (p.kind === 'field') {
@@ -582,34 +549,4 @@ export function loot(d: CastleDraft, enemy: Enemy, at: string): void {
     stolen,
     ...(damaged !== undefined ? { damaged } : {}),
   });
-}
-
-// ---------------------------------------------------------------- rival map
-
-/** The expedition marches on, reaches the walls (a siege) or comes home. */
-export function expeditionStep(d: CastleDraft): void {
-  const { c, s } = d;
-  const ex = s.rival.expedition;
-  if (!ex) return;
-  if (ex.back !== undefined) {
-    ex.back--;
-    if (ex.back <= 0) {
-      const n = soldiers(ex.units);
-      if (n > 0)
-        s.groups.push({ id: s.nextId++, at: KEEP_KEY, units: { ...ex.units }, moved: false });
-      delete s.rival.expedition;
-      d.events.push({ type: 'armyHome', soldiers: n });
-    }
-    return;
-  }
-  if (ex.atWalls) return;
-  const castle = c.castle(ex.castle);
-  if (!castle) return;
-  ex.step += c.pack.balance.march;
-  if (ex.step >= castle.path.length) {
-    ex.step = castle.path.length;
-    ex.atWalls = true;
-    s.pending.push({ kind: 'siege' });
-    d.events.push({ type: 'armyArrived', castle: castle.id });
-  }
 }

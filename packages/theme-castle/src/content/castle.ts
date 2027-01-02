@@ -1,9 +1,10 @@
 import type { CastlePackInput } from '@sprachzoo/core';
 import { CASE, CONJ, SUBCLAUSE, TWO_WAY } from './drills.js';
+import { assaultOrders, assaultTexts, world } from './world.js';
 
 /**
  * The castle's world: tiles, land, goods, buildings, soldiers, city roles,
- * the orders said in German, the rival's map and the texts of the game.
+ * the orders said in German and the texts of the game (the land around: world.ts).
  */
 
 type TileInput = CastlePackInput['tiles'][number];
@@ -415,47 +416,6 @@ const numbers = {
   en: Array.from({ length: 61 }, (_, n) => String(n)),
 };
 
-const LAND = { Holz: 'forest', Feld: 'plains', Stein: 'hills', Eisen: 'mountain' } as const;
-const rivalTiles = (
-  [
-    [0, 0, 'plain', 0, 'Holz'],
-    [1, 0, 'plain', 0, 'Feld'],
-    [2, 0, 'plain', 0, 'Holz'],
-    [3, 0, 'cap', 2, 'Stein'],
-    [4, 0, 'plain', 0, 'Eisen'],
-    [5, 0, 'plain', 0, 'Holz'],
-    [6, 0, 'plain', 0, 'Stein'],
-    [0, 1, 'plain', 0, 'Feld'],
-    [1, 1, 'cap', 2, 'Holz'],
-    [2, 1, 'plain', 0, 'Holz'],
-    [3, 1, 'city-opp', 1, 'Feld'],
-    [4, 1, 'plain', 0, 'Feld'],
-    [5, 1, 'city-adj', 1, 'Stein'],
-    [6, 1, 'city-adj', 2, 'Eisen'],
-    [0, 2, 'plain', 0, 'Holz'],
-    [1, 2, 'cap', 0, 'Feld'],
-    [2, 2, 'plain', 0, 'Feld'],
-    [3, 2, 'cap', 0, 'Holz'],
-    [4, 2, 'plain', 0, 'Holz'],
-    [5, 2, 'city-adj', 0, 'Feld'],
-    [6, 2, 'city-adj', 3, 'Stein'],
-    [0, 3, 'road', 1, 'Feld'],
-    [1, 3, 'road', 1, 'Holz'],
-    [2, 3, 'road', 1, 'Feld'],
-    [3, 3, 'road', 1, 'Feld'],
-    [4, 3, 'road', 1, 'Holz'],
-    [5, 3, 'road', 1, 'Feld'],
-    [6, 3, 'road', 1, 'Stein'],
-  ] as const
-).map(([x, y, type, rot, land]) => ({
-  at: [x, y] as [number, number],
-  type,
-  rot,
-  land: LAND[land],
-}));
-
-const opt = (en: string, de: string) => ({ en, de });
-
 export const castlePack: CastlePackInput = {
   tiles,
   start: [
@@ -712,104 +672,13 @@ export const castlePack: CastlePackInput = {
       name: { de: 'Klosterstadt', en: 'Monastery town' },
     },
   ],
-  orders,
+  orders: [...orders, ...assaultOrders],
   food: ['brot', 'getreide'],
   knowledge: 'wissen',
   cityPlace: 'in-der-stadt',
   raiderItem: 'raeuber',
-  rival: {
-    name: 'Graf Konrad',
-    tiles: rivalTiles,
-    castles: [
-      {
-        id: 'eichenau',
-        name: 'Vorposten Eichenau',
-        accusative: 'den Vorposten Eichenau',
-        level: 'A2',
-        concept: CASE,
-        garrison: 6,
-        wall: 0.3,
-        path: ['0,3', '1,3', '1,2'],
-        label: [1.5, 1.25],
-        report: {
-          text: {
-            de: 'Der Vorposten hat nur eine Mauer aus Holz. Das Tor im Osten ist alt und morsch.',
-            en: 'The outpost has only a wooden wall. The gate in the east is old and rotten.',
-          },
-          items: ['mauer', 'holz', 'tor'],
-          question: { de: 'Wo ist die Schwachstelle?', en: 'Where is the weak point?' },
-          options: [
-            opt('The gate in the east', 'Das Tor im Osten'),
-            opt('The tower in the west', 'Der Turm im Westen'),
-            opt('There is none', 'Es gibt keine'),
-          ],
-          answer: 0,
-        },
-        spoils: { gold: 8, eisen: 4, wissen: 2 },
-      },
-      {
-        id: 'flusstal',
-        name: 'Burg Flusstal',
-        accusative: 'die Burg Flusstal',
-        level: 'B1',
-        concept: TWO_WAY,
-        garrison: 12,
-        wall: 0.5,
-        path: ['0,3', '1,3', '2,3', '3,3', '3,2'],
-        label: [3.5, 0.35],
-        report: {
-          text: {
-            de: 'Die Burg liegt am Fluss. Im Norden schützt sie das Wasser, aber im Süden fehlt seit dem Winter ein Stück der Mauer.',
-            en: 'The castle lies on the river. In the north the water protects it, but in the south a piece of the wall has been missing since the winter.',
-          },
-          items: ['burg', 'wasser', 'mauer'],
-          question: { de: 'Was hat der Späher gefunden?', en: 'What did the scout find?' },
-          options: [
-            opt('A piece of the south wall is missing', 'Im Süden fehlt ein Stück der Mauer'),
-            opt('The river in the north has dried up', 'Der Fluss im Norden ist ausgetrocknet'),
-            opt('The gate was rebuilt last winter', 'Das Tor wurde im Winter neu gebaut'),
-          ],
-          answer: 0,
-        },
-        spoils: { gold: 12, eisen: 6, wissen: 3 },
-      },
-      {
-        id: 'graufels',
-        name: 'Hauptburg Graufels',
-        accusative: 'die Hauptburg Graufels',
-        level: 'B2',
-        concept: SUBCLAUSE,
-        garrison: 20,
-        wall: 0.7,
-        path: ['0,3', '1,3', '2,3', '3,3', '4,3', '5,3', '5,2'],
-        label: [6, 0.55],
-        report: {
-          text: {
-            de: 'Graufels gilt als uneinnehmbar. Wer die Burg dennoch angreifen will, sollte dies nachts tun, da die Wachen dann zu schlafen pflegen.',
-            en: 'Graufels is held to be impregnable. Whoever wants to attack the castle anyway should do so at night, as the guards tend to sleep then.',
-          },
-          items: ['burg', 'wache', 'angreifen'],
-          question: { de: 'Was rät der Bericht?', en: 'What does the report advise?' },
-          options: [
-            opt(
-              'Attack at night, when the guards sleep',
-              'Nachts angreifen, wenn die Wachen schlafen',
-            ),
-            opt(
-              'Attack in winter, when the river freezes',
-              'Im Winter angreifen, wenn der Fluss friert',
-            ),
-            opt(
-              'Do not attack: the castle cannot be taken',
-              'Nicht angreifen: Die Burg ist uneinnehmbar',
-            ),
-          ],
-          answer: 0,
-        },
-        spoils: { gold: 20, eisen: 8, wissen: 5 },
-      },
-    ],
-  },
+  lord: 'Graf Konrad',
+  world,
   texts: {
     directions: [
       { de: 'Norden', en: 'north' },
@@ -847,6 +716,7 @@ export const castlePack: CastlePackInput = {
         en: 'Were you wise, you would have closed your walls long ago. Now it is too late, dear neighbour. – {lord}',
       },
     },
+    assault: assaultTexts,
     siege: {
       approach: {
         A2: {
@@ -993,6 +863,8 @@ export const castlePack: CastlePackInput = {
   },
   balance: {
     wallRepair: { stein: 2 },
+    ladderCost: { holz: 6 },
+    ramCost: { holz: 10, eisen: 4 },
     buildingRepair: { holz: 2, stein: 1 },
     victoryReward: { gold: 3, eisen: 2 },
     upgradeCost: [

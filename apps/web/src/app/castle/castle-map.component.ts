@@ -11,18 +11,19 @@ import {
   type OnDestroy,
 } from '@angular/core';
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
-import { coords, groupsAt, isLegal, key, KEEP_KEY, reach } from '@sprachzoo/core';
+import {
+  coords,
+  groupMovement,
+  groupsAt,
+  key,
+  KEEP_KEY,
+  placeAt,
+  reach,
+  tileFits,
+} from '@sprachzoo/core';
 import { CastleService } from './castle.service';
 import { CastleHints } from './castle-help';
-import {
-  badgeAt,
-  homeBounds,
-  homeMapSvg,
-  placedTileSvg,
-  rivalMapSvg,
-  TS,
-  type Bounds,
-} from './castle-svg';
+import { badgeAt, homeBounds, homeMapSvg, placedTileSvg, TS, type Bounds } from './castle-svg';
 import { CastleUi } from './castle-ui';
 
 const MIN_ZOOM = 0.4;
@@ -95,19 +96,12 @@ interface Held {
       }
       <button type="button" (click)="zoomBy(0.8)" aria-label="Zoom out">−</button>
       <button type="button" (click)="zoomBy(1.25)" aria-label="Zoom in">+</button>
-      <button
-        type="button"
-        (click)="ui.centre.update((n) => n + 1)"
-        aria-label="Centre on the keep"
-      >
-        ⌖
-      </button>
+      <button type="button" (click)="ui.centre.set({})" aria-label="Centre on the keep">⌖</button>
     </div>
   `,
   // A finger lifted over something else (the tile that opened under it) still counts.
   host: {
-    class: 'castle-map',
-    '[class.home]': "ui.tab() === 'home'",
+    class: 'castle-map home',
     '(window:pointerup)': 'up($event)',
     '(window:pointercancel)': 'up($event)',
   },
@@ -147,7 +141,7 @@ export class CastleMapComponent implements AfterViewInit, OnDestroy {
     const id = this.ui.selGroup();
     const g = id === undefined ? undefined : s?.groups.find((x) => x.id === id);
     if (!s || !g || g.moved) return undefined;
-    const r = reach(this.castle.content, s, g.at, this.castle.content.pack.balance.movement);
+    const r = reach(this.castle.content, s, g.at, groupMovement(this.castle.content, g));
     r.delete(g.at);
     return new Set(r.keys());
   });
@@ -163,12 +157,6 @@ export class CastleMapComponent implements AfterViewInit, OnDestroy {
   });
 
   readonly size = computed(() => {
-    if (this.ui.tab() === 'rival') {
-      const tiles = this.castle.content.pack.rival.tiles;
-      const w = Math.max(...tiles.map((t) => t.at[0])) + 2;
-      const h = Math.max(...tiles.map((t) => t.at[1])) + 2;
-      return { w: w * TS, h: h * TS };
-    }
     const b = this.bounds();
     return { w: (b.x1 - b.x0 + 1) * TS, h: (b.y1 - b.y0 + 1) * TS };
   });
@@ -177,20 +165,17 @@ export class CastleMapComponent implements AfterViewInit, OnDestroy {
     const s = this.castle.state();
     if (!s) return '';
     const c = this.castle.content;
-    const markup =
-      this.ui.tab() === 'rival'
-        ? rivalMapSvg(c, s)
-        : homeMapSvg(
-            c,
-            s,
-            {
-              selTile: this.ui.selTile(),
-              placing: this.placing(),
-              reach: this.reachable(),
-              selGroup: this.ui.selGroup(),
-            },
-            this.bounds(),
-          );
+    const markup = homeMapSvg(
+      c,
+      s,
+      {
+        selTile: this.ui.selTile(),
+        placing: this.placing(),
+        reach: this.reachable(),
+        selGroup: this.ui.selGroup(),
+      },
+      this.bounds(),
+    );
     // Our own markup from the game's content (text escaped): safe to insert.
     return this.sanitizer.bypassSecurityTrustHtml(markup);
   });
@@ -198,12 +183,7 @@ export class CastleMapComponent implements AfterViewInit, OnDestroy {
   readonly tip = computed<Tip | undefined>(() => {
     const help = this.ui.help();
     let t: Tip;
-    if (this.ui.tab() === 'rival') {
-      t = {
-        id: 'rival',
-        text: 'Graf Konrad’s land. Pick a castle beside the map: open its gate with its grammar, scout it, then send a group.',
-      };
-    } else if (this.ui.selHand() !== undefined) {
+    if (this.ui.selHand() !== undefined) {
       if (this.castle.actionsLeft() <= 0) {
         return {
           id: 'noact',
@@ -224,7 +204,7 @@ export class CastleMapComponent implements AfterViewInit, OnDestroy {
       t = {
         id: 'select',
         text: help
-          ? 'Tap a tile to see it; hold it (or double-click) to open it. Tap a shield to move soldiers. Red dashes: gaps in a city wall. Dashed squares: free plots. ✕: no tile fits there.'
+          ? 'Tap a tile to see it; hold it (or double-click) to open it. Tap a shield to move soldiers. Tap a castle, village or ruin to see what you know of it. Red dashes: gaps in a city wall. Dashed squares: free plots. ✕: no tile fits there.'
           : 'Tap a tile to see it; hold it (or double-click) to open it. Tap a shield to move soldiers.',
       };
     }
@@ -256,8 +236,6 @@ export class CastleMapComponent implements AfterViewInit, OnDestroy {
     // Keep what is in view still when the map grows to the west or north.
     effect(() => {
       const b = this.bounds();
-      const tab = this.ui.tab();
-      if (tab !== 'home') return;
       const prev = this.shownBounds;
       this.kept = b;
       this.shownBounds = b;
@@ -270,10 +248,9 @@ export class CastleMapComponent implements AfterViewInit, OnDestroy {
       });
     });
     effect(() => {
-      this.ui.centre();
-      this.ui.tab();
+      const at = this.ui.centre().at ?? KEEP_KEY;
       requestAnimationFrame(() => {
-        this.centreOn(KEEP_KEY);
+        this.centreOn(at);
       });
     });
   }
@@ -312,7 +289,7 @@ export class CastleMapComponent implements AfterViewInit, OnDestroy {
     const el = this.wrap().nativeElement;
     const svg = el.querySelector('svg');
     const sheet = this.host.nativeElement.parentElement?.querySelector('.map-bottom');
-    if (!svg || !sheet || this.ui.tab() !== 'home') return;
+    if (!svg || !sheet) return;
     const r = svg.getBoundingClientRect();
     const z = r.width / this.size().w;
     const b = this.bounds();
@@ -325,17 +302,10 @@ export class CastleMapComponent implements AfterViewInit, OnDestroy {
   private centreOn(k: string): void {
     const el = this.wrap().nativeElement;
     const z = this.ui.zoom();
-    let px: number;
-    let py: number;
-    if (this.ui.tab() === 'rival') {
-      px = (this.size().w * z) / 2;
-      py = (this.size().h * z) / 2;
-    } else {
-      const [x, y] = coords(k);
-      const b = this.bounds();
-      px = ((x - b.x0) * TS + TS / 2) * z;
-      py = ((y - b.y0) * TS + TS / 2) * z;
-    }
+    const [x, y] = coords(k);
+    const b = this.bounds();
+    const px = ((x - b.x0) * TS + TS / 2) * z;
+    const py = ((y - b.y0) * TS + TS / 2) * z;
     el.scrollLeft = px - el.clientWidth / 2;
     el.scrollTop = py - el.clientHeight / 2;
   }
@@ -410,7 +380,7 @@ export class CastleMapComponent implements AfterViewInit, OnDestroy {
   /** A press on a placed tile: it grows, wobbles, and opens if held. */
   private startHold(e: PointerEvent): void {
     this.release();
-    if (this.ui.tab() !== 'home' || this.ui.selHand() !== undefined) return;
+    if (this.ui.selHand() !== undefined) return;
     const k = this.keyAt(e.clientX, e.clientY);
     const s = this.castle.state();
     if (k === undefined || !s?.tiles[k]) return;
@@ -473,7 +443,7 @@ export class CastleMapComponent implements AfterViewInit, OnDestroy {
   }
 
   dbl(e: MouseEvent): void {
-    if (this.ui.tab() !== 'home' || this.ui.selHand() !== undefined) return;
+    if (this.ui.selHand() !== undefined) return;
     if (this.ui.selGroup() !== undefined) return;
     const k = this.keyAt(e.clientX, e.clientY);
     if (k !== undefined && this.castle.state()?.tiles[k]) this.open(k, e.clientX, e.clientY);
@@ -493,7 +463,6 @@ export class CastleMapComponent implements AfterViewInit, OnDestroy {
       this.dragged = false;
       return;
     }
-    if (this.ui.tab() !== 'home') return;
     const at = this.spotAt(e.clientX, e.clientY);
     if (!at) return;
     if (this.ui.selHand() === undefined && this.shield(at.k, at.lx, at.ly)) return;
@@ -549,7 +518,7 @@ export class CastleMapComponent implements AfterViewInit, OnDestroy {
       // Tapping a spot that fits only when turned turns it there.
       const rot = [0, 1, 2, 3]
         .map((r) => (placing.rot + r) % 4)
-        .find((r) => isLegal(this.castle.content.tileTypes, s.tiles, { ...placing, rot: r }, k));
+        .find((r) => tileFits(this.castle.content, s, { ...placing, rot: r }, k));
       if (rot === undefined) return;
       if (rot !== placing.rot) {
         ui.rot.set(rot);
@@ -569,11 +538,12 @@ export class CastleMapComponent implements AfterViewInit, OnDestroy {
         const r = this.castle.act({ type: 'move', group, to: k });
         if (r.ok) this.hints.done('move');
         ui.selGroup.set(undefined);
-        if (r.ok && s.tiles[k]) ui.selTile.set(k);
+        if (r.ok) ui.selTile.set(k);
         return;
       }
       ui.selGroup.set(undefined);
     }
-    ui.selTile.set(s.tiles[k] ? k : undefined);
+    const shows = s.tiles[k] ?? placeAt(s, k)?.known ?? groupsAt(s, k)[0];
+    ui.selTile.set(shows ? k : undefined);
   }
 }

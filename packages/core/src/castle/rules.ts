@@ -4,14 +4,15 @@ import {
   attack,
   battleRound,
   closeBattle,
-  expeditionStep,
   fightOut,
+  groupMovement,
   keepCityId,
   nextBattle,
   reach,
   soldiers,
   type Units,
 } from './army.js';
+import { assaultOn, assaultStep, orderAttack, startAssault } from './assault.js';
 import type { CastleContent } from './content.js';
 import {
   CastleRuleError,
@@ -47,7 +48,7 @@ import {
   working,
 } from './map.js';
 import { moveEnemy, spawnRaid } from './raids.js';
-import type { Building, DefenceTactic, Era } from './schema.js';
+import type { AttackTactic, Building, DefenceTactic, Era, Kit } from './schema.js';
 import { orderTactic, siegeOf, siegeStep } from './siege.js';
 import {
   emptyNotes,
@@ -58,15 +59,16 @@ import {
   type TileState,
 } from './state.js';
 import { chronicleEntry } from './texts.js';
+import { candidates, deadSpots, hasOpenLand, KEEP_KEY, key, neighbour } from './tiles.js';
 import {
-  deadSpots,
-  fitsAnywhere,
-  hasOpenLand,
-  isLegal,
-  KEEP_KEY,
-  key,
-  neighbour,
-} from './tiles.js';
+  tileFits,
+  fixedFaces,
+  growWorld,
+  lookAround,
+  openWorld,
+  placeById,
+  squares,
+} from './world.js';
 
 /**
  * The castle's rules: a pure reducer over the JSON state. The app runs the
@@ -122,8 +124,15 @@ export type CastleAction =
   | { type: 'tactic'; enemy: number; tactic: DefenceTactic; said: SaidAs }
   | { type: 'split'; group: number; units: Units }
   | { type: 'merge'; at: string }
-  | { type: 'scout'; castle: string; ok: boolean }
-  | { type: 'send'; castle: string; group: number }
+  /** Soldiers near a castle read its report (no action). */
+  | { type: 'scout'; place: string; ok: boolean }
+  /** Siege equipment for a group standing in one of our cities. */
+  | { type: 'equip'; group: number; kit: Kit; said: SaidAs }
+  /** A group beside a castle or camp settles down before it (no action). */
+  | { type: 'besiege'; group: number; place: string }
+  /** This turn's order before its walls (no action; one per turn). */
+  | { type: 'assault'; place: string; tactic: AttackTactic; said: SaidAs }
+  | { type: 'retreat'; place: string }
   | { type: 'claimReward'; reward: Reward }
   /** Wissen buys a token (no action). */
   | { type: 'buyToken'; token: Token }
@@ -146,6 +155,9 @@ const BATTLE_ACTIONS = new Set<CastleAction['type']>([
   'learned',
 ]);
 
+/** Actions after which there may be something new to see. */
+const MAP_ACTIONS = new Set<CastleAction['type']>(['place', 'lift', 'move', 'endTurn']);
+
 export function applyCastleAction(
   c: CastleContent,
   state: CastleState,
@@ -161,6 +173,11 @@ export function applyCastleAction(
     checkProducers(d);
     recordUnlocks(d);
     s.sieges = s.sieges.filter((x) => s.enemies.some((e) => e.id === x.enemy));
+    s.assaults = s.assaults.filter((x) => s.groups.some((g) => g.at === x.from));
+    if (MAP_ACTIONS.has(action.type)) {
+      growWorld(d);
+      lookAround(d);
+    }
   } catch (e) {
     if (e instanceof CastleRuleError) return { ok: false, error: e.code };
     throw e;
@@ -196,21 +213,6 @@ export function buildingUnlocked(
   if (!b.unlock || s.unlocked.includes(b.id)) return true;
   if (b.unlock.kind === 'words') return ctx.wordMastery(b.unlock.items) >= b.unlock.min;
   return s.harvest[b.unlock.land]?.open ?? false;
-}
-
-/** Whether a rival castle's gate is open: the castles before it taken, its grammar at the bar. */
-export function gateOpen(
-  c: CastleContent,
-  s: CastleState,
-  ctx: CastleContext,
-  castleId: string,
-): boolean {
-  const list = c.pack.rival.castles;
-  const i = list.findIndex((x) => x.id === castleId);
-  const castle = list[i];
-  if (!castle) return false;
-  if (list.slice(0, i).some((x) => !s.rival.castles[x.id]?.taken)) return false;
-  return ctx.grammarSkill(castle.concept) >= c.pack.balance.gateSkill;
 }
 
 const LEVELS: readonly CastleLevel[] = ['A2', 'B1', 'B2'];
@@ -307,7 +309,8 @@ export function createCastleState(c: CastleContent, ctx: CastleContext, seed: nu
     harvest: {},
     unlocked: [],
     market: {},
-    rival: { castles: {} },
+    world: { open: false, regions: [], explored: [], places: [] },
+    assaults: [],
     notes: emptyNotes(),
     chronicle: [],
     flows: [],
@@ -333,9 +336,7 @@ export function createCastleState(c: CastleContent, ctx: CastleContext, seed: nu
   s.groups.push({ id: s.nextId++, at: KEEP_KEY, units: { ...c.pack.startArmy }, moved: false });
   for (const l of c.pack.lands)
     if (l.harvest) s.harvest[l.id] = { clean: 0, open: false, refresh: 0 };
-  for (const castle of c.pack.rival.castles) {
-    s.rival.castles[castle.id] = { garrison: castle.garrison, taken: false, scouted: false };
-  }
+  openWorld(d);
   gainTile(d, drawTile(d));
   spawnRaid(d);
   recordUnlocks(d);
@@ -362,9 +363,10 @@ export function drawTile(d: CastleDraft): HandTile {
   };
   let tile: HandTile = { type: '', rot: 0, land: '' };
   let redrawn = 0;
+  const spots = candidates(s.tiles);
   for (let i = 0; i < 40; i++) {
     tile = { type: weighted(types).id, rot: rng.int(0, 4), land: weighted(lands).id };
-    if (fitsAnywhere(c.tileTypes, s.tiles, tile)) break;
+    if (spots.some((k) => [0, 1, 2, 3].some((rot) => tileFits(c, s, { ...tile, rot }, k)))) break;
     redrawn++;
   }
   d.events.push({ type: 'tileDrawn', redrawn });
@@ -403,7 +405,7 @@ function afterMapChange(
   for (const [k, n] of a.monasteries) {
     if (n === 8 && monksBefore.get(k) !== 8) d.events.push({ type: 'monastery', at: k });
   }
-  const dead = deadSpots(c.tileTypes, s.tiles);
+  const dead = deadSpots(c.tileTypes, s.tiles, fixedFaces(s));
   for (const f of a.features) {
     if (f.kind !== 'C') continue;
     for (const [k, dir] of f.gaps) {
@@ -598,7 +600,7 @@ function apply(d: CastleDraft, action: CastleAction): void {
       const t = s.hand[action.index];
       if (!t) fail('noTile');
       const face = { ...t, rot: ((action.rot % 4) + 4) % 4 };
-      if (!isLegal(c.tileTypes, s.tiles, face, action.at)) fail('illegal');
+      if (!tileFits(c, s, face, action.at)) fail('illegal');
       spend(d);
       const before = closedSignatures(d);
       // A new tiles object: the map analysis is cached per tiles object.
@@ -917,7 +919,7 @@ function apply(d: CastleDraft, action: CastleAction): void {
       const g = s.groups.find((x) => x.id === action.group);
       if (!g) fail('noSuchGroup');
       if (g.moved) fail('moved');
-      if (!reach(c, s, g.at, bal.movement).has(action.to)) fail('unreachable');
+      if (!reach(c, s, g.at, groupMovement(c, g)).has(action.to)) fail('unreachable');
       g.at = action.to;
       g.moved = true;
       d.events.push({ type: 'groupMoved', group: g.id, to: action.to });
@@ -970,35 +972,61 @@ function apply(d: CastleDraft, action: CastleAction): void {
       for (const g of rest) {
         for (const [u, n] of Object.entries(g.units)) first.units[u] = (first.units[u] ?? 0) + n;
         first.moved = first.moved || g.moved;
+        const kit = [...new Set([...(first.kit ?? []), ...(g.kit ?? [])])];
+        if (kit.length > 0) first.kit = kit;
       }
       s.groups = s.groups.filter((g) => !rest.includes(g));
       d.events.push({ type: 'groupsJoined', soldiers: soldiers(first.units) });
       return;
     }
     case 'scout': {
-      const st = s.rival.castles[action.castle];
-      if (!st || !c.castle(action.castle)) fail('unknown');
-      if (st.taken) fail('taken');
-      if (action.ok) st.scouted = true;
-      d.events.push({ type: 'scouted', castle: action.castle, ok: action.ok });
+      const p = placeById(s, action.place);
+      if (p?.kind !== 'castle' || !c.report(p.report)) fail('unknown');
+      if (p.scouted || p.misread === s.turn) fail('busy');
+      if (!s.groups.some((g) => squares(g.at, p.at) <= 2)) fail('notScoutable');
+      if (action.ok) p.scouted = true;
+      else p.misread = s.turn;
+      d.events.push({ type: 'scouted', place: p.id, ok: action.ok });
       return;
     }
-    case 'send': {
-      const st = s.rival.castles[action.castle];
-      if (!st || !c.castle(action.castle)) fail('unknown');
-      if (st.taken) fail('taken');
-      if (s.rival.expedition) fail('busy');
-      if (!gateOpen(c, s, ctx, action.castle)) fail('gateClosed');
+    case 'equip': {
       const g = s.groups.find((x) => x.id === action.group);
       if (!g) fail('noSuchGroup');
-      s.groups = s.groups.filter((x) => x !== g);
-      s.rival.expedition = {
-        castle: action.castle,
-        units: { ...g.units },
-        step: 0,
-        atWalls: false,
-      };
-      d.events.push({ type: 'expeditionSent', castle: action.castle, soldiers: soldiers(g.units) });
+      if (g.kit?.includes(action.kit)) fail('busy');
+      const city = citiesAt(c, s, g.at, analysisOf(c, s))[0]?.id;
+      if (city === undefined) fail('noCity');
+      const cost = action.kit === 'ram' ? bal.ramCost : bal.ladderCost;
+      if (!canAfford(c, s, city, cost)) fail('cannotAfford');
+      needAction(d);
+      if (action.said === 'major') {
+        d.events.push({
+          type: 'misunderstood',
+          order: action.kit === 'ram' ? 'makeRam' : 'makeLadders',
+        });
+        return;
+      }
+      spend(d);
+      pay(c, s, city, cost);
+      g.kit = [...(g.kit ?? []), action.kit];
+      d.events.push({ type: 'equipped', group: g.id, kit: action.kit });
+      return;
+    }
+    case 'besiege': {
+      const g = s.groups.find((x) => x.id === action.group);
+      const p = placeById(s, action.place);
+      if (!g) fail('noSuchGroup');
+      if (!p) fail('unknown');
+      startAssault(d, g, p);
+      return;
+    }
+    case 'assault':
+      orderAttack(d, action.place, action.tactic, action.said);
+      return;
+    case 'retreat': {
+      const x = assaultOn(s, action.place);
+      if (!x) fail('unknown');
+      s.assaults = s.assaults.filter((y) => y !== x);
+      d.events.push({ type: 'retreated', place: action.place });
       return;
     }
     case 'claimReward': {
@@ -1070,10 +1098,10 @@ function endTurn(d: CastleDraft): void {
   s.delayed = [];
   for (const o of orders) finishOrder(d, o);
   siegeStep(d);
+  assaultStep(d);
   for (const e of [...s.enemies]) {
     if (s.enemies.includes(e) && !s.pending.some((p) => p.enemy === e.id)) moveEnemy(d, e);
   }
-  expeditionStep(d);
   if (s.enemies.length === 0 && s.turn >= s.quietUntil && s.turn >= s.nextRaid) {
     spawnRaid(d);
     s.nextRaid = s.turn + bal.raidEvery;

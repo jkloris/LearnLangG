@@ -1,7 +1,16 @@
 import type { ItemId } from '../language/ids.js';
 import type { Rng } from '../shared/rng.js';
 import type { CastleContent } from './content.js';
-import type { BattleMode, DefenceTactic, OrderKind, SiegePhase, SiegePlan } from './schema.js';
+import type {
+  AttackTactic,
+  BattleMode,
+  DefenceTactic,
+  Kit,
+  OrderKind,
+  PlaceKind,
+  SiegePhase,
+  SiegePlan,
+} from './schema.js';
 import type { CastleState, DelayedOrder } from './state.js';
 
 /** Learner levels the castle's texts are written for. */
@@ -58,7 +67,7 @@ export type CastleEvent =
   | { type: 'raidBrokeIn'; enemy: number; at: string; viaGap: boolean; defended: boolean }
   | { type: 'looted'; city: string; stolen: Readonly<Record<string, number>>; damaged?: string }
   | { type: 'siegeStarted'; enemy: number; city: string }
-  | { type: 'tacticOrdered'; tactic: DefenceTactic }
+  | { type: 'tacticOrdered'; tactic: DefenceTactic | AttackTactic }
   | {
       type: 'siegeTurn';
       enemy: number;
@@ -71,12 +80,27 @@ export type CastleEvent =
   | { type: 'siegePhase'; enemy: number; phase: SiegePhase }
   | { type: 'battleQueued'; kind: BattleMode }
   | { type: 'battleOver'; kind: string; won: boolean }
-  | { type: 'scouted'; castle: string; ok: boolean }
-  | { type: 'expeditionSent'; castle: string; soldiers: number }
-  | { type: 'armyArrived'; castle: string }
-  | { type: 'castleTaken'; castle: string }
-  | { type: 'siegeFailed'; castle: string }
-  | { type: 'armyHome'; soldiers: number }
+  | { type: 'scouted'; place: string; ok: boolean }
+  | { type: 'placeSeen'; place: string }
+  | { type: 'equipped'; group: number; kit: Kit }
+  | { type: 'assaultStarted'; place: string }
+  | {
+      type: 'assaultTurn';
+      place: string;
+      tactic: AttackTactic | 'stand';
+      lostOurs: number;
+      lostFoe: number;
+    }
+  | { type: 'assaultLost'; place: string }
+  | { type: 'retreated'; place: string }
+  | { type: 'shotAt'; place: string; lost: number }
+  | {
+      type: 'placeTaken';
+      place: string;
+      name: string;
+      kind: PlaceKind;
+      spoils: Readonly<Record<string, number>>;
+    }
   | { type: 'rewardClaimed'; reward: string }
   | { type: 'eraReached'; era: string }
   | { type: 'turnEnded'; turn: number };
@@ -98,9 +122,8 @@ export type CastleError =
   | 'moved'
   | 'unreachable'
   | 'battle'
-  | 'gateClosed'
   | 'busy'
-  | 'taken'
+  | 'notScoutable'
   | 'notHarvestable'
   | 'notDue'
   | 'noRole'

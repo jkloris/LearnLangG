@@ -11,8 +11,8 @@ import {
   type Good,
   type Land,
   type OrderKind,
-  type RivalCastle,
   type Role,
+  type ScoutReport,
   type TileType,
   type Unit,
 } from './schema.js';
@@ -28,7 +28,7 @@ export class CastleContent {
   private readonly buildingsById: ReadonlyMap<string, Building>;
   private readonly unitsById: ReadonlyMap<string, Unit>;
   private readonly rolesById: ReadonlyMap<string, Role>;
-  private readonly castlesById: ReadonlyMap<string, RivalCastle>;
+  private readonly reportsById: ReadonlyMap<string, ScoutReport>;
 
   private constructor(readonly pack: CastlePack) {
     this.tileTypes = new Map(pack.tiles.map((t) => [t.id, t]));
@@ -37,7 +37,7 @@ export class CastleContent {
     this.buildingsById = new Map(pack.buildings.map((b) => [b.id, b]));
     this.unitsById = new Map(pack.units.map((u) => [u.id, u]));
     this.rolesById = new Map(pack.roles.map((r) => [r.id, r]));
-    this.castlesById = new Map(pack.rival.castles.map((c) => [c.id, c]));
+    this.reportsById = new Map(pack.world.reports.map((r) => [r.id, r]));
   }
 
   /** Parses and checks the pack: every reference resolves and every name is a theme item. */
@@ -118,23 +118,23 @@ export class CastleContent {
     }
     item(p.raiderItem, 'raiderItem');
     item(p.cityPlace, 'cityPlace');
-    for (const castle of p.rival.castles)
-      for (const id of castle.report.items) item(id, `castle ${castle.id}`);
     for (const s of p.start) {
       tile(s.type, 'start');
       land(s.land, 'start');
     }
     if (p.start[0]?.at.join(',') !== '0,0')
       issues.push('the first start tile must stand at 0,0 (the keep)');
-    for (const t of p.rival.tiles) {
-      tile(t.type, 'rival tile');
-      land(t.land, 'rival tile');
+    for (const id of [...p.world.villageTiles, ...p.world.castleTiles]) tile(id, 'world');
+    for (const kind of ['castle', 'village', 'camp'])
+      if (!p.world.names.some((n) => n.kind === kind)) issues.push(`no names for a ${kind}`);
+    for (const r of p.world.reports) {
+      for (const id of r.items) item(id, `report ${r.id}`);
+      if (r.answer >= r.options.length) issues.push(`report ${r.id}: answer out of range`);
     }
-    for (const c of p.rival.castles) {
-      if (c.report.answer >= c.report.options.length)
-        issues.push(`castle ${c.id}: answer out of range`);
-      for (const id of Object.keys(c.spoils)) good(id, `castle ${c.id} spoils`);
-    }
+    for (const level of ORDER_LEVELS)
+      if (!p.world.reports.some((r) => r.level === level)) issues.push(`no report at ${level}`);
+    for (const spoils of [...Object.values(p.world.spoils), p.world.campSpoils])
+      for (const id of Object.keys(spoils)) good(id, 'spoils');
     for (const kind of ORDER_KINDS) {
       for (const level of ORDER_LEVELS) {
         if (!p.orders.some((o) => o.kind === kind && o.cefr === level)) {
@@ -182,8 +182,8 @@ export class CastleContent {
     return this.rolesById.get(id);
   }
 
-  castle(id: string): RivalCastle | undefined {
-    return this.castlesById.get(id);
+  report(id: string | undefined): ScoutReport | undefined {
+    return id === undefined ? undefined : this.reportsById.get(id);
   }
 
   get keep(): Building {

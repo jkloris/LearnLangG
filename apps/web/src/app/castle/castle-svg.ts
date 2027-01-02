@@ -13,21 +13,26 @@ import {
   edgeOf,
   etaOf,
   featuresAt,
-  isLegal,
-  key,
+  fixedFaces,
+  inSight,
+  isStanding,
   neighbour,
   nextSteps,
+  placeName,
   plotsAt,
   raidPlan,
   siegeOf,
   running,
   soldiers,
+  squares,
+  tileFits,
   wearStep,
   working,
   type Analysis,
   type CastleContent,
   type CastleState,
   type Group,
+  type Place,
   type PlacedBuilding,
   type Plot,
   type RaidPlan,
@@ -387,11 +392,20 @@ export function homeBounds(s: CastleState, keep?: Bounds): Bounds {
     ...Object.keys(s.tiles),
     ...s.enemies.map((e) => e.at),
     ...s.groups.map((g) => g.at),
+    ...s.world.places.filter((p) => p.known).map((p) => p.at),
   ].map(coords);
   let x0 = Math.min(...pts.map((p) => p[0])) - 3;
   let x1 = Math.max(...pts.map((p) => p[0])) + 3;
   let y0 = Math.min(...pts.map((p) => p[1])) - 3;
   let y1 = Math.max(...pts.map((p) => p[1])) + 3;
+  // The whole explored land, with a little fog around it.
+  for (const k of s.world.explored) {
+    const [x, y] = coords(k);
+    x0 = Math.min(x0, x - 1);
+    x1 = Math.max(x1, x + 1);
+    y0 = Math.min(y0, y - 1);
+    y1 = Math.max(y1, y + 1);
+  }
   if (keep) {
     x0 = Math.min(x0, keep.x0);
     x1 = Math.max(x1, keep.x1);
@@ -412,6 +426,22 @@ export function homeMapSvg(c: CastleContent, s: CastleState, v: HomeView, b: Bou
   let out = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Home map" data-x0="${b.x0}" data-y0="${b.y0}">`;
   out += `<defs><pattern id="fog" width="16" height="16" patternUnits="userSpaceOnUse"><rect width="16" height="16" fill="#2b352e"/><circle cx="4" cy="5" r="1.2" fill="#34413a"/><circle cx="12" cy="12" r="1" fill="#34413a"/></pattern><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ff5a4a"/></marker></defs>`;
   out += `<rect width="${W}" height="${H}" fill="url(#fog)"/>`;
+  // Wilderness: lighter where it is in sight now, darker where it was seen before.
+  const sight = inSight(s);
+  let near = '';
+  let past = '';
+  for (const k of s.world.explored) {
+    if (s.tiles[k]) continue;
+    const [x, y] = coords(k);
+    const square = `M${ox(x)} ${oy(y)}h64v64h-64z`;
+    if (sight.has(k)) near += square;
+    else past += square;
+  }
+  out += `<path d="${past}" fill="#4b4f42"/><path d="${near}" fill="#787a5f"/>`;
+  for (const p of s.world.places) {
+    const [x, y] = coords(p.at);
+    out += placeSvg(c, s, p, ox(x), oy(y), sight.has(p.at));
+  }
   for (const [k, t] of Object.entries(s.tiles)) {
     const [x, y] = coords(k);
     out += tileSvg(c, t, ox(x), oy(y), x, y, {
@@ -422,7 +452,7 @@ export function homeMapSvg(c: CastleContent, s: CastleState, v: HomeView, b: Bou
       cut: isCut(c, s, k, a),
     });
   }
-  for (const k of deadSpots(c.tileTypes, s.tiles)) {
+  for (const k of deadSpots(c.tileTypes, s.tiles, fixedFaces(s))) {
     const [x, y] = coords(k);
     out += `<g transform="translate(${ox(x) + 32},${oy(y) + 32})" opacity=".85"><path d="M-9 -9l18 18M9 -9l-18 18" stroke="#e8a09a" stroke-width="3"/><text y="24" font-size="9" text-anchor="middle" fill="#e8e2d2">nothing fits</text></g>`;
   }
@@ -430,13 +460,9 @@ export function homeMapSvg(c: CastleContent, s: CastleState, v: HomeView, b: Bou
     const face = v.placing;
     for (const k of candidates(s.tiles)) {
       const [x, y] = coords(k);
-      if (isLegal(c.tileTypes, s.tiles, face, k)) {
+      if (tileFits(c, s, face, k)) {
         out += `<rect x="${ox(x) + 3}" y="${oy(y) + 3}" width="58" height="58" rx="6" fill="rgba(227,178,60,.35)" stroke="#e3b23c" stroke-width="2.5" stroke-dasharray="6 4"/>`;
-      } else if (
-        [1, 2, 3].some((r) =>
-          isLegal(c.tileTypes, s.tiles, { ...face, rot: (face.rot + r) % 4 }, k),
-        )
-      ) {
+      } else if ([1, 2, 3].some((r) => tileFits(c, s, { ...face, rot: (face.rot + r) % 4 }, k))) {
         out += `<rect x="${ox(x) + 8}" y="${oy(y) + 8}" width="48" height="48" rx="6" fill="none" stroke="rgba(227,178,60,.55)" stroke-width="1.5" stroke-dasharray="2 4"/>`;
       }
     }
@@ -448,7 +474,7 @@ export function homeMapSvg(c: CastleContent, s: CastleState, v: HomeView, b: Bou
       ? `<rect x="${ox(x) + 2}" y="${oy(y) + 2}" width="60" height="60" rx="5" fill="rgba(220,60,50,.3)" stroke="#ff8a80" stroke-width="2"/><text x="${ox(x) + 32}" y="${oy(y) + 60}" font-size="9" text-anchor="middle" fill="#fff" font-weight="700">attack</text>`
       : `<rect x="${ox(x) + 2}" y="${oy(y) + 2}" width="60" height="60" rx="5" fill="rgba(80,150,255,.28)" stroke="#7fb2ff" stroke-width="1.5"/>`;
   }
-  if (v.selTile !== undefined && s.tiles[v.selTile]) {
+  if (v.selTile !== undefined) {
     const [x, y] = coords(v.selTile);
     out += `<rect x="${ox(x) + 1}" y="${oy(y) + 1}" width="62" height="62" fill="none" stroke="#fff" stroke-width="2.5"/>`;
   }
@@ -533,54 +559,53 @@ export function homeMapSvg(c: CastleContent, s: CastleState, v: HomeView, b: Bou
   return `${out}</svg>`;
 }
 
-/** The rival's land: its castles, and the army on its way. */
-export function rivalMapSvg(c: CastleContent, s: CastleState): string {
-  const tiles: Record<string, TileFace & { wall: number }> = {};
-  let maxX = 0;
-  let maxY = 0;
-  for (const t of c.pack.rival.tiles) {
-    tiles[key(t.at[0], t.at[1])] = { type: t.type, rot: t.rot, land: t.land, wall: 0 };
-    maxX = Math.max(maxX, t.at[0]);
-    maxY = Math.max(maxY, t.at[1]);
+/** A castle, village, ruin or camp as the player last saw it. */
+function placeSvg(
+  c: CastleContent,
+  s: CastleState,
+  p: Place,
+  x: number,
+  y: number,
+  seen: boolean,
+): string {
+  const k = p.known;
+  if (!k) return '';
+  const wall = ['#8c8478', '#8c6a50', '#7a4a3a'][Math.min(2, k.wall)] ?? '#8c8478';
+  let g: string;
+  if (k.kind === 'castle') {
+    g = `<rect x="6" y="6" width="52" height="52" rx="6" fill="#4d5b3f"/><path d="M12 54V26h6v-5h5v5h6v-5h6v5h6v-5h5v5h6v28z" fill="${wall}" stroke="#2f2923" stroke-width="2"/><path d="M28 54V43a4 4 0 0 1 8 0v11z" fill="#2f2923"/><path d="M32 21V7" stroke="#2f2923" stroke-width="2"/><path d="M33 7h13l-4 4 4 4H33z" fill="#5b1a24"/>`;
+  } else if (k.kind === 'camp') {
+    g = `<path d="M8 50 21 24l13 26zM30 50l11-22 12 22z" fill="#8a6a48" stroke="#3a2a20" stroke-width="1.8"/><path d="M17 50l4-12 4 12zM38 50l3-9 3 9z" fill="#3a2a20"/><path d="M29 56l6-8 5 8z" fill="#e07b2f"/>`;
+  } else {
+    g = tileSvg(c, p.face, 0, 0, 40, 40, {});
+    if (k.kind === 'ruin')
+      g += `<rect width="64" height="64" fill="rgba(60,50,45,.42)"/><path d="M18 46V28l5 4 3-8 4 9 5-5 2 7 5-3v14z" fill="#6f675e" stroke="#2f2923" stroke-width="1.6"/><path d="M12 50h7M43 51h8M27 53h6" stroke="#8c8478" stroke-width="4" stroke-linecap="round"/>`;
+    else
+      g += `<path d="M10 30l8-7 8 7v10H10zM38 24l8-7 8 7v10H38zM30 46l7-6 7 6v9H30z" fill="#efe2c4" stroke="#5a3a24" stroke-width="1.5"/><path d="M8 31l10-9 10 9M36 25l10-9 10 9M28 47l9-8 9 8" fill="none" stroke="#a3362a" stroke-width="3"/>`;
   }
-  const W = (maxX + 2) * TS;
-  const H = (maxY + 2) * TS;
-  const ox = (x: number): number => (x + 1) * TS;
-  const oy = (y: number): number => (y + 0.5) * TS;
-  let out = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Rival map"><rect width="${W}" height="${H}" fill="#2b352e"/>`;
-  out += `<defs><marker id="ah2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L10 5L0 10z" fill="#e3b23c"/></marker></defs>`;
-  for (const [k, t] of Object.entries(tiles)) {
-    const [x, y] = coords(k);
-    out += tileSvg(c, t, ox(x), oy(y), x + 40, y + 40, { near: nearLands(tiles, k) });
-  }
-  const first = c.pack.rival.castles[0]?.path[0];
-  if (first !== undefined) {
-    const [, fy] = coords(first);
-    out += `<text x="${TS / 2}" y="${oy(fy) + 46}" font-size="11" text-anchor="middle" fill="#e8e2d2">your army</text><path d="M${TS / 2 - 10} ${oy(fy) + 30}h16" stroke="#e3b23c" stroke-width="3" marker-end="url(#ah2)"/>`;
-  }
-  for (const castle of c.pack.rival.castles) {
-    const st = s.rival.castles[castle.id];
-    const [lx, ly] = castle.label;
-    const taken = st?.taken ?? false;
-    out += `<g transform="translate(${ox(lx)},${oy(ly)})"><rect x="-66" y="-14" width="132" height="22" rx="5" fill="${taken ? '#2b5d9e' : '#5b1a24'}" opacity=".92"/><text y="2" font-size="11.5" text-anchor="middle" fill="#fff" font-weight="700">${esc(castle.name)}</text><text y="22" font-size="10.5" text-anchor="middle" fill="#fff" stroke="#000" stroke-width="2.5" paint-order="stroke">${taken ? 'yours' : `${st?.garrison ?? castle.garrison} defenders · ${castle.level}`}</text></g>`;
-  }
-  const ex = s.rival.expedition;
-  const castle = ex ? c.castle(ex.castle) : undefined;
-  if (ex && castle && ex.back === undefined) {
-    const start = castle.path[0] ?? '0,0';
-    const [sx, sy] = coords(start);
-    const edge = key(sx - 1, sy);
-    const pts = [edge, ...castle.path].map((k) => {
-      const [x, y] = coords(k);
-      return `${ox(x) + 32},${oy(y) + 32}`;
-    });
-    out += `<polyline points="${pts.join(' ')}" fill="none" stroke="#7fb2ff" stroke-width="2.5" stroke-dasharray="5 4"/>`;
-    const at =
-      ex.step === 0 ? edge : (castle.path[Math.min(ex.step, castle.path.length) - 1] ?? start);
-    const [x, y] = coords(at);
-    out += `<g transform="translate(${ox(x) + 32},${oy(y) + 40})">${groupBadge(c, ex, false)}</g>`;
-  }
-  return `${out}</svg>`;
+  const sieged = s.assaults.some((a) => a.place === p.id);
+  const name = esc(placeName(c, p));
+  const width = Math.min(150, name.length * 5.9 + 12);
+  const label = `<rect x="${32 - width / 2}" y="-16" width="${width}" height="15" rx="4" fill="${isStanding(k) ? '#5b1a24' : '#3d4a38'}" opacity=".94"/><text x="32" y="-4.7" font-size="9.5" text-anchor="middle" fill="#fff" font-weight="700">${name}</text>`;
+  const note = sieged ? 'your siege' : seen ? '' : `seen T${k.turn}`;
+  const foot = note
+    ? `<text x="32" y="71" font-size="9" text-anchor="middle" fill="#fff" stroke="#000" stroke-width="2.4" paint-order="stroke" font-weight="700">${note}</text>`
+    : '';
+  return `<g transform="translate(${x},${y})"><g opacity="${seen ? 1 : 0.55}">${g}</g>${label}${foot}</g>`;
+}
+
+/** How many defenders the player believes to be in a place. */
+export function defendersText(p: Place): string {
+  if (!p.known) return 'unknown';
+  if (p.scouted) return `${p.known.garrison} defenders`;
+  return `about ${Math.max(5, Math.round(p.known.garrison / 5) * 5)} defenders`;
+}
+
+/** Places within `far` squares, nearest first. */
+export function placesNear(s: CastleState, at: string, far: number): Place[] {
+  return s.world.places
+    .filter((p) => p.known && squares(p.at, at) <= far)
+    .sort((a, b) => squares(a.at, at) - squares(b.at, at));
 }
 
 /** Inside a tile: its plots, labelled, to tap. */

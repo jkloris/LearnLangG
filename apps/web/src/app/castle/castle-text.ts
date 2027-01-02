@@ -1,5 +1,7 @@
 import {
   citiesByAge,
+  type AttackTactic,
+  type CastleStance,
   keepCityId,
   type CastleContent,
   type CastleError,
@@ -85,8 +87,15 @@ export function roleHint(n: CastleNames, id: string): string {
   return `${effect}; its words come first in tile tests`;
 }
 
+/** The name of a place, by its name's id. */
 export function castleName(n: CastleNames, id: string): string {
-  return n.content.castle(id)?.name ?? id;
+  return n.content.pack.world.names.find((x) => x.id === id)?.name ?? id;
+}
+
+/** The name of a place on the map, by its own id. */
+export function placeText(n: CastleNames, s: CastleState, id: string): string {
+  const p = s.world.places.find((x) => x.id === id);
+  return p ? castleName(n, p.name) : 'the camp';
 }
 
 /** "the keep city", else "city 2" (by founding order). */
@@ -111,13 +120,36 @@ export const turnsText = (n: number): string => (n === 1 ? '1 turn' : `${n} turn
 const WALL = ['intact', 'damaged', 'broken', 'broken'] as const;
 export const wallText = (state: number): string => WALL[state] ?? 'broken';
 
-export const TACTIC_NAMES: Readonly<Record<DefenceTactic | 'stand', string>> = {
+export const TACTIC_NAMES: Readonly<Record<DefenceTactic | AttackTactic | 'stand', string>> = {
   shoot: 'Shoot',
   push: 'Push the ladders',
   mend: 'Mend the wall',
   hold: 'Hold the gap',
   sally: 'Sally out',
+  advance: 'Advance behind shields',
+  cover: 'Shoot at the wall',
+  climb: 'Climb with ladders',
+  ram: 'Ram the gate',
+  batter: 'Hack at the wall',
+  starve: 'Camp and starve them',
+  storm: 'Storm the breach',
   stand: 'Hold position',
+};
+
+export const PLACE_TEXT = {
+  castle: 'castle',
+  village: 'village',
+  ruin: 'ruin',
+  camp: 'bandit camp',
+} as const;
+
+export const KIT_NAMES = { ladders: 'ladders', ram: 'a ram' } as const;
+
+export const STANCE_TEXT: Readonly<Record<CastleStance, string>> = {
+  arrows: 'archers on the wall',
+  mending: 'mending the wall',
+  tired: 'tired guards',
+  hungry: 'short of food',
 };
 
 const PHASE_TEXT: Readonly<Record<SiegePhase, string>> = {
@@ -142,9 +174,8 @@ const ERRORS: Readonly<Record<CastleError, string>> = {
   moved: 'that group already moved this turn',
   unreachable: 'too far for one turn',
   battle: 'finish the battle first',
-  gateClosed: 'the gate is still closed',
   busy: 'already ordered: it is done at the end of the turn',
-  taken: 'that castle is already yours',
+  notScoutable: 'your soldiers must be within 2 squares to scout it',
   notHarvestable: 'there is nothing to harvest by hand on this tile',
   notDue: 'not due yet',
   noRole: 'unknown role',
@@ -185,6 +216,8 @@ const ORDERS: Readonly<Record<string, string>> = {
   upgrade: 'The next level',
   send: 'The cart',
   goods: 'The cart with goods',
+  makeLadders: 'The ladders',
+  makeRam: 'The ram',
 };
 
 /** A line for the news, or nothing for events not worth one. */
@@ -342,23 +375,35 @@ export function describeCastleEvent(
     case 'scouted':
       return e.ok
         ? {
-            text: `Your scout found a weak point at ${castleName(n, e.castle)}: its wall bonus is halved`,
+            text: `Your scout found the weak spot of ${placeText(n, s, e.place)}`,
             tone: 'good',
           }
-        : { text: 'The report was misread: send the scout again', tone: 'bad' };
-    case 'expeditionSent':
+        : { text: 'The report was misread: the scout goes again next turn', tone: 'bad' };
+    case 'placeSeen':
+      return { text: `Seen for the first time: ${placeText(n, s, e.place)}`, tone: 'info' };
+    case 'equipped':
+      return { text: `The group takes ${KIT_NAMES[e.kit]} along`, tone: 'good' };
+    case 'assaultStarted':
+      return { text: `Your army settles down before ${placeText(n, s, e.place)}`, tone: 'info' };
+    case 'assaultTurn':
       return {
-        text: `${e.soldiers} soldiers march to ${castleName(n, e.castle)}`,
-        tone: 'info',
+        text: `${placeText(n, s, e.place)} (${TACTIC_NAMES[e.tactic].toLowerCase()}): you lost ${e.lostOurs}, they lost ${e.lostFoe}`,
+        tone: e.lostFoe >= e.lostOurs ? 'info' : 'bad',
       };
-    case 'armyArrived':
-      return { text: `Your army stands at the walls of ${castleName(n, e.castle)}`, tone: 'info' };
-    case 'castleTaken':
-      return { text: `${castleName(n, e.castle)} is yours!`, tone: 'good' };
-    case 'siegeFailed':
-      return { text: `The siege of ${castleName(n, e.castle)} failed`, tone: 'bad' };
-    case 'armyHome':
-      return { text: `${e.soldiers} soldiers are home again`, tone: 'good' };
+    case 'assaultLost':
+      return { text: `Your army before ${placeText(n, s, e.place)} is beaten`, tone: 'bad' };
+    case 'retreated':
+      return { text: `Your army breaks off at ${placeText(n, s, e.place)}`, tone: 'info' };
+    case 'shotAt':
+      return {
+        text: `Archers of ${placeText(n, s, e.place)} shoot at your group: ${e.lost} lost. Besiege it or keep 2 squares away`,
+        tone: 'bad',
+      };
+    case 'placeTaken':
+      return {
+        text: `${castleName(n, e.name)} has fallen: ${amounts(n, e.spoils)}`,
+        tone: 'good',
+      };
     case 'eraReached':
       return { text: `A new era begins: ${eraName(n, e.era)}`, tone: 'good' };
     case 'placed':

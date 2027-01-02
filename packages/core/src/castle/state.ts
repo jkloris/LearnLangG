@@ -1,5 +1,13 @@
 import { z } from 'zod';
-import { DEFENCE_TACTICS, SIEGE_PHASES, SIEGE_PLANS } from './schema.js';
+import {
+  ATTACK_TACTICS,
+  CASTLE_STANCES,
+  DEFENCE_TACTICS,
+  KITS,
+  PLACE_KINDS,
+  SIEGE_PHASES,
+  SIEGE_PLANS,
+} from './schema.js';
 
 /**
  * The castle's whole state: plain JSON (a save is the state itself),
@@ -67,6 +75,8 @@ export const GroupSchema = z.strictObject({
   /** Soldiers by unit id. */
   units: AmountsSchema,
   moved: z.boolean(),
+  /** Siege equipment it takes along. */
+  kit: z.array(z.enum(KITS)).optional(),
 });
 export type Group = z.infer<typeof GroupSchema>;
 
@@ -180,16 +190,94 @@ export const BattleSchema = z.strictObject({
 });
 export type Battle = z.infer<typeof BattleSchema>;
 
-export const ExpeditionSchema = z.strictObject({
-  castle: IdSchema,
-  units: AmountsSchema,
-  /** Steps along the castle's path; at its end the siege begins. */
-  step: z.number().int().nonnegative(),
-  atWalls: z.boolean(),
-  /** Turns until it is home again (after a victory). */
-  back: z.number().int().nonnegative().optional(),
+/** A castle, village, ruin or camp on the grid (castle/world.ts). */
+export const PlaceSchema = z.strictObject({
+  id: IdSchema,
+  kind: z.enum(PLACE_KINDS),
+  at: KeySchema,
+  /** The level of its German, and with it its walls. */
+  level: z.enum(['A2', 'B1', 'B2']),
+  /** Its name's id in the pack. */
+  name: IdSchema,
+  /** The tile it stands on: a village's or ruin's edges must match ours. */
+  face: HandTileSchema,
+  garrison: z.number().int().nonnegative(),
+  /** Broken steps of its wall. */
+  wall: z.number().int().nonnegative(),
+  /** The scout's report on it. */
+  report: IdSchema.optional(),
+  scouted: z.boolean().optional(),
+  /** The turn its report was misread: the scout goes again next turn. */
+  misread: z.number().int().positive().optional(),
+  /** What the player last saw of it, and when. */
+  known: z
+    .strictObject({
+      turn: z.number().int().positive(),
+      kind: z.enum(PLACE_KINDS),
+      garrison: z.number().int().nonnegative(),
+      wall: z.number().int().nonnegative(),
+    })
+    .optional(),
 });
-export type Expedition = z.infer<typeof ExpeditionSchema>;
+export type Place = z.infer<typeof PlaceSchema>;
+
+export const WorldSchema = z.strictObject({
+  /** False only in a save from before there was a world. */
+  open: z.boolean(),
+  /** Regions whose places were rolled. */
+  regions: z.array(KeySchema),
+  /** Squares that were ever in sight. */
+  explored: z.array(KeySchema),
+  places: z.array(PlaceSchema),
+});
+
+const AttackSchema = z.enum([...ATTACK_TACTICS, 'stand']);
+
+/** The player's army before a castle or camp (castle/assault.ts). */
+export const AssaultSchema = z.strictObject({
+  place: IdSchema,
+  /** Where the army stands: every group there takes part. */
+  from: KeySchema,
+  phase: z.enum(SIEGE_PHASES),
+  stance: z.enum(CASTLE_STANCES),
+  turns: z.number().int().nonnegative(),
+  /** The garrison when it began. */
+  start: z.number().int().positive(),
+  order: z
+    .strictObject({ tactic: AttackSchema, said: z.enum(['ok', 'minor', 'major']) })
+    .optional(),
+  log: z.array(
+    z.strictObject({
+      phase: z.enum(SIEGE_PHASES),
+      stance: z.enum(CASTLE_STANCES),
+      tactic: AttackSchema,
+      lostOurs: z.number().int().nonnegative(),
+      lostFoe: z.number().int().nonnegative(),
+    }),
+  ),
+});
+export type Assault = z.infer<typeof AssaultSchema>;
+
+/** The separate rival map of older saves (moved onto the grid on loading). */
+const OldRivalSchema = z.strictObject({
+  castles: z.record(
+    IdSchema,
+    z.strictObject({
+      garrison: z.number().int().nonnegative(),
+      taken: z.boolean(),
+      scouted: z.boolean(),
+    }),
+  ),
+  expedition: z
+    .strictObject({
+      castle: IdSchema,
+      units: AmountsSchema,
+      step: z.number().int().nonnegative(),
+      atWalls: z.boolean(),
+      back: z.number().int().nonnegative().optional(),
+    })
+    .optional(),
+});
 
 /** What happened this turn, for the chronicle. */
 export const TurnNotesSchema = z.strictObject({
@@ -267,17 +355,9 @@ export const CastleStateSchema = z.strictObject({
   unlocked: z.array(IdSchema).default([]),
   /** Lots sold (+) or bought (−) lately, by good: they move its price. */
   market: z.record(IdSchema, z.number().int()).default({}),
-  rival: z.strictObject({
-    castles: z.record(
-      IdSchema,
-      z.strictObject({
-        garrison: z.number().int().nonnegative(),
-        taken: z.boolean(),
-        scouted: z.boolean(),
-      }),
-    ),
-    expedition: ExpeditionSchema.optional(),
-  }),
+  world: WorldSchema.default({ open: false, regions: [], explored: [], places: [] }),
+  assaults: z.array(AssaultSchema).default([]),
+  rival: OldRivalSchema.optional(),
   notes: TurnNotesSchema,
   /** Newest first: the chronicle in the Präteritum (target and base language). */
   chronicle: z.array(TextSchema),

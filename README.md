@@ -106,8 +106,9 @@ stops while you are away.
   German sentence.
 - **Raids:** raiders arrive on a countdown. Recruit soldiers, move groups and fight in
   rounds; giving the battle order in German makes your soldiers hit harder.
-- **Rival map:** each castle's gate opens with a grammar topic. Scout it, then send an
-  army.
+- **The world:** castles, villages, ruins and bandit camps lie in the fog around your land.
+  Move your soldiers there by hand, scout a castle by reading a German report, and besiege
+  it with one German order per turn. Farther castles speak harder German.
 - **Shared German:** words you know from the zoo count, but castle unlocks need answers
   given in the castle or a passed **Prove it**.
 - **On a phone** the map takes the top half of the screen (drag to pan, pinch or +/− to
@@ -155,7 +156,7 @@ packages/
                            (briefing, directions), saves, backup, Tutor (the language half
                            both games share), Game facade
                castle/     castle rules: tiles and joined features, cities and plots,
-                           economy, army and raids, rival map, save, CastleGame facade
+                           economy, army, raids and sieges, the world, save, CastleGame facade
   lang-de/     German LanguageProfile: articles, umlaut/ß equivalences, noun capitalisation,
                declension, adjective endings, verb conjugation (separable prefixes), form-aware
                error classification; lexicon/ holds words both packs share

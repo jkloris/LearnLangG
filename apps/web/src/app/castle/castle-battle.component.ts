@@ -1,6 +1,6 @@
 import { Component, computed, inject } from '@angular/core';
 import { CastleService } from './castle.service';
-import { castleName, pct } from './castle-text';
+import { pct } from './castle-text';
 
 /** A battle, round by round: the first rounds open with German, the rest is fought out. */
 @Component({
@@ -85,18 +85,15 @@ export class CastleBattleComponent {
     const s = this.castle.state();
     const b = s?.battle;
     if (!s || !b || this.castle.quiz() || this.castle.report()) return undefined;
-    const castle = b.castle === undefined ? '' : castleName(this.castle, b.castle);
     const titles: Readonly<Record<string, string>> = {
       field: 'Raiders on the march meet your soldiers',
       city: b.viaGap ? 'Raiders walk in through a gap' : 'Raiders broke into the city',
       attack: 'You attack the raiders',
-      siege: `Siege of ${castle}`,
     };
     const notes: Readonly<Record<string, string>> = {
       field: 'Out in the open: nobody has walls to hide behind.',
       city: 'Your soldiers defend the city from inside its walls.',
       attack: 'Your group leaves its walls and charges: archers are weaker in an attack.',
-      siege: 'Your army storms the rival’s walls.',
     };
     let answered = 0;
     const rounds = b.rounds.map((r) => {
@@ -108,16 +105,12 @@ export class CastleBattleComponent {
     });
     const won = b.result === 'won';
     const resultText = won
-      ? b.kind === 'siege'
-        ? `${castle} is yours!`
-        : 'Victory! The raiders are beaten. Choose a reward after the battle.'
+      ? 'Victory! The raiders are beaten. Choose a reward after the battle.'
       : b.gapLost
         ? 'Only archers held the gap: the raiders walked past them into the city. Keep swordsmen in a city with gaps.'
-        : b.kind === 'siege'
-          ? 'The siege failed.'
-          : b.kind === 'city'
-            ? 'The raiders win: they loot the city.'
-            : 'Your soldiers are beaten.';
+        : b.kind === 'city'
+          ? 'The raiders win: they loot the city.'
+          : 'Your soldiers are beaten.';
     const german =
       b.round === 0
         ? 'Give the battle order (German)'
@@ -130,11 +123,9 @@ export class CastleBattleComponent {
         (notes[b.kind] ?? '') +
         (b.bonus > 0 ? ` Defence bonus: +${Math.round(b.bonus * 100)} %.` : '') +
         (b.bonus < 0
-          ? b.kind === 'siege'
-            ? ` Their walls: +${Math.round(-b.bonus * 100)} % for them.`
-            : ` The raiders stand in cover: +${Math.round(-b.bonus * 100)} % for them.`
+          ? ` The raiders stand in cover: +${Math.round(-b.bonus * 100)} % for them.`
           : ''),
-      foeName: b.kind === 'siege' ? 'Defenders' : 'Raiders',
+      foeName: 'Raiders',
       ours: b.ours,
       oursStart: b.oursStart,
       foe: b.foe,

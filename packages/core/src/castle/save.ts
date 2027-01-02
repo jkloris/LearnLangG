@@ -1,10 +1,14 @@
 import { z } from 'zod';
+import { createRng } from '../shared/rng.js';
 import type { LoadedTheme } from '../theme/loaded-theme.js';
 import type { CastleContent } from './content.js';
 import { CastleStateSchema, type CastleState } from './state.js';
+import { openWorld } from './world.js';
 
 /** The castle's own save slot (the zoo keeps "autosave"). */
 export const CASTLE_SLOT = 'castle-autosave';
+/** The untouched save from before the open world, kept when it is converted. */
+export const CASTLE_OLD_SLOT = 'castle-before-world';
 
 export const CastleSaveSchema = z.strictObject({
   format: z.literal(1),
@@ -28,7 +32,13 @@ export function createCastleSave(state: CastleState, theme: LoadedTheme, now: nu
 }
 
 export type ParseCastleSaveResult =
-  { readonly ok: true; readonly save: CastleSave } | { readonly ok: false; readonly error: string };
+  | {
+      readonly ok: true;
+      readonly save: CastleSave;
+      /** It was from before the open world: keep the original as a backup. */
+      readonly converted?: boolean;
+    }
+  | { readonly ok: false; readonly error: string };
 
 /** Validates untrusted save data: every tile, land, building and unit must still exist. */
 export function parseCastleSave(
@@ -55,7 +65,11 @@ export function parseCastleSave(
       content.tileType(t.type) && content.land(t.land) ? [] : [t.type],
     ),
     ...s.groups.flatMap((g) => Object.keys(g.units).filter((u) => !content.unit(u))),
-    ...Object.keys(s.rival.castles).filter((id) => !content.castle(id)),
+    ...s.world.places.flatMap((p) => [
+      ...(content.pack.world.names.some((n) => n.id === p.name) ? [] : [p.name]),
+      ...(content.tileType(p.face.type) ? [] : [p.face.type]),
+      ...(p.report === undefined || content.report(p.report) ? [] : [p.report]),
+    ]),
   ];
   if (missing.length > 0) {
     return {
@@ -63,5 +77,10 @@ export function parseCastleSave(
       error: `save names content that no longer exists: ${[...new Set(missing)].join(', ')}`,
     };
   }
-  return { ok: true, save };
+  if (s.world.open) return { ok: true, save };
+  // From before the open world: the rival's castles move onto the grid.
+  const rng = createRng(s.rngState);
+  openWorld({ s, c: content, rng, events: [] });
+  s.rngState = rng.state();
+  return { ok: true, save, converted: true };
 }

@@ -237,32 +237,6 @@
   color: var(--cink);
 }
 
-.castle-tabs {
-  display: flex;
-  gap: 2px;
-  background: var(--wine2);
-  padding: 0 max(0.75rem, 1.5vw);
-  overflow-x: auto;
-  flex-shrink: 0;
-}
-
-.castle-app .castle-tabs button {
-  background: transparent;
-  color: #f0d9c4;
-  border: 0;
-  border-bottom: 3px solid transparent;
-  border-radius: 0;
-  min-height: 2.6rem;
-  padding: 0.3rem 0.9rem;
-  flex: none;
-}
-
-.castle-app .castle-tabs button[aria-selected='true'] {
-  border-color: var(--gold);
-  color: #fff;
-  font-weight: 800;
-}
-
 .castle-main {
   flex: 1;
   min-height: 0;
@@ -585,14 +559,6 @@
   border: 0;
   padding: 0;
   background: none;
-}
-
-.castle-app .castle-card {
-  border-left: 4px solid var(--wine);
-}
-
-.castle-app .castle-card.taken {
-  border-color: var(--blue);
 }
 
 /* dialogs */
@@ -968,7 +934,7 @@
   pointer-events: auto;
 }
 
-.mapbox app-castle-tile.sheet {
+.mapbox .sheet {
   width: min(46rem, 100% - 7.5rem);
   max-height: 48vh;
   max-height: 48dvh;
@@ -1149,7 +1115,7 @@
 @media (prefers-reduced-motion: reduce) {
   .castle-map .held,
   .castle-app .castle-overlay.tile-open,
-  .mapbox app-castle-tile.sheet {
+  .mapbox .sheet {
     animation: none;
   }
 }
@@ -1316,15 +1282,6 @@
     display: none;
   }
 
-  /* The rival's map keeps its panel underneath. */
-  .castle-main.rival .mapbox {
-    flex: 0 0 52%;
-  }
-
-  .castle-main.rival .side {
-    display: flex;
-  }
-
   .castle-app .phone-tabs {
     display: flex;
     flex-shrink: 0;
@@ -1349,7 +1306,7 @@
     gap: 0;
   }
 
-  .mapbox app-castle-tile.sheet {
+  .mapbox .sheet {
     width: 100%;
     max-height: 55%;
     border-radius: 14px 14px 0 0;
@@ -1470,17 +1427,11 @@
 }
 
 @media (max-width: 860px) and (orientation: landscape) and (max-height: 520px) {
-  .castle-main.rival {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(16rem, 40%);
-  }
-
-  .castle-tabs button,
   .castle-app .phone-tabs button {
     min-height: 2rem;
   }
 
-  .mapbox app-castle-tile.sheet {
+  .mapbox .sheet {
     max-height: 70%;
   }
 }

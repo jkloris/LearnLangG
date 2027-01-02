@@ -5,7 +5,7 @@ import { ContentIdSchema } from '../theme/theme-pack.js';
 
 /**
  * The castle's content: tiles, land, goods, buildings, units, orders, the
- * rival's map and the texts the game shows. Core gives it meaning
+ * world around it and the texts the game shows. Core gives it meaning
  * (`castle/rules.ts`); a theme pack (theme-castle) supplies it. Every thing
  * is named by a learning item of the theme, so names are vocabulary too.
  */
@@ -173,6 +173,29 @@ export type SiegePlan = (typeof SIEGE_PLANS)[number];
 export const SIEGE_PHASES = ['approach', 'wall', 'breach'] as const;
 export type SiegePhase = (typeof SIEGE_PHASES)[number];
 
+/** What an army can do before a castle, each as its own order. */
+export const ATTACK_TACTICS = [
+  'advance',
+  'cover',
+  'climb',
+  'ram',
+  'batter',
+  'starve',
+  'storm',
+] as const;
+export type AttackTactic = (typeof ATTACK_TACTICS)[number];
+
+/** What a besieged garrison is up to: each makes another tactic fit best. */
+export const CASTLE_STANCES = ['arrows', 'mending', 'tired', 'hungry'] as const;
+export type CastleStance = (typeof CASTLE_STANCES)[number];
+
+/** Siege equipment a group takes along. */
+export const KITS = ['ladders', 'ram'] as const;
+export type Kit = (typeof KITS)[number];
+
+export const PLACE_KINDS = ['castle', 'village', 'ruin', 'camp'] as const;
+export type PlaceKind = (typeof PLACE_KINDS)[number];
+
 export const ORDER_KINDS = [
   'build',
   'repair',
@@ -185,6 +208,9 @@ export const ORDER_KINDS = [
   'ask',
   'send',
   ...DEFENCE_TACTICS,
+  ...ATTACK_TACTICS,
+  'makeLadders',
+  'makeRam',
 ] as const;
 export type OrderKind = (typeof ORDER_KINDS)[number];
 
@@ -205,41 +231,55 @@ export const OrderSchema = z.strictObject({
 });
 export type CastleOrder = z.infer<typeof OrderSchema>;
 
-export const RivalCastleSchema = z.strictObject({
+/** A scout's report on a castle: the right reading finds its weak spot. */
+export const ReportSchema = z.strictObject({
   id: ContentIdSchema,
-  name: z.string().min(1),
-  /** How the name reads as an object (den Vorposten Eichenau). */
-  accusative: z.string().min(1),
-  level: CefrSchema,
-  /** The grammar topic that opens the gate (at 60 %, shown in the castle). */
-  concept: ConceptIdSchema,
-  garrison: z.number().int().positive(),
-  /** The defenders' wall bonus (0.3 = +30 %), halved once scouted. */
-  wall: z.number().nonnegative(),
-  /** Tile keys the army marches along from the map edge. */
-  path: z.array(z.string().regex(/^-?\d+,-?\d+$/u)).min(1),
-  /** Where the name label stands (tile coordinates). */
-  label: z.tuple([z.number(), z.number()]),
-  /** What the scout reports; picking the right reading halves the wall bonus. */
-  report: z.strictObject({
-    text: LocalizedSchema,
-    /** Words the report is about (they get the answer's credit). */
-    items: z.array(ItemIdSchema).default([]),
-    question: LocalizedSchema,
-    options: z.array(LocalizedSchema).min(2),
-    answer: z.number().int().nonnegative(),
-  }),
-  /** Spoils on taking it. */
-  spoils: AmountsSchema.default({}),
+  level: z.enum(['A2', 'B1', 'B2']),
+  /** The tactic its weak spot helps. */
+  weak: z.enum(ATTACK_TACTICS),
+  text: LocalizedSchema,
+  /** Words the report is about (they get the answer's credit). */
+  items: z.array(ItemIdSchema).default([]),
+  question: LocalizedSchema,
+  options: z.array(LocalizedSchema).min(2),
+  answer: z.number().int().nonnegative(),
 });
-export type RivalCastle = z.infer<typeof RivalCastleSchema>;
+export type ScoutReport = z.infer<typeof ReportSchema>;
 
-export const RivalTileSchema = z.strictObject({
-  at: z.tuple([z.number().int(), z.number().int()]),
-  type: ContentIdSchema,
-  rot: z.number().int().min(0).max(3),
-  land: ContentIdSchema,
+const PerLevel = <T extends z.ZodType>(t: T) => z.strictObject({ A2: t, B1: t, B2: t });
+
+/** What the land around is made of (castle/world.ts). */
+export const WorldPackSchema = z.strictObject({
+  /** Names by kind; a ruin keeps its castle's name. The first castles are met first. */
+  names: z
+    .array(
+      z.strictObject({
+        id: ContentIdSchema,
+        kind: z.enum(['castle', 'village', 'camp']),
+        name: z.string().min(1),
+        /** How the name reads as an object (den Vorposten Eichenau). */
+        accusative: z.string().min(1),
+      }),
+    )
+    .min(1),
+  /** Tiles a village stands on, and those a castle leaves behind as a ruin. */
+  villageTiles: z.array(ContentIdSchema).min(1),
+  castleTiles: z.array(ContentIdSchema).min(1),
+  /** How often a region holds each kind of place. */
+  chances: z.strictObject({
+    castle: z.number().nonnegative(),
+    village: z.number().nonnegative(),
+    ruin: z.number().nonnegative(),
+    camp: z.number().nonnegative(),
+    nothing: z.number().nonnegative(),
+  }),
+  /** The grammar topic of each level's siege orders. */
+  topics: PerLevel(ConceptIdSchema),
+  reports: z.array(ReportSchema).min(1),
+  spoils: PerLevel(AmountsSchema),
+  campSpoils: AmountsSchema,
 });
+export type WorldPack = z.infer<typeof WorldPackSchema>;
 
 const LeveledSchema = z.strictObject({
   A2: LocalizedSchema,
@@ -272,6 +312,15 @@ export const CastleTextsSchema = z.strictObject({
     ladders: LeveledSchema,
     ram: LeveledSchema,
     camp: LeveledSchema,
+    breach: LeveledSchema,
+  }),
+  /** What the scouts report while the army besieges a castle. */
+  assault: z.strictObject({
+    approach: LeveledSchema,
+    arrows: LeveledSchema,
+    mending: LeveledSchema,
+    tired: LeveledSchema,
+    hungry: LeveledSchema,
     breach: LeveledSchema,
   }),
   /** Eras named by the learner's level. */
@@ -320,6 +369,14 @@ const SiegeBalanceSchema = z.strictObject({
   ramFrom: z.number().int().positive().default(12),
   /** They run once this share of them is left. */
   flee: z.number().min(0).max(1).default(0.3),
+  /** The player's assaults: arrows from the wall, climbing it, a camp around it. */
+  arrows: z.number().nonnegative().default(0.07),
+  climb: z.number().nonnegative().default(0.13),
+  starve: z.number().nonnegative().default(0.05),
+  /** What a scouted weak spot adds to its tactic. */
+  weakSpot: z.number().min(1).default(1.5),
+  /** A garrison gives up once this share of it is left. */
+  surrender: z.number().min(0).max(1).default(0.25),
 });
 
 export const CastleBalanceSchema = z.strictObject({
@@ -366,17 +423,16 @@ export const CastleBalanceSchema = z.strictObject({
   raidSpread: z.number().int().positive().default(3),
   /** Raids set out about this many turns away. */
   raidEta: z.number().int().positive().default(5),
-  /** Turns the army needs to come home after taking a castle. */
-  homeTurns: z.number().int().nonnegative().default(2),
+  /** Quiet turns when an older castle moves into the open world. */
+  quietAfterMove: z.number().int().nonnegative().default(8),
+  /** Siege equipment, made in a city of one's own. */
+  ladderCost: AmountsSchema.default({}),
+  ramCost: AmountsSchema.default({}),
   /** Battle answers: how much harder the side hits that round. */
   battleRight: z.number().default(0.15),
   battleSlip: z.number().default(0.07),
   battleWrong: z.number().default(0),
-  /** The army's marching speed on the rival map (tiles per turn). */
-  march: z.number().int().positive().default(2),
   siege: SiegeBalanceSchema.default(SiegeBalanceSchema.parse({})),
-  /** A gate opens at this grammar skill, shown in the castle. */
-  gateSkill: z.number().min(0).max(1).default(0.6),
   /** A city's first buildings that eat nothing, and how many more one food feeds. */
   freeBuildings: z.number().int().nonnegative().default(3),
   buildingsPerFood: z.number().int().positive().default(2),
@@ -453,11 +509,9 @@ export const CastlePackSchema = z.strictObject({
   cityPlace: ItemIdSchema,
   /** Raiders, the enemy (der Räuber). */
   raiderItem: ItemIdSchema,
-  rival: z.strictObject({
-    name: z.string().min(1),
-    tiles: z.array(RivalTileSchema),
-    castles: z.array(RivalCastleSchema),
-  }),
+  /** The neighbour who signs the letters. */
+  lord: z.string().min(1),
+  world: WorldPackSchema,
   texts: CastleTextsSchema,
   balance: CastleBalanceSchema.default(CastleBalanceSchema.parse({})),
 });

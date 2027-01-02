@@ -1,6 +1,6 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
-import { candidates, isLegal, type HandTile } from '@sprachzoo/core';
+import { candidates, tileFits, type HandTile } from '@sprachzoo/core';
 import { CastleService } from './castle.service';
 import { handTileSvg } from './castle-svg';
 import { CastleUi } from './castle-ui';
@@ -88,13 +88,13 @@ export class CastleHandComponent {
   /** Picks a hand tile, turned the first way that fits somewhere. */
   pick(i: number, t: HandTile): void {
     const s = this.castle.state();
-    const types = this.castle.content.tileTypes;
     const spots = s ? candidates(s.tiles) : [];
     const rot =
       [0, 1, 2, 3]
         .map((r) => (t.rot + r) % 4)
-        .find((r) => spots.some((k) => s && isLegal(types, s.tiles, { ...t, rot: r }, k))) ?? t.rot;
-    this.ui.tab.set('home');
+        .find((r) =>
+          spots.some((k) => s && tileFits(this.castle.content, s, { ...t, rot: r }, k)),
+        ) ?? t.rot;
     this.ui.pickHand(i, rot);
   }
 

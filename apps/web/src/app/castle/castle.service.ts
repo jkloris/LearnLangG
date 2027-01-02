@@ -2,7 +2,9 @@ import { computed, inject, Injectable, signal, type OnDestroy } from '@angular/c
 import {
   actionsLeft,
   cityFood,
+  CASTLE_OLD_SLOT,
   CASTLE_SLOT,
+  placeById,
   CastleGame,
   createCastleSave,
   InMemoryAnswerLog,
@@ -10,6 +12,7 @@ import {
   systemClock,
   type AnswerContext,
   type AnswerLog,
+  type AttackTactic,
   type CastleAction,
   type CastleError,
   type CastleEvent,
@@ -18,6 +21,7 @@ import {
   type DefenceTactic,
   type GradeResult,
   type ItemId,
+  type Kit,
   type MinigamePlan,
   type OrderKind,
   type OrderSlots,
@@ -84,6 +88,8 @@ const FIRSTS: Partial<Record<CastleEvent['type'], string>> = {
   misunderstood: 'orders',
   battleQueued: 'army',
   siegeStarted: 'siege',
+  placeSeen: 'world',
+  assaultStarted: 'assault',
   tokenGained: 'tokens',
 };
 
@@ -114,6 +120,8 @@ export class CastleService implements OnDestroy, CastleNames {
   readonly confirmEnd = signal(false);
   /** The siege on screen (its raid's id). */
   readonly siege = signal<number | undefined>(undefined);
+  /** Our siege on screen (the place's id). */
+  readonly assault = signal<string | undefined>(undefined);
   /** What the last End turn changed (this session only). */
   readonly turnChange = signal<GoodsChange | undefined>(undefined);
   private readonly hints = inject(CastleHints);
@@ -162,6 +170,7 @@ export class CastleService implements OnDestroy, CastleNames {
 
   private async start(): Promise<void> {
     let saved: CastleState | undefined;
+    let converted = false;
     try {
       const db = sharedDb();
       await db.open();
@@ -170,14 +179,27 @@ export class CastleService implements OnDestroy, CastleNames {
       const raw = await this.saves.load(CASTLE_SLOT);
       if (raw !== undefined) {
         const parsed = parseCastleSave(raw, this.theme, this.content);
-        if (parsed.ok) saved = parsed.save.state;
-        else this.note(`Could not load your castle (${parsed.error}); starting a new one`, 'bad');
+        if (parsed.ok) {
+          // The old save is kept before anything is written over it.
+          if (parsed.converted && typeof raw === 'object' && raw !== null) {
+            if ((await this.saves.load(CASTLE_OLD_SLOT)) === undefined)
+              await this.saves.save(CASTLE_OLD_SLOT, raw);
+            converted = true;
+          }
+          saved = parsed.save.state;
+        } else this.note(`Could not load your castle (${parsed.error}); starting a new one`, 'bad');
       }
     } catch (e) {
       this.note(`Storage unavailable, progress won’t be kept (${String(e)})`, 'bad');
     }
     await this.launch(saved);
-    if (saved) this.note('Welcome back to your castle!', 'good');
+    if (converted) {
+      this.hints.first('world');
+      this.note(
+        'The rival’s own map is gone: his castles now stand around your land, hidden in the fog. Your soldiers are home, and the next turns are quiet.',
+        'good',
+      );
+    } else if (saved) this.note('Welcome back to your castle!', 'good');
     else {
       this.note(
         'Your castle! Pass a tile test to draw tiles, place them to grow your land, and close cities before the raiders come.',
@@ -205,6 +227,7 @@ export class CastleService implements OnDestroy, CastleNames {
     this.state.set(this.game.state);
     this.turnChange.set(undefined);
     this.siege.set(this.openSieges()[0]);
+    this.assault.set(this.openAssaults()[0]);
     this.learnerVersion.update((v) => v + 1);
     this.hints.first('turn');
   }
@@ -244,6 +267,7 @@ export class CastleService implements OnDestroy, CastleNames {
     this.report.set(undefined);
     this.turnChange.set(undefined);
     this.siege.set(undefined);
+    this.assault.set(undefined);
     this.note('A new castle! Your German carries over.', 'good');
     await this.save();
   }
@@ -418,6 +442,7 @@ export class CastleService implements OnDestroy, CastleNames {
     title: string,
     make: (said: 'ok' | 'minor' | 'major') => CastleAction,
     note?: string,
+    level = this.core.level(),
   ): Promise<void> {
     if (!this.possible(make('ok'))) return;
     const plans: MinigamePlan[] = [];
@@ -426,7 +451,7 @@ export class CastleService implements OnDestroy, CastleNames {
       const p = this.core.compoundPlan(b.id);
       if (p) plans.push(p);
     }
-    plans.push(this.core.orderPlan(kind, slots));
+    plans.push(this.core.orderPlan(kind, slots, level));
     const res = await this.ask(title, plans, 'command', {
       note: note ?? 'Give the order in German. A small slip: done at the end of the turn.',
     });
@@ -498,14 +523,52 @@ export class CastleService implements OnDestroy, CastleNames {
     if (g) this.act({ type: 'refresh', land, said: this.core.saidOf(g) });
   }
 
-  async scout(castle: string): Promise<void> {
-    const plan = this.core.scoutPlan(castle);
-    if (!plan || !this.possible({ type: 'scout', castle, ok: true })) return;
+  /** The scout's report on a castle, read for its weak spot. */
+  async scout(place: string): Promise<void> {
+    const plan = this.core.scoutPlan(place);
+    if (!plan || !this.possible({ type: 'scout', place, ok: true })) return;
     const res = await this.ask('Scout report', [plan], 'event', {
-      note: 'Read the report. The right reading finds the weak point (its wall bonus is halved).',
+      note: 'Read the report. The right answer finds the weak spot; after a wrong one the scout goes again next turn.',
     });
     const g = res?.[0];
-    if (g) this.act({ type: 'scout', castle, ok: g.severity === 'none' });
+    if (!g) return;
+    this.act({ type: 'scout', place, ok: g.severity === 'none' });
+    this.hints.first('scouting');
+  }
+
+  async equip(group: number, kit: Kit): Promise<void> {
+    await this.order(
+      kit === 'ram' ? 'makeRam' : 'makeLadders',
+      {},
+      kit === 'ram' ? 'Build a ram' : 'Build ladders',
+      (said) => ({ type: 'equip', group, kit, said }),
+      'Give the order in German. Wrong: nothing is built and you keep the action.',
+    );
+  }
+
+  /** A group settles down before a castle or camp. */
+  besiege(group: number, place: string): void {
+    if (this.act({ type: 'besiege', group, place }).ok) this.assault.set(place);
+  }
+
+  /** Our sieges still waiting for this turn's order. */
+  openAssaults(): string[] {
+    return (this.state()?.assaults ?? []).filter((x) => !x.order).map((x) => x.place);
+  }
+
+  /** This turn's order before a castle, in the German of that castle. */
+  async attack(place: string, tactic: AttackTactic): Promise<void> {
+    const s = this.state();
+    const level = s && placeById(s, place)?.level;
+    await this.order(
+      tactic,
+      {},
+      TACTIC_NAMES[tactic],
+      (said) => ({ type: 'assault', place, tactic, said }),
+      'Give the order in German. Wrong: your army only holds its position this turn.',
+      level,
+    );
+    if (!this.openAssaults().includes(place)) this.assault.set(this.openAssaults()[0]);
   }
 
   /** A battle round: its German first (the first three rounds), else the rest is fought out. */
@@ -543,7 +606,12 @@ export class CastleService implements OnDestroy, CastleNames {
   requestEndTurn(): void {
     const s = this.state();
     if (!s || s.battle) return;
-    if (this.actionsLeft() > 0 || this.foodWarnings().length > 0 || this.openSieges().length > 0)
+    if (
+      this.actionsLeft() > 0 ||
+      this.foodWarnings().length > 0 ||
+      this.openSieges().length > 0 ||
+      this.openAssaults().length > 0
+    )
       this.confirmEnd.set(true);
     else this.endTurn();
   }
@@ -557,6 +625,7 @@ export class CastleService implements OnDestroy, CastleNames {
     this.noActionsToast.set(false);
     this.turnChange.set(goodsChange(s, r.state));
     this.siege.set(this.openSieges()[0]);
+    this.assault.set(this.openAssaults()[0]);
     const kinds = new Set(r.state.flows.map((f) => f.kind));
     if (kinds.has('lost')) this.hints.first('storage');
     if (kinds.has('paused')) this.hints.first('refresh');
@@ -596,7 +665,7 @@ export class CastleService implements OnDestroy, CastleNames {
     if (line) this.note(line.text, line.tone);
     const first = FIRSTS[e.type];
     if (first !== undefined) this.hints.first(first);
-    if (e.type === 'unlocked' || e.type === 'castleTaken' || e.type === 'cityClosed') {
+    if (e.type === 'unlocked' || e.type === 'placeTaken' || e.type === 'cityClosed') {
       if (line) this.showToast(line.text);
     }
   }

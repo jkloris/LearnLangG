@@ -201,14 +201,24 @@ export function blocks(
 
 export type Faces = Readonly<Record<string, TileFace>>;
 
-/** Edges match every neighbour, the spot is free and touches the map. */
-export function isLegal(types: TileTypes, tiles: Faces, t: TileFace, k: string): boolean {
-  if (tiles[k]) return false;
+/**
+ * Edges match every neighbour, the spot is free and touches the map. `fixed`
+ * tiles (villages, ruins) must match too, but touching them is not enough.
+ */
+export function isLegal(
+  types: TileTypes,
+  tiles: Faces,
+  t: TileFace,
+  k: string,
+  fixed: Faces = {},
+): boolean {
+  if (tiles[k] || fixed[k]) return false;
   let n = 0;
   for (let d = 0; d < 4; d++) {
-    const o = tiles[neighbour(k, d)];
+    const own = tiles[neighbour(k, d)];
+    const o = own ?? fixed[neighbour(k, d)];
     if (!o) continue;
-    n++;
+    if (own) n++;
     if (edgeOf(types, t, d) !== edgeOf(types, o, opposite(d))) return false;
   }
   return n > 0;
@@ -225,22 +235,17 @@ export function candidates(tiles: Faces): string[] {
   return [...out].sort();
 }
 
-/** Whether the tile fits anywhere, in some rotation. */
-export function fitsAnywhere(types: TileTypes, tiles: Faces, t: TileFace): boolean {
-  const spots = candidates(tiles);
-  for (let r = 0; r < 4; r++)
-    for (const k of spots) if (isLegal(types, tiles, { ...t, rot: r }, k)) return true;
-  return false;
-}
-
 /** Spots no drawable tile can ever fill (marked ✕ on the map). */
-export function deadSpots(types: TileTypes, tiles: Faces): Set<string> {
+export function deadSpots(types: TileTypes, tiles: Faces, fixed: Faces = {}): Set<string> {
   const drawable = [...types.values()].filter((t) => t.weight > 0);
   return new Set(
     candidates(tiles).filter(
       (k) =>
+        !fixed[k] &&
         !drawable.some((ty) =>
-          [0, 1, 2, 3].some((rot) => isLegal(types, tiles, { type: ty.id, rot, land: '' }, k)),
+          [0, 1, 2, 3].some((rot) =>
+            isLegal(types, tiles, { type: ty.id, rot, land: '' }, k, fixed),
+          ),
         ),
     ),
   );

@@ -102,12 +102,22 @@ export const HANDBOOK: readonly HelpEntry[] = [
   {
     id: 'wissen',
     title: 'Wissen (knowledge)',
-    text: 'Wissen comes from monasteries with all 8 tiles around them, from monastery towns (+1 each turn) and from the rival’s castles you take. It is kept in the treasury. Spend it on tokens in the Now tab: buying one takes no action.',
+    text: 'Wissen comes from monasteries with all 8 tiles around them, from monastery towns (+1 each turn) and from castles you take. It is kept in the treasury. Spend it on tokens in the Now tab: buying one takes no action.',
   },
   {
-    id: 'rival',
-    title: 'The rival’s castles',
-    text: 'Graf Konrad’s castles stand on his own map. Each gate opens with a grammar topic, shown in the castle. Scout a castle to halve its walls, then send a group: it marches there and besieges it. While it is away, home has fewer defenders.',
+    id: 'world',
+    title: 'The land around you',
+    text: 'Your land lies in one endless world. Dark squares are fog: nobody has been there. Your tiles see 2 squares far, soldiers 3. Castles, villages, ruins and bandit camps lie in the fog; the farther away, the stronger they are and the harder their German. What is out of sight is shown darker, as you last saw it, with the turn. Villages and ruins fit into your land if the edges match; no tile can be laid right beside a castle or camp that still stands.',
+  },
+  {
+    id: 'scouting',
+    title: 'Scouting',
+    text: 'Soldiers within 2 squares of a castle can scout it, free of charge: you read a German report and answer a question. Right: you know the exact number of defenders and the weak spot, and the tactic that uses it works much better. Wrong: the scout goes again next turn. Right beside a castle its archers shoot at your soldiers, unless they besiege it.',
+  },
+  {
+    id: 'assault',
+    title: 'Besieging a castle',
+    text: 'Move a group beside a castle or camp and besiege it. Each turn you give one order in the German of that castle; it needs no action. First advance to the wall. There, read what the defenders are doing: shoot while their archers stand on the wall, climb while they are mending or tired, starve them when food is short. A ram or axes open the wall, unless it is being mended. Then storm the breach. Ladders and a ram are built in your cities before you leave; a ram makes the group slower. You can withdraw at any time. A taken castle brings goods and a reward and becomes a ruin.',
   },
   {
     id: 'german',

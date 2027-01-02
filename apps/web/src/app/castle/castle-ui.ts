@@ -1,14 +1,11 @@
 import { Injectable, signal } from '@angular/core';
 
-export type CastleTab = 'home' | 'rival';
-
 /** The side panel's tabs (on a phone, the bottom tab bar adds the map). */
 export type CastlePanel = 'now' | 'kingdom' | 'german' | 'log';
 
 /** What the castle screen shows and has selected (not part of the game). */
 @Injectable({ providedIn: 'root' })
 export class CastleUi {
-  readonly tab = signal<CastleTab>('home');
   readonly panel = signal<CastlePanel>('now');
   /** On a phone: the map fills the screen, or a panel does. */
   readonly phoneMap = signal(true);
@@ -29,8 +26,8 @@ export class CastleUi {
   zoomed = false;
   /** The ☰ menu on small screens. */
   readonly moreOpen = signal(false);
-  /** Asks the map to centre on the keep (the counter makes repeats count). */
-  readonly centre = signal(0);
+  /** Asks the map to centre on a square, or on the keep (a new object each time, so repeats count). */
+  readonly centre = signal<{ readonly at?: string }>({});
   /** Help mode: hints come back and explanations show next to things. */
   readonly help = signal(false);
   /** The Handbook, opened at an entry (or at its top: ''). */
@@ -64,16 +61,15 @@ export class CastleUi {
 
   /** Shows a panel: on a phone it replaces the map. */
   show(panel: CastlePanel): void {
-    this.tab.set('home');
     this.panel.set(panel);
     this.phoneMap.set(false);
   }
 
   /** Back to the map with a tile picked (from a panel's "Show" button). */
   showTile(k: string): void {
-    this.tab.set('home');
     this.phoneMap.set(true);
     this.selTile.set(k);
+    this.centre.set({ at: k });
   }
 
   reset(): void {

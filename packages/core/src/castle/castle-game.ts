@@ -18,6 +18,7 @@ import {
 } from './rules.js';
 import type { OrderKind } from './schema.js';
 import type { CastleState } from './state.js';
+import { placeById } from './world.js';
 
 /** The castle's tag on answer records (proof for its unlocks). */
 export const CASTLE_GAME = 'castle';
@@ -297,13 +298,12 @@ export class CastleGame {
     return undefined;
   }
 
-  /** The scout's report on a rival castle: read it and pick the right reading. */
-  scoutPlan(castleId: string): MinigamePlan | undefined {
-    const castle = this.content.castle(castleId);
-    if (!castle) return undefined;
+  /** The scout's report on a castle: read it and pick the right reading. */
+  scoutPlan(placeId: string): MinigamePlan | undefined {
+    const r = this.content.report(placeById(this.current, placeId)?.report);
+    if (!r) return undefined;
     const t = this.theme.targetLang;
     const base = this.theme.baseLang;
-    const r = castle.report;
     const items = r.items.length > 0 ? r.items : [this.content.pack.raiderItem];
     const exercise = comprehensionExercise(
       {

@@ -9,11 +9,14 @@ import {
   soldiers,
   storageOf,
   wearStep,
+  isStanding,
+  KEEP_KEY,
 } from '@sprachzoo/core';
 import { CastleService } from './castle.service';
 import { CastleCityComponent } from './castle-city.component';
 import { CastleInfoComponent } from './castle-guide.component';
 import { isCut } from './castle-svg';
+import { defendersText, placesNear } from './castle-svg';
 import {
   buildingName,
   cap,
@@ -23,6 +26,8 @@ import {
   goodName,
   landName,
   unitName,
+  castleName,
+  PLACE_TEXT,
 } from './castle-text';
 import { CastleUi } from './castle-ui';
 
@@ -102,8 +107,19 @@ interface Warning {
         } @empty {
           <p class="muted">No soldiers at home. A barracks in a city recruits them.</p>
         }
-        @if (away(); as a) {
-          <p class="muted">{{ a }}</p>
+      </div>
+
+      <div class="card">
+        <h2>Around your land <app-castle-info id="world" /></h2>
+        @for (p of places(); track p.at) {
+          <p class="row spread">
+            <span
+              ><b>{{ p.name }}</b> <span class="muted">· {{ p.text }}</span></span
+            >
+            <button type="button" class="link small" (click)="ui.showTile(p.at)">Show</button>
+          </p>
+        } @empty {
+          <p class="muted">Only fog so far. Send soldiers out to look around.</p>
         }
       </div>
 
@@ -171,7 +187,7 @@ export class CastleKingdomComponent {
       const full = city.goods.filter((g) => g.full);
       if (full.length === 0) continue;
       out.push({
-        text: `${city.name}: ${full.map((g) => g.name).join(', ')} almost full (${city.cap}). More is lost; a ${lager} stores more.`,
+        text: `${city.name}: ${full.map((g) => g.name).join(', ')} almost full (${city.cap}). More is lost; ${lager} in the city stores more.`,
         fix: 'Show city',
         act: () => {
           this.showCity(city.id);
@@ -272,13 +288,21 @@ export class CastleKingdomComponent {
     this.castle.act({ type: 'advanceEra' });
   }
 
-  readonly away = computed(() => {
-    const ex = this.castle.state()?.rival.expedition;
-    if (!ex) return undefined;
-    const name = this.castle.content.castle(ex.castle)?.name ?? ex.castle;
-    return ex.back !== undefined
-      ? `${soldiers(ex.units)} soldiers on their way home from ${name}.`
-      : `${soldiers(ex.units)} soldiers away at ${name}.`;
+  /** Places the player has seen, nearest first. */
+  readonly places = computed(() => {
+    const s = this.castle.state();
+    if (!s) return [];
+    return placesNear(s, KEEP_KEY, Infinity).map((p) => ({
+      at: p.at,
+      name: castleName(this.castle, p.name),
+      text: [
+        p.known && PLACE_TEXT[p.known.kind],
+        p.known && isStanding(p.known) ? defendersText(p) : '',
+        p.known && p.known.turn < s.turn ? `seen turn ${p.known.turn}` : '',
+      ]
+        .filter((x) => x)
+        .join(', '),
+    }));
   });
 
   showCity(id: string): void {

@@ -386,45 +386,6 @@ describe('raids and battles', () => {
   });
 });
 
-describe('rival map', () => {
-  it('a gate opens with the grammar topic, the army marches and besieges', () => {
-    let s = createCastleState(content, ctx(), 9);
-    s = {
-      ...s,
-      enemies: [],
-      groups: [{ id: 99, at: KEEP_KEY, units: { swordsmen: 30 }, moved: false }],
-    };
-    const closed = applyCastleAction(
-      content,
-      s,
-      { type: 'send', castle: 'eichenau', group: 99 },
-      ctx(0),
-    );
-    expect(closed).toEqual({ ok: false, error: 'gateClosed' });
-    const later = applyCastleAction(
-      content,
-      s,
-      { type: 'send', castle: 'flusstal', group: 99 },
-      ctx(1),
-    );
-    expect(later).toEqual({ ok: false, error: 'gateClosed' });
-    s = act(s, { type: 'scout', castle: 'eichenau', ok: true }, ctx(1));
-    s = act(s, { type: 'send', castle: 'eichenau', group: 99 }, ctx(1));
-    for (let i = 0; i < 5 && !s.battle; i++) s = act(s, { type: 'endTurn' }, ctx(1));
-    expect(s.battle?.kind).toBe('siege');
-    s = act(s, { type: 'battleFinish' }, ctx(1));
-    expect(s.battle?.result).toBe('won');
-    s = act(s, { type: 'battleClose' }, ctx(1));
-    expect(s.rival.castles.eichenau?.taken).toBe(true);
-    for (let i = 0; i < 4 && s.rival.expedition; i++) s = act(s, { type: 'endTurn' }, ctx(1));
-    expect(s.rival.expedition).toBeUndefined();
-    expect(s.groups.some((g) => g.at === KEEP_KEY)).toBe(true);
-    expect(
-      s.chronicle.some((c) => (c.de ?? '').includes('eroberten wir den Vorposten Eichenau')),
-    ).toBe(true);
-  });
-});
-
 describe('the castle game', () => {
   const game = CastleGame.fromRecords(
     {
@@ -446,8 +407,9 @@ describe('the castle game', () => {
   it('asks battle, harvest, compound and scouting questions', () => {
     expect(game.harvestPlan('forest')?.exercise.itemIds).toEqual(['holz']);
     expect(game.compoundPlan('waffenschmiede')).toBeDefined();
-    const prompt = game.scoutPlan('eichenau')?.exercise.prompt as { text: string } | undefined;
-    expect(prompt?.text).toMatch(/Vorposten/u);
+    const place = game.state.world.places.find((p) => p.kind === 'castle');
+    const prompt = game.scoutPlan(place?.id ?? '')?.exercise.prompt as { text: string } | undefined;
+    expect(prompt?.text).toMatch(/Burg|Tor|Mauer/u);
   });
 
   it('free training grades answers but records nothing', async () => {

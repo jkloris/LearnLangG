@@ -11,6 +11,7 @@ import {
 import { Fullscreen } from '../fullscreen';
 import { GameToggleComponent } from '../game-toggle.component';
 import { SaveFiles } from '../save-files.service';
+import { CastleAssaultComponent } from './castle-assault.component';
 import { CastleBattleComponent } from './castle-battle.component';
 import { CastleDialogsComponent } from './castle-dialogs.component';
 import { CastleGermanComponent } from './castle-german.component';
@@ -21,15 +22,14 @@ import { CastleKingdomComponent } from './castle-kingdom.component';
 import { CastleLogComponent } from './castle-log.component';
 import { CastleMapComponent } from './castle-map.component';
 import { CastleNowComponent } from './castle-now.component';
+import { CastlePlaceComponent } from './castle-place.component';
 import { CASTLE_LEARNER, CastleQuizComponent } from './castle-quiz.component';
-import { CastleRivalComponent } from './castle-rival.component';
 import { CastleService } from './castle.service';
-import { CastleHints } from './castle-help';
 import { isCut } from './castle-svg';
 import { goodName, turnsText } from './castle-text';
 import { CastleSiegeComponent } from './castle-siege.component';
 import { CastleTileComponent } from './castle-tile.component';
-import { CastleUi, type CastlePanel, type CastleTab } from './castle-ui';
+import { CastleUi, type CastlePanel } from './castle-ui';
 
 /** A city this full of a good warns (the same as in the Kingdom tab). */
 const NEAR_FULL = 0.85;
@@ -38,6 +38,7 @@ const NEAR_FULL = 0.85;
 @Component({
   selector: 'app-castle',
   imports: [
+    CastleAssaultComponent,
     CastleBattleComponent,
     CastleDialogsComponent,
     CastleGermanComponent,
@@ -48,8 +49,8 @@ const NEAR_FULL = 0.85;
     CastleLogComponent,
     CastleMapComponent,
     CastleNowComponent,
+    CastlePlaceComponent,
     CastleQuizComponent,
-    CastleRivalComponent,
     CastleSiegeComponent,
     CastleTileComponent,
     GameToggleComponent,
@@ -161,79 +162,59 @@ const NEAR_FULL = 0.85;
             </span>
           }
         </button>
-        @if (ui.phoneMap() || ui.tab() === 'rival') {
-          <nav class="castle-tabs" role="tablist">
-            @for (t of tabs; track t.id) {
-              <button
-                type="button"
-                role="tab"
-                [attr.aria-selected]="ui.tab() === t.id"
-                (click)="tab(t.id)"
-              >
-                {{ t.label }}
-              </button>
-            }
-          </nav>
-        }
-        <main
-          class="castle-main"
-          [class.panel-up]="!ui.phoneMap() && ui.tab() === 'home'"
-          [class.rival]="ui.tab() === 'rival'"
-        >
+        <main class="castle-main" [class.panel-up]="!ui.phoneMap()">
           <section class="mapbox">
             <app-castle-map />
-            @if (ui.tab() === 'home') {
-              <div class="map-bottom">
-                @if (ui.selTile()) {
+            <div class="map-bottom">
+              @if (ui.selTile(); as k) {
+                @if (s.tiles[k]) {
                   <app-castle-tile class="sheet" />
-                }
-                <div class="phone-strip">
-                  <app-castle-hand [compact]="true" />
-                  <button
-                    type="button"
-                    class="small"
-                    [class.primary]="castle.actionsLeft() > 0"
-                    (click)="castle.tileTest()"
-                  >
-                    Tile test
-                  </button>
-                </div>
-              </div>
-            }
-          </section>
-          <aside class="side">
-            @if (ui.tab() === 'home') {
-              <nav class="panel-tabs" role="tablist">
-                @for (p of panels; track p.id) {
-                  <button
-                    type="button"
-                    role="tab"
-                    [attr.aria-selected]="ui.panel() === p.id"
-                    (click)="ui.panel.set(p.id)"
-                  >
-                    {{ p.label }}
-                    @if (p.id === 'kingdom' && warn()) {
-                      <i class="badge" aria-label="needs you"></i>
-                    }
-                  </button>
-                }
-              </nav>
-              @switch (ui.panel()) {
-                @case ('now') {
-                  <app-castle-now />
-                }
-                @case ('kingdom') {
-                  <app-castle-kingdom />
-                }
-                @case ('german') {
-                  <app-castle-german />
-                }
-                @case ('log') {
-                  <app-castle-log />
+                } @else {
+                  <app-castle-place class="sheet" />
                 }
               }
-            } @else {
-              <app-castle-rival />
+              <div class="phone-strip">
+                <app-castle-hand [compact]="true" />
+                <button
+                  type="button"
+                  class="small"
+                  [class.primary]="castle.actionsLeft() > 0"
+                  (click)="castle.tileTest()"
+                >
+                  Tile test
+                </button>
+              </div>
+            </div>
+          </section>
+          <aside class="side">
+            <nav class="panel-tabs" role="tablist">
+              @for (p of panels; track p.id) {
+                <button
+                  type="button"
+                  role="tab"
+                  [attr.aria-selected]="ui.panel() === p.id"
+                  (click)="ui.panel.set(p.id)"
+                >
+                  {{ p.label }}
+                  @if (p.id === 'kingdom' && warn()) {
+                    <i class="badge" aria-label="needs you"></i>
+                  }
+                </button>
+              }
+            </nav>
+            @switch (ui.panel()) {
+              @case ('now') {
+                <app-castle-now />
+              }
+              @case ('kingdom') {
+                <app-castle-kingdom />
+              }
+              @case ('german') {
+                <app-castle-german />
+              }
+              @case ('log') {
+                <app-castle-log />
+              }
             }
           </aside>
         </main>
@@ -241,7 +222,7 @@ const NEAR_FULL = 0.85;
           <button
             type="button"
             role="tab"
-            [attr.aria-selected]="ui.phoneMap() || ui.tab() === 'rival'"
+            [attr.aria-selected]="ui.phoneMap()"
             (click)="ui.phoneMap.set(true)"
           >
             Map
@@ -250,7 +231,7 @@ const NEAR_FULL = 0.85;
             <button
               type="button"
               role="tab"
-              [attr.aria-selected]="!ui.phoneMap() && ui.tab() === 'home' && ui.panel() === p.id"
+              [attr.aria-selected]="!ui.phoneMap() && ui.panel() === p.id"
               (click)="ui.show(p.id)"
             >
               {{ p.label }}
@@ -264,6 +245,7 @@ const NEAR_FULL = 0.85;
         <app-castle-dialogs />
         <app-castle-battle />
         <app-castle-siege />
+        <app-castle-assault />
         <app-castle-quiz />
         <app-castle-guide />
         @if (castle.toast(); as t) {
@@ -280,12 +262,7 @@ export class CastleComponent implements OnDestroy {
   readonly ui = inject(CastleUi);
   readonly files = inject(SaveFiles);
   readonly fullscreen = inject(Fullscreen);
-  private readonly hints = inject(CastleHints);
   readonly title = this.castle.theme.pack.name[this.castle.theme.targetLang] ?? 'Burg';
-  readonly tabs: readonly { id: CastleTab; label: string }[] = [
-    { id: 'home', label: 'Home map' },
-    { id: 'rival', label: 'Rival map' },
-  ];
   readonly panels: readonly { id: CastlePanel; label: string }[] = [
     { id: 'now', label: 'Now' },
     { id: 'kingdom', label: 'Kingdom' },
@@ -413,12 +390,6 @@ export class CastleComponent implements OnDestroy {
     this.ui.cancel();
   }
 
-  tab(t: CastleTab): void {
-    this.ui.cancel();
-    this.ui.tab.set(t);
-    if (t === 'rival') this.hints.first('rival');
-  }
-
   signed(n: number): string {
     return n > 0 ? `+${n}` : `${n}`;
   }
@@ -436,7 +407,7 @@ export class CastleComponent implements OnDestroy {
     if (!confirm('Start a new castle? Your current castle is lost; your German stays.')) return;
     this.ui.reset();
     await this.castle.newCastle();
-    this.ui.centre.update((n) => n + 1);
+    this.ui.centre.set({});
   }
 
   key(e: KeyboardEvent): void {
@@ -447,6 +418,10 @@ export class CastleComponent implements OnDestroy {
     }
     if (e.key === 'Escape' && this.castle.siege() !== undefined && !this.castle.quiz()) {
       this.castle.siege.set(undefined);
+      return;
+    }
+    if (e.key === 'Escape' && this.castle.assault() !== undefined && !this.castle.quiz()) {
+      this.castle.assault.set(undefined);
       return;
     }
     if (e.key === 'Escape' && this.castle.confirmEnd()) {

@@ -45,7 +45,7 @@ export function raidTexts(
   };
   return {
     text: fillAll(t.raid[ctx.level], values),
-    letter: fillAll(t.letter[ctx.level], () => ({ lord: c.pack.rival.name })),
+    letter: fillAll(t.letter[ctx.level], () => ({ lord: c.pack.lord })),
   };
 }
 
@@ -88,7 +88,7 @@ export function chronicleEntry(
   if (n.won > 0) add('won', { n: n.won });
   if (n.lost > 0) add('lost', { n: n.lost });
   if (n.taken !== undefined) {
-    const castle = c.castle(n.taken);
+    const castle = c.pack.world.names.find((x) => x.id === n.taken);
     add('taken', { castle: castle?.accusative ?? n.taken, name: castle?.name ?? n.taken });
   }
   if (n.raid !== undefined) add('raid', { dir: n.raid });
