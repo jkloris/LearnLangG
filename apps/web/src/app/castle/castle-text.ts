@@ -4,6 +4,8 @@ import {
   type CastleContent,
   type CastleError,
   type CastleEvent,
+  type DefenceTactic,
+  type SiegePhase,
   type CastleState,
   type Flow,
   type ItemId,
@@ -109,6 +111,21 @@ export const turnsText = (n: number): string => (n === 1 ? '1 turn' : `${n} turn
 const WALL = ['intact', 'damaged', 'broken', 'broken'] as const;
 export const wallText = (state: number): string => WALL[state] ?? 'broken';
 
+export const TACTIC_NAMES: Readonly<Record<DefenceTactic | 'stand', string>> = {
+  shoot: 'Shoot',
+  push: 'Push the ladders',
+  mend: 'Mend the wall',
+  hold: 'Hold the gap',
+  sally: 'Sally out',
+  stand: 'Hold position',
+};
+
+const PHASE_TEXT: Readonly<Record<SiegePhase, string>> = {
+  approach: 'The raiders approach the wall',
+  wall: 'The raiders are at the wall',
+  breach: 'The wall is open: hold the gap',
+};
+
 const ERRORS: Readonly<Record<CastleError, string>> = {
   noActions: 'no actions left this turn (a practice session earns one more, or end the turn)',
   cannotAfford: 'not enough goods in that city',
@@ -138,6 +155,7 @@ const ERRORS: Readonly<Record<CastleError, string>> = {
   noMarket: 'that needs a working market in this city',
   noRoad: 'no road joins these cities',
   notEnough: 'not enough of it there',
+  besieged: 'raiders besiege this place: give the siege’s order instead',
   unknown: 'something went wrong',
 };
 
@@ -217,6 +235,11 @@ export function describeCastleEvent(
         tone: 'good',
       };
     case 'misunderstood':
+      if (e.order in TACTIC_NAMES)
+        return {
+          text: 'The order was misunderstood: your soldiers hold their position',
+          tone: 'bad',
+        };
       return {
         text: 'The order was misunderstood: nothing happened, and the action wasn’t used',
         tone: 'bad',
@@ -296,7 +319,25 @@ export function describeCastleEvent(
         text: `Raiders looted ${cityName(n, s, e.city)}: ${amounts(n, e.stolen)} stolen${e.damaged !== undefined ? `, ${buildingName(n, e.damaged)} damaged` : ''}`,
         tone: 'bad',
       };
+    case 'siegeStarted':
+      return {
+        text: `Raiders stand before ${cityName(n, s, e.city)}: a siege begins`,
+        tone: 'bad',
+      };
+    case 'tacticOrdered':
+      return { text: `Siege: ${TACTIC_NAMES[e.tactic].toLowerCase()} at End turn`, tone: 'info' };
+    case 'siegeTurn':
+      return {
+        text: `Siege (${TACTIC_NAMES[e.tactic].toLowerCase()}): you lost ${e.lostOurs}, they lost ${e.lostFoe}`,
+        tone: e.lostFoe >= e.lostOurs ? 'info' : 'bad',
+      };
+    case 'siegePhase':
+      return { text: PHASE_TEXT[e.phase], tone: e.phase === 'breach' ? 'bad' : 'info' };
     case 'battleOver':
+      if (e.kind === 'city')
+        return e.won
+          ? { text: 'The siege is over: the raiders run', tone: 'good' }
+          : { text: 'The city has fallen to the raiders', tone: 'bad' };
       return { text: e.won ? 'Battle won' : 'Battle lost', tone: e.won ? 'good' : 'bad' };
     case 'scouted':
       return e.ok

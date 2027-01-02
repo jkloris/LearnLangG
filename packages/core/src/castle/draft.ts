@@ -1,7 +1,7 @@
 import type { ItemId } from '../language/ids.js';
 import type { Rng } from '../shared/rng.js';
 import type { CastleContent } from './content.js';
-import type { BattleMode, OrderKind } from './schema.js';
+import type { BattleMode, DefenceTactic, OrderKind, SiegePhase, SiegePlan } from './schema.js';
 import type { CastleState, DelayedOrder } from './state.js';
 
 /** Learner levels the castle's texts are written for. */
@@ -57,6 +57,18 @@ export type CastleEvent =
   | { type: 'raidTurnedBack'; enemy: number }
   | { type: 'raidBrokeIn'; enemy: number; at: string; viaGap: boolean; defended: boolean }
   | { type: 'looted'; city: string; stolen: Readonly<Record<string, number>>; damaged?: string }
+  | { type: 'siegeStarted'; enemy: number; city: string }
+  | { type: 'tacticOrdered'; tactic: DefenceTactic }
+  | {
+      type: 'siegeTurn';
+      enemy: number;
+      phase: SiegePhase;
+      plan: SiegePlan;
+      tactic: DefenceTactic | 'stand';
+      lostOurs: number;
+      lostFoe: number;
+    }
+  | { type: 'siegePhase'; enemy: number; phase: SiegePhase }
   | { type: 'battleQueued'; kind: BattleMode }
   | { type: 'battleOver'; kind: string; won: boolean }
   | { type: 'scouted'; castle: string; ok: boolean }
@@ -99,6 +111,7 @@ export type CastleError =
   | 'noMarket'
   | 'noRoad'
   | 'notEnough'
+  | 'besieged'
   | 'unknown';
 
 /** The working copy an action changes, with what it needs. */

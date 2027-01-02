@@ -1,5 +1,13 @@
 import { Component, computed, inject, type OnDestroy } from '@angular/core';
-import { analysisOf, citiesByAge, currentEra, etaOf, storageOf, wearStep } from '@sprachzoo/core';
+import {
+  analysisOf,
+  citiesByAge,
+  currentEra,
+  etaOf,
+  siegeOf,
+  storageOf,
+  wearStep,
+} from '@sprachzoo/core';
 import { Fullscreen } from '../fullscreen';
 import { GameToggleComponent } from '../game-toggle.component';
 import { SaveFiles } from '../save-files.service';
@@ -19,6 +27,7 @@ import { CastleService } from './castle.service';
 import { CastleHints } from './castle-help';
 import { isCut } from './castle-svg';
 import { goodName, turnsText } from './castle-text';
+import { CastleSiegeComponent } from './castle-siege.component';
 import { CastleTileComponent } from './castle-tile.component';
 import { CastleUi, type CastlePanel, type CastleTab } from './castle-ui';
 
@@ -41,6 +50,7 @@ const NEAR_FULL = 0.85;
     CastleNowComponent,
     CastleQuizComponent,
     CastleRivalComponent,
+    CastleSiegeComponent,
     CastleTileComponent,
     GameToggleComponent,
   ],
@@ -64,10 +74,10 @@ const NEAR_FULL = 0.85;
           <button
             type="button"
             class="chip"
-            [class.raid]="raidEta() !== undefined"
-            [class.calm]="raidEta() === undefined"
+            [class.raid]="raidEta() !== undefined || s.sieges.length > 0"
+            [class.calm]="raidEta() === undefined && s.sieges.length === 0"
             [title]="raidLabel()"
-            (click)="ui.show('log')"
+            (click)="s.sieges[0] ? castle.siege.set(s.sieges[0].enemy) : ui.show('log')"
           >
             {{ raidLabel() }}
           </button>
@@ -253,6 +263,7 @@ const NEAR_FULL = 0.85;
         <app-castle-interior />
         <app-castle-dialogs />
         <app-castle-battle />
+        <app-castle-siege />
         <app-castle-quiz />
         <app-castle-guide />
         @if (castle.toast(); as t) {
@@ -377,6 +388,7 @@ export class CastleComponent implements OnDestroy {
     const s = this.castle.state();
     if (!s) return undefined;
     const etas = s.enemies
+      .filter((e) => !siegeOf(s, e.id))
       .map((e) => etaOf(this.castle.content, s, e))
       .filter((x) => x !== undefined);
     return etas.length > 0 ? Math.min(...etas) : undefined;
@@ -385,6 +397,7 @@ export class CastleComponent implements OnDestroy {
   readonly raidLabel = computed(() => {
     const eta = this.raidEta();
     const s = this.castle.state();
+    if (s && s.sieges.length > 0) return 'Under siege';
     if (eta !== undefined) return eta === 1 ? 'Raid at End turn' : `Raid in ${turnsText(eta)}`;
     return s && s.enemies.length > 0 ? 'Raiders can’t reach you' : 'No raid';
   });
@@ -430,6 +443,10 @@ export class CastleComponent implements OnDestroy {
     const target = e.target as HTMLElement | null;
     if (e.key === 'Escape' && this.ui.handbook() !== undefined) {
       this.ui.handbook.set(undefined);
+      return;
+    }
+    if (e.key === 'Escape' && this.castle.siege() !== undefined && !this.castle.quiz()) {
+      this.castle.siege.set(undefined);
       return;
     }
     if (e.key === 'Escape' && this.castle.confirmEnd()) {

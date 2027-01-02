@@ -1498,3 +1498,49 @@
 .castle-app .house.idle > span:first-child {
   color: var(--cmuted);
 }
+.castle-app .phases {
+  display: flex;
+  gap: 0.3rem;
+  list-style: none;
+  margin: 0.4rem 0 0.8rem;
+  padding: 0;
+}
+
+.castle-app .phases li {
+  flex: 1;
+  text-align: center;
+  font-size: 0.85rem;
+  padding: 0.25rem;
+  border-bottom: 4px solid #ddd3c5;
+  color: var(--cmuted);
+}
+
+.castle-app .phases li.past {
+  border-color: #c9b79c;
+}
+
+.castle-app .phases li.now {
+  border-color: #a3262a;
+  color: inherit;
+  font-weight: 700;
+}
+
+.castle-app .tactics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+
+.castle-app .tactics button {
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  justify-content: flex-start;
+}
+
+.castle-app .tactics small {
+  font-weight: 400;
+  color: var(--cmuted);
+}

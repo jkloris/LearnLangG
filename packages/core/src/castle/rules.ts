@@ -7,11 +7,9 @@ import {
   expeditionStep,
   fightOut,
   keepCityId,
-  moveEnemy,
   nextBattle,
   reach,
   soldiers,
-  spawnRaid,
   type Units,
 } from './army.js';
 import type { CastleContent } from './content.js';
@@ -37,6 +35,7 @@ import {
   exhausted,
   featureOfCity,
   homeCity,
+  isWalled,
   joined,
   levelOf,
   liftBlock,
@@ -47,7 +46,9 @@ import {
   syncCities,
   working,
 } from './map.js';
-import type { Building, Era } from './schema.js';
+import { moveEnemy, spawnRaid } from './raids.js';
+import type { Building, DefenceTactic, Era } from './schema.js';
+import { orderTactic, siegeOf, siegeStep } from './siege.js';
 import {
   emptyNotes,
   type CastleState,
@@ -117,6 +118,8 @@ export type CastleAction =
   | { type: 'route'; at: string; plot: string; city: string }
   | { type: 'move'; group: number; to: string }
   | { type: 'sally'; group: number; enemy: number }
+  /** This turn's order in a siege (no action; one per turn). */
+  | { type: 'tactic'; enemy: number; tactic: DefenceTactic; said: SaidAs }
   | { type: 'split'; group: number; units: Units }
   | { type: 'merge'; at: string }
   | { type: 'scout'; castle: string; ok: boolean }
@@ -157,6 +160,7 @@ export function applyCastleAction(
     apply(d, action);
     checkProducers(d);
     recordUnlocks(d);
+    s.sieges = s.sieges.filter((x) => s.enemies.some((e) => e.id === x.enemy));
   } catch (e) {
     if (e instanceof CastleRuleError) return { ok: false, error: e.code };
     throw e;
@@ -292,6 +296,7 @@ export function createCastleState(c: CastleContent, ctx: CastleContext, seed: nu
     deadlocks: [],
     groups: [],
     enemies: [],
+    sieges: [],
     delayed: [],
     pending: [],
     rewards: 0,
@@ -796,6 +801,7 @@ function apply(d: CastleDraft, action: CastleAction): void {
     case 'wall': {
       const t = s.tiles[action.at];
       if (!t || t.wall <= 0) fail('notDamaged');
+      if (s.sieges.some((x) => x.at === action.at)) fail('besieged');
       if (s.delayed.some((o) => o.kind === 'wall' && o.at === action.at)) fail('busy');
       const city = citiesAt(c, s, action.at, analysisOf(c, s))[0]?.id;
       if (!canAfford(c, s, city, bal.wallRepair)) fail('cannotAfford');
@@ -915,7 +921,10 @@ function apply(d: CastleDraft, action: CastleAction): void {
       g.at = action.to;
       g.moved = true;
       d.events.push({ type: 'groupMoved', group: g.id, to: action.to });
-      const enemy = s.enemies.find((e) => e.at === action.to);
+      // Inside a besieged city's walls they join its defenders; anywhere else they attack.
+      const enemy = s.enemies.find(
+        (e) => e.at === action.to && !(siegeOf(s, e.id) && isWalled(c, s.tiles[action.to])),
+      );
       if (enemy) attack(d, g, enemy);
       return;
     }
@@ -928,10 +937,14 @@ function apply(d: CastleDraft, action: CastleAction): void {
       const near =
         enemy.at === g.at || [0, 1, 2, 3].some((dir) => neighbour(g.at, dir) === enemy.at);
       if (!near) fail('unreachable');
+      if (siegeOf(s, enemy.id) && isWalled(c, s.tiles[g.at])) fail('besieged');
       g.moved = true;
       attack(d, g, enemy);
       return;
     }
+    case 'tactic':
+      orderTactic(d, action.enemy, action.tactic, action.said);
+      return;
     case 'split': {
       const g = s.groups.find((x) => x.id === action.group);
       if (!g) fail('noSuchGroup');
@@ -1056,6 +1069,7 @@ function endTurn(d: CastleDraft): void {
   const orders = s.delayed;
   s.delayed = [];
   for (const o of orders) finishOrder(d, o);
+  siegeStep(d);
   for (const e of [...s.enemies]) {
     if (s.enemies.includes(e) && !s.pending.some((p) => p.enemy === e.id)) moveEnemy(d, e);
   }

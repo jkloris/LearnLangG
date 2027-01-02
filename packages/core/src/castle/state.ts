@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEFENCE_TACTICS, SIEGE_PHASES, SIEGE_PLANS } from './schema.js';
 
 /**
  * The castle's whole state: plain JSON (a save is the state itself),
@@ -81,6 +82,38 @@ export const EnemySchema = z.strictObject({
   letter: TextSchema,
 });
 export type Enemy = z.infer<typeof EnemySchema>;
+
+const TacticSchema = z.enum([...DEFENCE_TACTICS, 'stand']);
+
+/** A raid before a defended city, fought over several turns (castle/siege.ts). */
+export const SiegeSchema = z.strictObject({
+  enemy: z.number().int().positive(),
+  /** Where the raiders stand: the wall tile, or the empty spot before a gap. */
+  at: KeySchema,
+  /** The city tile behind a gap. */
+  into: KeySchema.optional(),
+  phase: z.enum(SIEGE_PHASES),
+  plan: z.enum(SIEGE_PLANS),
+  /** Turns fought in this phase. */
+  turns: z.number().int().nonnegative(),
+  /** Raiders when it began. */
+  start: z.number().int().positive(),
+  /** This turn's order (`stand`: misunderstood, they hold their position). */
+  order: z
+    .strictObject({ tactic: TacticSchema, said: z.enum(['ok', 'minor', 'major']) })
+    .optional(),
+  /** The turns fought, newest first. */
+  log: z.array(
+    z.strictObject({
+      phase: z.enum(SIEGE_PHASES),
+      plan: z.enum(SIEGE_PLANS),
+      tactic: TacticSchema,
+      lostOurs: z.number().int().nonnegative(),
+      lostFoe: z.number().int().nonnegative(),
+    }),
+  ),
+});
+export type Siege = z.infer<typeof SiegeSchema>;
 
 /** An order said with a small slip: carried out at the end of the turn. */
 export const DelayedOrderSchema = z.discriminatedUnion('kind', [
@@ -210,6 +243,7 @@ export const CastleStateSchema = z.strictObject({
   deadlocks: z.array(IdSchema),
   groups: z.array(GroupSchema),
   enemies: z.array(EnemySchema),
+  sieges: z.array(SiegeSchema).default([]),
   delayed: z.array(DelayedOrderSchema),
   pending: z.array(PendingBattleSchema),
   battle: BattleSchema.optional(),

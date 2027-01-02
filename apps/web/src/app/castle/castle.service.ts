@@ -15,6 +15,7 @@ import {
   type CastleEvent,
   type CastleResult,
   type CastleState,
+  type DefenceTactic,
   type GradeResult,
   type ItemId,
   type MinigamePlan,
@@ -34,6 +35,7 @@ import {
   goodName,
   flowText,
   pct,
+  TACTIC_NAMES,
   type CastleNames,
   type Line,
   type Tone,
@@ -81,6 +83,7 @@ const FIRSTS: Partial<Record<CastleEvent['type'], string>> = {
   delayed: 'orders',
   misunderstood: 'orders',
   battleQueued: 'army',
+  siegeStarted: 'siege',
   tokenGained: 'tokens',
 };
 
@@ -109,6 +112,8 @@ export class CastleService implements OnDestroy, CastleNames {
   readonly error = signal<string | undefined>(undefined);
   /** End turn was asked for while actions are left: the player confirms. */
   readonly confirmEnd = signal(false);
+  /** The siege on screen (its raid's id). */
+  readonly siege = signal<number | undefined>(undefined);
   /** What the last End turn changed (this session only). */
   readonly turnChange = signal<GoodsChange | undefined>(undefined);
   private readonly hints = inject(CastleHints);
@@ -199,6 +204,7 @@ export class CastleService implements OnDestroy, CastleNames {
     this.game.act({ type: 'learned' });
     this.state.set(this.game.state);
     this.turnChange.set(undefined);
+    this.siege.set(this.openSieges()[0]);
     this.learnerVersion.update((v) => v + 1);
     this.hints.first('turn');
   }
@@ -237,6 +243,7 @@ export class CastleService implements OnDestroy, CastleNames {
     this.feed.set([]);
     this.report.set(undefined);
     this.turnChange.set(undefined);
+    this.siege.set(undefined);
     this.note('A new castle! Your German carries over.', 'good');
     await this.save();
   }
@@ -515,11 +522,29 @@ export class CastleService implements OnDestroy, CastleNames {
     if (g) this.act({ type: 'battleRound', said: this.core.saidOf(g) });
   }
 
+  /** Sieges still waiting for this turn's order. */
+  openSieges(): number[] {
+    return (this.state()?.sieges ?? []).filter((x) => !x.order).map((x) => x.enemy);
+  }
+
+  /** This turn's order in a siege, said in German. */
+  async tactic(enemy: number, tactic: DefenceTactic): Promise<void> {
+    await this.order(
+      tactic,
+      {},
+      TACTIC_NAMES[tactic],
+      (said) => ({ type: 'tactic', enemy, tactic, said }),
+      'Give the order in German. Wrong: your soldiers hold their position this turn.',
+    );
+    if (!this.openSieges().includes(enemy)) this.siege.set(this.openSieges()[0]);
+  }
+
   /** End turn, after asking while actions are left or a city runs out of food. */
   requestEndTurn(): void {
     const s = this.state();
     if (!s || s.battle) return;
-    if (this.actionsLeft() > 0 || this.foodWarnings().length > 0) this.confirmEnd.set(true);
+    if (this.actionsLeft() > 0 || this.foodWarnings().length > 0 || this.openSieges().length > 0)
+      this.confirmEnd.set(true);
     else this.endTurn();
   }
 
@@ -531,6 +556,7 @@ export class CastleService implements OnDestroy, CastleNames {
     if (!r.ok) return;
     this.noActionsToast.set(false);
     this.turnChange.set(goodsChange(s, r.state));
+    this.siege.set(this.openSieges()[0]);
     const kinds = new Set(r.state.flows.map((f) => f.kind));
     if (kinds.has('lost')) this.hints.first('storage');
     if (kinds.has('paused')) this.hints.first('refresh');

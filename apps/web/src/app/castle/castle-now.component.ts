@@ -1,5 +1,5 @@
 import { Component, computed, inject } from '@angular/core';
-import { etaOf, type Token } from '@sprachzoo/core';
+import { etaOf, siegeOf, type Token } from '@sprachzoo/core';
 import { CastleService } from './castle.service';
 import { CastleHandComponent } from './castle-hand.component';
 import { CastleInfoComponent } from './castle-guide.component';
@@ -55,6 +55,19 @@ interface Coming {
               Keep the {{ landOf(r) }} producers working (one word)
             </button>
             <app-castle-info id="refresh" />
+          </p>
+        }
+        @for (x of s.sieges; track x.enemy) {
+          <p class="fb major">
+            A city is under siege.
+            <button
+              type="button"
+              class="small"
+              [class.primary]="!x.order"
+              (click)="castle.siege.set(x.enemy)"
+            >
+              {{ x.order ? 'Show the siege' : 'Give this turn’s order' }}
+            </button>
           </p>
         }
         @if (s.rewards > 0) {
@@ -220,13 +233,14 @@ export class CastleNowComponent {
   /** The nearest raid in one line; the German report is in the Log. */
   readonly raidLine = computed(() => {
     const s = this.castle.state();
-    if (!s || s.enemies.length === 0) return undefined;
+    if (!s) return undefined;
     const c = this.castle.content;
-    const near = s.enemies
+    const coming = s.enemies.filter((e) => !siegeOf(s, e.id));
+    const near = coming
       .map((e) => ({ e, eta: etaOf(c, s, e) }))
       .sort((a, b) => (a.eta ?? 99) - (b.eta ?? 99))[0];
     if (!near) return undefined;
-    const more = s.enemies.length > 1 ? ` (${s.enemies.length} raids)` : '';
+    const more = coming.length > 1 ? ` (${coming.length} raids)` : '';
     return near.eta === undefined
       ? `${near.e.strength} raiders, no way to reach you${more}.`
       : `${near.e.strength} raiders strike in ${turnsText(near.eta)}${more}. Red shading: their target; star: where they get in.`;
@@ -238,6 +252,7 @@ export class CastleNowComponent {
     const c = this.castle.content;
     const out: Coming[] = [];
     for (const e of s.enemies) {
+      if (siegeOf(s, e.id)) continue;
       const eta = etaOf(c, s, e);
       if (eta !== undefined) {
         out.push({

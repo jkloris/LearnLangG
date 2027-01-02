@@ -66,6 +66,12 @@ export class CastleInfoComponent {
           @for (w of castle.foodWarnings(); track $index) {
             <p class="fb major">{{ w }} Pause buildings or bring food (Kingdom tab).</p>
           }
+          @if (castle.openSieges().length > 0) {
+            <p class="fb major">
+              The siege has no order yet: your soldiers would only hold their position.
+              <button type="button" class="small" (click)="toSiege()">Give the order</button>
+            </p>
+          }
           @if (castle.actionsLeft() > 0) {
             <h2>
               End turn with {{ castle.actionsLeft() }} action{{
@@ -116,6 +122,7 @@ export class CastleGuideComponent {
       !!this.castle.quiz() ||
       !!this.castle.report() ||
       !!this.castle.state()?.battle ||
+      this.castle.siege() !== undefined ||
       this.ui.interior() !== undefined,
   );
 
@@ -128,6 +135,11 @@ export class CastleGuideComponent {
   more(id: string): void {
     this.hints.dismissFirst();
     this.ui.handbook.set(id);
+  }
+
+  toSiege(): void {
+    this.castle.confirmEnd.set(false);
+    this.castle.siege.set(this.castle.openSieges()[0]);
   }
 
   end(): void {

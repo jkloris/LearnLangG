@@ -1,5 +1,5 @@
 import { Component, computed, inject } from '@angular/core';
-import { analysisOf, etaOf, featuresAt, raidPlan } from '@sprachzoo/core';
+import { analysisOf, etaOf, featuresAt, raidPlan, siegeOf } from '@sprachzoo/core';
 import { CastleService } from './castle.service';
 import { CastleInfoComponent } from './castle-guide.component';
 import { turnsText, wallText } from './castle-text';
@@ -94,7 +94,9 @@ export class CastleLogComponent {
         textEn: e.text[b] ?? '',
         letter: e.letter[t],
         letterEn: e.letter[b] ?? '',
-        info: `${e.strength} raiders, ${eta !== undefined ? `${turnsText(eta)} away` : 'no way to reach you'}. Target: the ${isKeep ? 'keep city' : 'city'} shaded red (${size} tile${size === 1 ? '' : 's'}). ${how} The arrow shows their next move.`,
+        info: siegeOf(s, e.id)
+          ? `${e.strength} raiders besiege the ${isKeep ? 'keep city' : 'city'}.`
+          : `${e.strength} raiders, ${eta !== undefined ? `${turnsText(eta)} away` : 'no way to reach you'}. Target: the ${isKeep ? 'keep city' : 'city'} shaded red (${size} tile${size === 1 ? '' : 's'}). ${how} The arrow shows their next move.`,
       };
     });
   });

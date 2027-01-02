@@ -162,6 +162,17 @@ export const RoleSchema = z.strictObject({
 });
 export type Role = z.infer<typeof RoleSchema>;
 
+/** What defenders can do in a siege, each as its own order. */
+export const DEFENCE_TACTICS = ['shoot', 'push', 'mend', 'hold', 'sally'] as const;
+export type DefenceTactic = (typeof DEFENCE_TACTICS)[number];
+
+/** How raiders try to get over a wall: break it by hand, climb, ram it, or wait. */
+export const SIEGE_PLANS = ['axes', 'ladders', 'ram', 'camp'] as const;
+export type SiegePlan = (typeof SIEGE_PLANS)[number];
+
+export const SIEGE_PHASES = ['approach', 'wall', 'breach'] as const;
+export type SiegePhase = (typeof SIEGE_PHASES)[number];
+
 export const ORDER_KINDS = [
   'build',
   'repair',
@@ -173,6 +184,7 @@ export const ORDER_KINDS = [
   'plough',
   'ask',
   'send',
+  ...DEFENCE_TACTICS,
 ] as const;
 export type OrderKind = (typeof ORDER_KINDS)[number];
 
@@ -253,6 +265,15 @@ export const CastleTextsSchema = z.strictObject({
   raid: LeveledSchema,
   /** The rival lord's letter with a raid, by level. */
   letter: LeveledSchema,
+  /** What the watch reports in a siege: on the approach, each plan at the wall, and a breach. */
+  siege: z.strictObject({
+    approach: LeveledSchema,
+    axes: LeveledSchema,
+    ladders: LeveledSchema,
+    ram: LeveledSchema,
+    camp: LeveledSchema,
+    breach: LeveledSchema,
+  }),
   /** Eras named by the learner's level. */
   era: LeveledSchema,
   chronicle: z.strictObject({
@@ -265,6 +286,41 @@ export const CastleTextsSchema = z.strictObject({
   }),
 });
 export type CastleTexts = z.infer<typeof CastleTextsSchema>;
+
+/**
+ * Sieges, per turn. Shares of the soldiers on one side that the other side
+ * loses; the right tactic multiplies its own effect by `tactic`, and saying
+ * it well adds `right` or `slip` on top, so the choice matters most.
+ */
+const SiegeBalanceSchema = z.strictObject({
+  tactic: z.number().min(1).default(1.7),
+  right: z.number().nonnegative().default(0.25),
+  slip: z.number().nonnegative().default(0.1),
+  /** Archers: strongest on the approach, weak once the wall is open. */
+  shootApproach: z.number().nonnegative().default(0.2),
+  shootWall: z.number().nonnegative().default(0.13),
+  shootBreach: z.number().nonnegative().default(0.05),
+  /** Swordsmen: on the wall, in the breach, and out of the gate. */
+  fightWall: z.number().nonnegative().default(0.1),
+  fightBreach: z.number().nonnegative().default(0.17),
+  sally: z.number().nonnegative().default(0.25),
+  sallyCost: z.number().nonnegative().default(0.14),
+  /** What the raiders do to us, by phase and plan. */
+  foeApproach: z.number().nonnegative().default(0.03),
+  foeWall: z.number().nonnegative().default(0.06),
+  foeClimb: z.number().nonnegative().default(0.2),
+  foeBreach: z.number().nonnegative().default(0.21),
+  /** Climbers who fall; ladders pushed over take this share with them. */
+  climbCost: z.number().nonnegative().default(0.06),
+  pushed: z.number().nonnegative().default(0.15),
+  /** Defenders lost per turn of a camp once the city's food is gone. */
+  hunger: z.number().nonnegative().default(0.2),
+  campTurns: z.number().int().positive().default(6),
+  /** Raids this big may build a ram. */
+  ramFrom: z.number().int().positive().default(12),
+  /** They run once this share of them is left. */
+  flee: z.number().min(0).max(1).default(0.3),
+});
 
 export const CastleBalanceSchema = z.strictObject({
   actions: z.number().int().positive().default(3),
@@ -318,6 +374,7 @@ export const CastleBalanceSchema = z.strictObject({
   battleWrong: z.number().default(0),
   /** The army's marching speed on the rival map (tiles per turn). */
   march: z.number().int().positive().default(2),
+  siege: SiegeBalanceSchema.default(SiegeBalanceSchema.parse({})),
   /** A gate opens at this grammar skill, shown in the castle. */
   gateSkill: z.number().min(0).max(1).default(0.6),
   /** A city's first buildings that eat nothing, and how many more one food feeds. */

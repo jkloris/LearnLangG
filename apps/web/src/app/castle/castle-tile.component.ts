@@ -1,7 +1,6 @@
 import { Component, computed, inject, input } from '@angular/core';
 import {
   analysisOf,
-  cityDefenceBonus,
   cityIdOf,
   connections,
   coverOf,
@@ -14,6 +13,7 @@ import {
   plotsAt,
   powerOf,
   soldiers,
+  towerBonus,
   wearStep,
   working,
   type Analysis,
@@ -437,19 +437,18 @@ export class CastleTileComponent {
     const city = powerOf(c, g.units, 'city');
     const field = powerOf(c, g.units, 'field');
     const attack = powerOf(c, g.units, 'attack');
-    const overWall = city * (1 + cityDefenceBonus(c, s, k, a, false));
-    const viaGap = city * (1 + cityDefenceBonus(c, s, k, a, true));
+    const tower = towerBonus(c, s, k, a);
     const cover = coverOf(c, s, k);
-    const here = walled ? overWall : field * (1 + cover);
+    const here = walled ? city : field * (1 + cover);
     const where = walled
-      ? `Inside the walls: it defends this city when raiders break in, at ×${x(overWall)} if they break through the wall, ×${x(viaGap)} if they walk in through a gap.`
+      ? `Inside the walls: it defends this city in a siege. Archers shoot from the wall${tower > 0 ? ` (+${Math.round(tower * 100)} % from the tower)` : ''}, swordsmen hold a breach.`
       : `In the open: raiders who walk onto this tile fight it, at ×${x(field * (1 + cover))}${cover > 0 ? ' (this land gives cover)' : ''}.`;
     const inCover = foes.some((e) => coverOf(c, s, e.at) > 0);
     const attackNote =
       foes.length === 0
         ? ''
         : (walled
-            ? `Attacking leaves the walls: your group fights at ×${x(attack)} instead of defending at ×${x(overWall)}. Waiting inside is usually stronger.`
+            ? `Attacking leaves the walls: your group fights at ×${x(attack)} without the wall. Waiting inside is usually stronger.`
             : `In an attack your group fights at ×${x(attack)}.`) +
           (inCover ? ' Raiders on forest or hills have cover (+25 %).' : '');
     return {

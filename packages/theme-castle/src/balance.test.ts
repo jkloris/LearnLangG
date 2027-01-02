@@ -13,10 +13,12 @@ import {
   plotsAt,
   renderTarget,
   soldiers,
+  tacticsFor,
   wearStep,
   type CastleAction,
   type CastleContext,
   type CastleState,
+  type DefenceTactic,
 } from '@sprachzoo/core';
 import { describe, expect, it } from 'vitest';
 import { loadCastleTheme } from './index.js';
@@ -127,6 +129,11 @@ function play(learner: Learner, turns: number, seed: number): Stats {
     if (big)
       for (const c of content.pack.rival.castles)
         if (tryAct({ type: 'send', castle: c.id, group: big.id })) break;
+    defend(
+      () => s,
+      (a) => tryAct(a),
+      learner,
+    );
     tryAct({ type: 'endTurn' });
     stats.hungry += Object.values(s.cities).filter((x) => x.hungry !== undefined).length;
     for (let i = 0; i < 20 && s.battle; i++) {
@@ -147,6 +154,32 @@ function play(learner: Learner, turns: number, seed: number): Stats {
     ),
     ...stats,
   };
+}
+
+/** Answers each siege: a learner who reads the report picks the tactic that fits it. */
+function defend(
+  current: () => CastleState,
+  tryAct: (a: CastleAction) => boolean,
+  learner: Learner,
+): void {
+  for (const x of current().sieges) {
+    const fits: Readonly<Record<string, DefenceTactic>> = {
+      axes: 'mend',
+      ladders: 'push',
+      ram: 'sally',
+      camp: 'sally',
+    };
+    const best = x.phase === 'approach' ? 'shoot' : x.phase === 'breach' ? 'hold' : fits[x.plan];
+    const open = tacticsFor(content, current(), x);
+    const tactic = learner.name === 'none' ? open[0] : (open.find((t) => t === best) ?? open[0]);
+    if (tactic)
+      tryAct({
+        type: 'tactic',
+        enemy: x.enemy,
+        tactic,
+        said: learner.name === 'none' ? 'major' : learner.said,
+      });
+  }
 }
 
 /** Ploughs, trades surplus, upgrades, and pauses what a hungry city can't feed. */

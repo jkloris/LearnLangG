@@ -85,9 +85,14 @@ export const HANDBOOK: readonly HelpEntry[] = [
     text: 'Raiders set out towards a city and show a countdown. The target city is shaded red, the star marks where they will get in, and the arrow shows their next move. Close gaps, repair walls and keep soldiers in the city before they arrive.',
   },
   {
+    id: 'siege',
+    title: 'Sieges',
+    text: 'When raiders reach a city with soldiers in it, a siege begins and lasts several turns. Each turn you give one order in German, and it needs no action. On the approach, archers shoot best. At the wall, read the report: mend the wall against axes, push ladders over, and sally out against a ram or a camp. Once the wall is open, swordsmen must hold the gap; archers alone can’t. Raiders run when about a third of them is left. Without an order, or after a wrong sentence, your soldiers hold their position. A city without soldiers is looted as soon as raiders get in.',
+  },
+  {
     id: 'army',
     title: 'Soldiers and battles',
-    text: 'Swordsmen fight the same everywhere and can hold a gap in the wall. Archers shoot first and are strongest defending a city, but weak in an attack. Soldiers inside a city defend it when raiders break in (+10 % behind a wall they had to break). Attacking raiders outside the walls is usually weaker, and raiders on forest or hills have cover (+25 %). In a battle, answers in German make your side hit harder.',
+    text: 'Swordsmen fight the same everywhere and can hold a gap in the wall. Archers shoot from the wall and are strongest defending a city, but weak in an attack. Soldiers inside a city defend it in a siege. In the open, a battle is fought at once in rounds: archers shoot first, raiders on forest or hills have cover (+25 %), and answers in German make your side hit harder.',
   },
   {
     id: 'tokens',

@@ -205,9 +205,9 @@ export class CastleGame {
   }
 
   /** The order sentence for an action, as word tiles at the learner's level. */
-  orderPlan(kind: OrderKind, slots: OrderSlots = {}): MinigamePlan {
+  orderPlan(kind: OrderKind, slots: OrderSlots = {}, level = this.level()): MinigamePlan {
     const c = this.content;
-    const order = this.tutor.rng.pick(c.ordersFor(kind, this.level()));
+    const order = this.tutor.rng.pick(c.ordersFor(kind, level));
     const bindings: Record<string, ItemId> = {};
     const building = slots.building === undefined ? undefined : c.building(slots.building);
     if (building) bindings.building = building.itemId;

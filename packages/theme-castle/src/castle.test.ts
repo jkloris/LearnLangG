@@ -344,17 +344,17 @@ describe('raids and battles', () => {
     );
   });
 
-  it('a defended city fights in rounds, and a win gives a reward', () => {
+  it('a battle in the field is fought in rounds, and a win gives a reward', () => {
     let s = createCastleState(content, ctx(), 3);
+    const enemy = s.enemies[0];
+    if (!enemy) throw new Error('no raid');
     s = {
       ...s,
-      groups: [{ id: 99, at: KEEP_KEY, units: { swordsmen: 40, archers: 10 }, moved: false }],
+      groups: [{ id: 99, at: enemy.at, units: { swordsmen: 40, archers: 10 }, moved: false }],
     };
-    for (let i = 0; i < 30 && !s.battle; i++) s = act(s, { type: 'endTurn' });
-    const b = s.battle;
-    expect(b?.kind).toBe('city');
-    expect(b?.rounds[0]?.volley).toBe(true);
-    s = act(s, { type: 'battleRound', said: 'ok' });
+    s = act(s, { type: 'sally', group: 99, enemy: enemy.id });
+    expect(s.battle?.rounds[0]?.volley).toBe(true);
+    if (!s.battle?.result) s = act(s, { type: 'battleRound', said: 'ok' });
     if (!s.battle?.result) s = act(s, { type: 'battleFinish' });
     expect(s.battle?.result).toBe('won');
     s = act(s, { type: 'battleClose' });
@@ -383,23 +383,6 @@ describe('raids and battles', () => {
       expect(powerOf(content, group.units, 'city')).toBeGreaterThan(b?.ourPower ?? 0);
     }
     expect(spots.some((k) => coverOf(content, start, k) > 0)).toBe(true);
-  });
-
-  it('archers alone cannot hold a gap', () => {
-    let s = createCastleState(content, ctx(), 5);
-    s = { ...s, groups: [{ id: 99, at: KEEP_KEY, units: { archers: 3 }, moved: false }] };
-    let lost = false;
-    for (let i = 0; i < 30 && s.enemies.length > 0; i++) {
-      s = act(s, { type: 'endTurn' });
-      if (s.battle) {
-        if (s.battle.gapLost) lost = true;
-        if (!s.battle.result) s = act(s, { type: 'battleFinish' });
-        s = act(s, { type: 'battleClose' });
-      }
-    }
-    // Either the raid came through a gap (archers can't hold it) or over the wall.
-    expect(s.enemies).toHaveLength(0);
-    expect(typeof lost).toBe('boolean');
   });
 });
 

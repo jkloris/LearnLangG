@@ -288,6 +288,111 @@ const orders: OrderInput[] = [
     ['beladet', 'euer'],
     [SUBCLAUSE],
   ),
+  order('shoot-a2', 'shoot', 'A2', 'Schießt auf die Räuber!', 'Shoot at the robbers!', [
+    'Schießen',
+    'den',
+  ]),
+  order(
+    'shoot-b1',
+    'shoot',
+    'B1',
+    'Die Bogenschützen sollen sofort auf die Räuber schießen.',
+    'The archers should shoot at the robbers at once.',
+    ['schießt', 'soll'],
+  ),
+  order(
+    'shoot-b2',
+    'shoot',
+    'B2',
+    'Schießt erst, wenn die Räuber nah genug sind!',
+    'Do not shoot until the robbers are near enough!',
+    ['Schießen', 'seid'],
+    [SUBCLAUSE],
+  ),
+  order('push-a2', 'push', 'A2', 'Stoßt die Leitern um!', 'Push the ladders over!', [
+    'Stoßen',
+    'an',
+  ]),
+  order(
+    'push-b1',
+    'push',
+    'B1',
+    'Stoßt die Leitern schnell von der Mauer!',
+    'Quickly push the ladders off the wall!',
+    ['Stoßen', 'die'],
+    [CASE],
+  ),
+  order(
+    'push-b2',
+    'push',
+    'B2',
+    'Stoßt die Leitern um, bevor jemand oben ankommt!',
+    'Push the ladders over before anyone reaches the top!',
+    ['ankommen', 'an'],
+    [SUBCLAUSE],
+  ),
+  order('mend-a2', 'mend', 'A2', 'Holt Steine für die Mauer!', 'Fetch stones for the wall!', [
+    'Holen',
+    'der',
+  ]),
+  order(
+    'mend-b1',
+    'mend',
+    'B1',
+    'Schließt das Loch in der Mauer mit Steinen!',
+    'Close the hole in the wall with stones!',
+    ['Schließen', 'Steine'],
+    [TWO_WAY],
+  ),
+  order(
+    'mend-b2',
+    'mend',
+    'B2',
+    'Das Loch muss geschlossen werden, bevor die Mauer fällt.',
+    'The hole must be closed before the wall falls.',
+    ['schließen', 'fallen'],
+    [SUBCLAUSE],
+  ),
+  order('hold-a2', 'hold', 'A2', 'Haltet die Lücke!', 'Hold the gap!', ['Halten', 'den']),
+  order(
+    'hold-b1',
+    'hold',
+    'B1',
+    'Stellt euch in die Lücke und haltet sie!',
+    'Stand in the gap and hold it!',
+    ['Stellen', 'der'],
+    [TWO_WAY],
+  ),
+  order(
+    'hold-b2',
+    'hold',
+    'B2',
+    'Haltet die Lücke, damit niemand in die Stadt kommt!',
+    'Hold the gap so that nobody gets into the town!',
+    ['Halten', 'kommen'],
+    [SUBCLAUSE],
+  ),
+  order('sally-a2', 'sally', 'A2', 'Öffnet das Tor und greift an!', 'Open the gate and attack!', [
+    'Öffnen',
+    'den',
+  ]),
+  order(
+    'sally-b1',
+    'sally',
+    'B1',
+    'Wir öffnen das Tor und greifen die Räuber an.',
+    'We open the gate and attack the robbers.',
+    ['öffnet', 'greift'],
+  ),
+  order(
+    'sally-b2',
+    'sally',
+    'B2',
+    'Sobald das Tor offen ist, greift ihr die Räuber an.',
+    'As soon as the gate is open, you attack the robbers.',
+    ['sind', 'greifen'],
+    [SUBCLAUSE],
+  ),
 ];
 
 /** German number words from 0 to 60. */
@@ -740,6 +845,92 @@ export const castlePack: CastlePackInput = {
       B2: {
         de: 'Wäret Ihr klug, hättet Ihr Eure Mauern längst geschlossen. Nun ist es zu spät, werter Nachbar. – {lord}',
         en: 'Were you wise, you would have closed your walls long ago. Now it is too late, dear neighbour. – {lord}',
+      },
+    },
+    siege: {
+      approach: {
+        A2: {
+          de: 'Die Räuber sind da! Sie gehen langsam zur Mauer.',
+          en: 'The robbers are here! They are walking slowly to the wall.',
+        },
+        B1: {
+          de: 'Die Räuber nähern sich der Mauer. Noch sind sie im offenen Feld.',
+          en: 'The robbers are approaching the wall. They are still in the open field.',
+        },
+        B2: {
+          de: 'Noch haben die Räuber die Mauer nicht erreicht, und auf dem offenen Feld schützt sie nichts.',
+          en: 'The robbers have not reached the wall yet, and nothing protects them in the open field.',
+        },
+      },
+      axes: {
+        A2: {
+          de: 'Die Räuber haben Äxte. Sie machen die Mauer kaputt.',
+          en: 'The robbers have axes. They are breaking the wall.',
+        },
+        B1: {
+          de: 'Die Räuber versuchen, mit Äxten ein Loch in die Mauer zu schlagen.',
+          en: 'The robbers are trying to hack a hole in the wall with axes.',
+        },
+        B2: {
+          de: 'Mit schweren Äxten schlagen die Räuber Stück für Stück die Mauer ein.',
+          en: 'With heavy axes the robbers are breaking down the wall bit by bit.',
+        },
+      },
+      ladders: {
+        A2: {
+          de: 'Die Räuber haben Leitern. Sie klettern auf die Mauer.',
+          en: 'The robbers have ladders. They are climbing onto the wall.',
+        },
+        B1: {
+          de: 'Die Räuber stellen Leitern an die Mauer und klettern hinauf.',
+          en: 'The robbers are putting ladders against the wall and climbing up.',
+        },
+        B2: {
+          de: 'Statt die Mauer einzureißen, steigen die Räuber auf Leitern über sie hinweg.',
+          en: 'Instead of tearing the wall down, the robbers are climbing over it on ladders.',
+        },
+      },
+      ram: {
+        A2: {
+          de: 'Die Räuber bauen einen Rammbock. Er ist langsam, aber sehr stark.',
+          en: 'The robbers are building a ram. It is slow, but very strong.',
+        },
+        B1: {
+          de: 'Die Räuber bauen einen Rammbock, mit dem sie die Mauer brechen wollen.',
+          en: 'The robbers are building a ram with which they want to break the wall.',
+        },
+        B2: {
+          de: 'Wenn der Rammbock erst einmal fertig ist, hält ihm die Mauer nicht lange stand.',
+          en: 'Once the ram is finished, the wall will not withstand it for long.',
+        },
+      },
+      camp: {
+        A2: {
+          de: 'Die Räuber warten vor der Stadt. Sie nehmen unser Essen.',
+          en: 'The robbers are waiting outside the town. They are taking our food.',
+        },
+        B1: {
+          de: 'Die Räuber haben ein Lager gebaut. Sie warten, bis wir nichts mehr zu essen haben.',
+          en: 'The robbers have built a camp. They are waiting until we have nothing left to eat.',
+        },
+        B2: {
+          de: 'Anstatt anzugreifen, warten die Räuber in ihrem Lager, bis unsere Vorräte aufgebraucht sind.',
+          en: 'Instead of attacking, the robbers are waiting in their camp until our supplies are used up.',
+        },
+      },
+      breach: {
+        A2: {
+          de: 'In der Mauer ist eine Lücke. Die Räuber kommen!',
+          en: 'There is a gap in the wall. The robbers are coming!',
+        },
+        B1: {
+          de: 'Die Räuber drängen durch die Lücke in der Mauer.',
+          en: 'The robbers are pushing through the gap in the wall.',
+        },
+        B2: {
+          de: 'Nun schützt uns keine Mauer mehr: Wer die Lücke hält, gewinnt den Kampf.',
+          en: 'No wall protects us any more: whoever holds the gap wins the fight.',
+        },
       },
     },
     era: {

@@ -19,6 +19,7 @@ import {
   nextSteps,
   plotsAt,
   raidPlan,
+  siegeOf,
   running,
   soldiers,
   wearStep,
@@ -29,6 +30,7 @@ import {
   type Group,
   type PlacedBuilding,
   type Plot,
+  type RaidPlan,
   type TileFace,
   type Units,
 } from '@sprachzoo/core';
@@ -451,7 +453,8 @@ export function homeMapSvg(c: CastleContent, s: CastleState, v: HomeView, b: Bou
     out += `<rect x="${ox(x) + 1}" y="${oy(y) + 1}" width="62" height="62" fill="none" stroke="#fff" stroke-width="2.5"/>`;
   }
   for (const e of s.enemies) {
-    const eta = etaOf(c, s, e);
+    const siege = siegeOf(s, e.id);
+    const eta = siege ? undefined : etaOf(c, s, e);
     const f = featuresAt(c.tileTypes, s.tiles, e.target, 'C', a)[0];
     const city = f === undefined ? undefined : a.features[f];
     if (city && f !== undefined) {
@@ -478,7 +481,13 @@ export function homeMapSvg(c: CastleContent, s: CastleState, v: HomeView, b: Bou
       }, ts[0] ?? e.target);
       const [lx, ly] = coords(mid);
       out += `<text x="${ox(lx) + 32}" y="${oy(ly) + 36}" font-size="11" text-anchor="middle" fill="#fff" stroke="#7a1010" stroke-width="3" paint-order="stroke" font-weight="800">Ziel${eta !== undefined ? ` · ${eta === 1 ? 'now' : `in ${eta}`}` : ''}</text>`;
-      const plan = raidPlan(c, s, e.at, e.target);
+      const plan: Pick<RaidPlan, 'type' | 'at' | 'into'> | undefined = siege
+        ? {
+            type: siege.into === undefined ? 'wall' : 'gap',
+            at: siege.at,
+            ...(siege.into !== undefined ? { into: siege.into } : {}),
+          }
+        : raidPlan(c, s, e.at, e.target);
       if (plan) {
         let bx: number;
         let by: number;
@@ -497,7 +506,7 @@ export function homeMapSvg(c: CastleContent, s: CastleState, v: HomeView, b: Bou
         out += `<g transform="translate(${bx},${by})"><path d="M0 -11 3 -4 10 -6 5 0 10 6 3 4 0 11 -3 4 -10 6 -5 0 -10 -6 -3 -4z" fill="#ffd34d" stroke="#a3262a" stroke-width="1.5"/><text y="22" font-size="9.5" text-anchor="middle" fill="#fff" stroke="#000" stroke-width="2.5" paint-order="stroke" font-weight="700">${plan.type === 'gap' ? 'gap' : 'wall'}</text></g>`;
       }
     }
-    const steps = nextSteps(c, s, e).map((k) => {
+    const steps = (siege ? [] : nextSteps(c, s, e)).map((k) => {
       const [x, y] = coords(k);
       return `${ox(x) + 32},${oy(y) + 32}`;
     });
@@ -508,7 +517,9 @@ export function homeMapSvg(c: CastleContent, s: CastleState, v: HomeView, b: Bou
     out += `<g transform="translate(${ox(x) + 16},${oy(y) + 6})"><rect x="0" y="0" width="2.5" height="40" fill="#3a2a20"/><path d="M2.5 0h28l-6 9 6 9h-28z" fill="#a3262a" stroke="#fff" stroke-width="1"/><text x="14" y="13" font-size="11" text-anchor="middle" fill="#fff" font-weight="800">${e.strength}</text>${
       eta !== undefined
         ? `<rect x="-4" y="42" width="40" height="15" rx="7" fill="#fff"/><text x="16" y="53" font-size="10.5" text-anchor="middle" fill="#a3262a" font-weight="800">${eta === 1 ? 'now' : `in ${eta}`}</text>`
-        : ''
+        : siege
+          ? `<rect x="-8" y="42" width="48" height="15" rx="7" fill="#a3262a" stroke="#fff"/><text x="16" y="53" font-size="10.5" text-anchor="middle" fill="#fff" font-weight="800">siege</text>`
+          : ''
     }</g>`;
   }
   const perTile = new Map<string, number>();

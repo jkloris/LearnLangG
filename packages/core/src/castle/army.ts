@@ -15,13 +15,11 @@ import {
 } from './map.js';
 import type { BattleMode } from './schema.js';
 import type { Battle, CastleState, Enemy, Group } from './state.js';
-import { raidTexts } from './texts.js';
 import {
   coords,
   edgeOf,
   featuresAt,
   hasOpenLand,
-  key,
   KEEP_KEY,
   neighbour,
   opposite,
@@ -57,7 +55,7 @@ export function moveCost(
   return 1;
 }
 
-const dirBetween = (a: string, b: string): number =>
+export const dirBetween = (a: string, b: string): number =>
   [0, 1, 2, 3].find((d) => neighbour(a, d) === b) ?? 0;
 
 /** Tiles a group can reach with `mp` movement points (raiders stop a march). */
@@ -177,9 +175,10 @@ export function raidPlan(
 }
 
 /**
- * End turns until a raid gets into its city (1 = this End turn), walking
- * its way turn by turn as the raiders do: movement left over at the end of
- * a turn is lost, and each blow at the wall costs 2.
+ * End turns until a raid strikes (1 = this End turn): until it stands before
+ * a defended city (the siege begins), or gets into an undefended one. It walks
+ * turn by turn as the raiders do: movement left over at the end of a turn is
+ * lost, and each blow at the wall costs 2.
  */
 export function etaOf(
   c: CastleContent,
@@ -189,6 +188,7 @@ export function etaOf(
   const plan = raidPlan(c, s, e.at, e.target);
   if (!plan) return undefined;
   const a = analysisOf(c, s);
+  const defended = cityGroups(c, s, plan.into ?? plan.at, a).length > 0;
   const fortress = plan.type === 'wall' && isFortress(c, s, plan.at, a);
   let raw = plan.type === 'wall' ? (s.tiles[plan.at]?.wall ?? 0) : 0;
   const state = (): number => (fortress ? Math.max(0, raw - 1) : Math.min(2, raw));
@@ -204,8 +204,10 @@ export function etaOf(
         mp -= cost;
         pos = next;
         i++;
+        if (defended && i === plan.path.length) return turn;
         continue;
       }
+      if (defended) return turn;
       if (plan.type === 'gap') {
         if (mp < 1) break;
         return turn;
@@ -297,7 +299,7 @@ export function removeSoldiers(units: Units, lose: number): void {
 }
 
 /** Leaves `left` soldiers in these groups, losses taken group by group; empty groups go. */
-function hurtGroups(s: CastleState, ids: readonly number[], left: number): void {
+export function hurtGroups(s: CastleState, ids: readonly number[], left: number): void {
   const gs = s.groups.filter((g) => ids.includes(g.id));
   let lose = soldiers(unitsOf(gs)) - left;
   for (const g of gs) {
@@ -322,8 +324,6 @@ interface BattleSpec {
   readonly at?: string;
   readonly viaGap?: boolean;
   readonly castle?: string;
-  /** Raiders walk through a gap no swordsman holds. */
-  readonly gapOpen?: boolean;
 }
 
 /** Opens a battle: the archers' volley first, then rounds. */
@@ -354,12 +354,7 @@ function openBattle(d: CastleDraft, spec: BattleSpec): void {
     b.rounds.push({ multiplier: 1, lostOurs: 0, lostFoe: hit, volley: true });
   }
   d.s.battle = b;
-  if (b.foe === 0) {
-    endBattle(d, 'won');
-  } else if (spec.gapOpen) {
-    b.gapLost = true;
-    endBattle(d, 'lost');
-  }
+  if (b.foe === 0) endBattle(d, 'won');
 }
 
 /** One round; `multiplier` is how much harder our side hits (answers count a little). */
@@ -441,27 +436,18 @@ export function coverOf(c: CastleContent, s: CastleState, k: string): number {
   return t && c.land(t.land)?.cover && hasOpenLand(c.tileTypes, t) ? 0.25 : 0;
 }
 
-/** Defenders' bonus in a city: +10 % behind the wall (not through a gap), plus its best tower. */
-export function cityDefenceBonus(
-  c: CastleContent,
-  s: CastleState,
-  at: string,
-  a: Analysis,
-  viaGap: boolean,
-): number {
+/** What the best working tower of a city adds to its archers. */
+export function towerBonus(c: CastleContent, s: CastleState, at: string, a: Analysis): number {
   const city = citiesAt(c, s, at, a)[0];
-  const tower = city
-    ? Math.max(
-        0,
-        ...cityBuildings(c, s, city.id, a)
-          .filter((x) => running(s, city.id, x))
-          .map(
-            (x) =>
-              (c.building(x.building.id)?.defence ?? 0) * (1 + 0.5 * (levelOf(x.building) - 1)),
-          ),
-      )
-    : 0;
-  return (viaGap ? 0 : 0.1) + tower;
+  if (!city) return 0;
+  return Math.max(
+    0,
+    ...cityBuildings(c, s, city.id, a)
+      .filter((x) => running(s, city.id, x))
+      .map(
+        (x) => (c.building(x.building.id)?.defence ?? 0) * (1 + 0.5 * (levelOf(x.building) - 1)),
+      ),
+  );
 }
 
 /** The player's group attacks raiders on its tile (or where it just moved). */
@@ -481,7 +467,7 @@ export function attack(d: CastleDraft, group: Group, enemy: Enemy): void {
   });
 }
 
-/** Starts the next waiting battle; city battles with nobody left to defend become loot. */
+/** Starts the next waiting battle. */
 export function nextBattle(d: CastleDraft): void {
   const { c, s } = d;
   if (s.battle) return;
@@ -508,7 +494,6 @@ export function nextBattle(d: CastleDraft): void {
     }
     const enemy = s.enemies.find((e) => e.id === p.enemy);
     if (!enemy) continue;
-    const a = analysisOf(c, s);
     if (p.kind === 'field') {
       const gs = fieldGroupsAt(c, s, p.at ?? enemy.at);
       if (gs.length === 0) continue;
@@ -527,31 +512,7 @@ export function nextBattle(d: CastleDraft): void {
       });
       return;
     }
-    if (p.kind === 'city') {
-      const at = p.at ?? enemy.target;
-      const gs = cityGroups(c, s, at, a);
-      if (gs.length === 0) {
-        loot(d, enemy, at);
-        continue;
-      }
-      const units = unitsOf(gs);
-      const bonus = cityDefenceBonus(c, s, at, a, p.viaGap ?? false);
-      const holds = Object.entries(units).some(([id, n]) => n > 0 && c.unit(id)?.holdsGaps);
-      openBattle(d, {
-        kind: 'city',
-        units,
-        groups: gs.map((g) => g.id),
-        foe: enemy.strength,
-        ourPower: powerOf(c, units, 'city') * (1 + bonus),
-        foePower: 1,
-        bonus,
-        enemy: enemy.id,
-        at,
-        viaGap: p.viaGap ?? false,
-        gapOpen: (p.viaGap ?? false) && !holds,
-      });
-      return;
-    }
+    // (Older saves may hold a waiting 'city' battle: the raid starts a siege instead.)
   }
 }
 
@@ -621,95 +582,6 @@ export function loot(d: CastleDraft, enemy: Enemy, at: string): void {
     stolen,
     ...(damaged !== undefined ? { damaged } : {}),
   });
-}
-
-function enterCity(d: CastleDraft, enemy: Enemy, at: string, viaGap: boolean): void {
-  const { c, s } = d;
-  const defended = cityGroups(c, s, at, analysisOf(c, s)).length > 0;
-  d.events.push({ type: 'raidBrokeIn', enemy: enemy.id, at, viaGap, defended });
-  if (defended) s.pending.push({ kind: 'city', enemy: enemy.id, at, viaGap });
-  else loot(d, enemy, at);
-}
-
-/** A raid walks, batters a wall or gets in. */
-export function moveEnemy(d: CastleDraft, enemy: Enemy): void {
-  const { c, s } = d;
-  let mp = c.pack.balance.enemyMovement;
-  for (let g = 0; mp > 0 && g < 10; g++) {
-    const plan = raidPlan(c, s, enemy.at, enemy.target);
-    if (!plan) {
-      s.enemies = s.enemies.filter((e) => e.id !== enemy.id);
-      d.events.push({ type: 'raidTurnedBack', enemy: enemy.id });
-      return;
-    }
-    const next = plan.path[0];
-    if (next !== undefined) {
-      const cost = moveCost(c, s, enemy.at, next, dirBetween(enemy.at, next));
-      if (cost > mp) break;
-      enemy.at = next;
-      mp -= cost;
-      if (fieldGroupsAt(c, s, next).length > 0) {
-        s.pending.push({ kind: 'field', enemy: enemy.id, at: next });
-        d.events.push({ type: 'battleQueued', kind: 'field' });
-        return;
-      }
-      continue;
-    }
-    if (plan.type === 'gap') {
-      if (mp < 1) break;
-      enterCity(d, enemy, plan.into ?? plan.at, true);
-      return;
-    }
-    const t = s.tiles[plan.at];
-    if (!t || mp < 2) break;
-    mp -= 2;
-    const a = analysisOf(c, s);
-    if (wallState(c, s, plan.at, a) < 2) {
-      t.wall++;
-      d.events.push({ type: 'wallBattered', at: plan.at, state: wallState(c, s, plan.at, a) });
-    } else {
-      enterCity(d, enemy, plan.at, false);
-      return;
-    }
-  }
-}
-
-/** A new raid on a city, set out about `raidEta` turns away. */
-export function spawnRaid(d: CastleDraft): void {
-  const { c, s, rng } = d;
-  const a = analysisOf(c, s);
-  const cities = a.features.flatMap((f, i) => (f.kind === 'C' ? [i] : []));
-  if (cities.length === 0) return;
-  const keepF = featuresAt(c.tileTypes, s.tiles, KEEP_KEY, 'C', a)[0];
-  const ci = keepF !== undefined && rng.next() < 0.6 ? keepF : rng.pick(cities);
-  const target = rng.pick([...(a.features[ci]?.tiles ?? [])].sort());
-  const [tx, ty] = coords(target);
-  const bal = c.pack.balance;
-  let best: { k: string; eta: number; score: number } | undefined;
-  for (let i = 0; i < 50; i++) {
-    const angle = rng.next() * Math.PI * 2;
-    const dd = 6 + rng.int(0, 3);
-    const k = key(tx + Math.round(Math.cos(angle) * dd), ty + Math.round(Math.sin(angle) * dd));
-    if (s.tiles[k] || s.enemies.some((e) => e.at === k)) continue;
-    const eta = etaOf(c, s, { at: k, target });
-    if (eta === undefined) continue;
-    const score = Math.abs(eta - bal.raidEta);
-    if (!best || score < best.score) best = { k, eta, score };
-  }
-  if (!best) return;
-  const n =
-    bal.raidBase +
-    Math.floor(Object.keys(s.tiles).length * bal.raidPerTile) +
-    rng.int(0, bal.raidSpread);
-  const [sx, sy] = coords(best.k);
-  const dx = sx - tx;
-  const dy = sy - ty;
-  const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : dy > 0 ? 2 : 0;
-  const { text, letter } = raidTexts(c, d.ctx, n, dir, best.eta);
-  const id = s.nextId++;
-  s.enemies.push({ id, at: best.k, strength: n, initial: n, target, text, letter });
-  s.notes.raid = dir;
-  d.events.push({ type: 'raidSpawned', enemy: id, strength: n, eta: best.eta });
 }
 
 // ---------------------------------------------------------------- rival map

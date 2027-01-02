@@ -800,6 +800,12 @@ saves written by the first version.
   saves start unworn. The pack says how a land wears (`plough`, `regrow`, `finite`).
 - **Prices are remembered trades.** `state.market` counts lots sold and bought lately;
   `lotPrice` turns that into a price, and End turn lets it recover.
+- **A raid on a defended city is a siege** (`siege.ts`), not a battle: `state.sieges` holds
+  its phase, the raiders' plan and this turn's order, and End turn fights one turn of it.
+  The soldiers are not copied into it: whoever stands in the city defends it. The plan is
+  told only in German, and each plan has one tactic that fits. `siege.test.ts` checks that
+  the right tactic said badly beats the wrong one said perfectly. Battles in the open and
+  raids on empty cities work as before (`army.ts`, `raids.ts`).
 
 ## Known limitations
 
