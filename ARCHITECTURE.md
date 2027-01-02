@@ -104,6 +104,16 @@ short-term credit, added on top: +0.08 per right answer (half for "hard"), cappe
 0.3, halving every 24 h; a wrong answer clears it. It only changes the mastery shown and
 used for unlocks, never the schedule.
 
+A lapse resets FSRS stability, so one mistake used to take a word from 98 % to 9 %. Now a
+wrong answer takes at most 0.15 off the shown mastery, once per UTC day: what stood after
+the drop is kept as a floor, which halves every 7 days and is held up by right answers.
+The card itself lapses as before, so the word still comes back soon.
+
+`LearnerModel.outlook` says whether practice helps now (stability grows once per UTC day),
+and `daysToReach` replays daily right answers on a copy of the cards to estimate the days
+to an unlock. Free training grades through `LanguageEngine.grade`: no record, no model
+change.
+
 ### ADR-008 Weakness statistics
 
 Per item per answer, observations go into day buckets keyed by `topic:<t>`,
@@ -773,6 +783,16 @@ chunk.
     tap on one turns the tile there.
   - A picked tile starts at the first rotation that fits somewhere.
   - ✕ marks spots no tile can ever fill.
+
+### ADR-048 The castle's second version
+
+Built in steps (docs/castle-plan.md, section 14). Each step loads the saves of the version
+before: new state fields have defaults in the schema, and `old-saves.test.ts` plays two
+saves written by the first version.
+
+- **Unlocks are permanent.** The state keeps `unlocked` (buildings opened by words). The
+  reducer adds to it after every action, and the app sends `learned` after every answer
+  and when a castle loads. A building that already stands counts as unlocked.
 
 ## Known limitations
 

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { dayIndex } from '../shared/clock.js';
+import { dayIndex, MS_PER_DAY } from '../shared/clock.js';
 import { ErrorCodeSchema, type ErrorCode } from '../language/grading.js';
 import type { ItemId } from '../language/ids.js';
 import type { ItemIndex } from '../language/item-index.js';
@@ -25,6 +25,13 @@ export const ItemProgressSchema = z.strictObject({
   lastRating: ItemRatingSchema,
   /** Short-term practice credit at `lastSeen` (fades; see `MasteryConfig`). */
   boost: z.number().nonnegative(),
+  /**
+   * What mastery a wrong answer left standing, from `floorAt` on (it fades;
+   * see `MasteryConfig`), and the day of the last drop.
+   */
+  floor: z.number().min(0).max(1),
+  floorAt: z.number(),
+  dropDay: z.number().int().optional(),
 });
 export type ItemProgress = z.infer<typeof ItemProgressSchema>;
 
@@ -53,6 +60,14 @@ export interface MasteryConfig {
   readonly boostCap: number;
   /** Hours for the short-term credit to fade to half. */
   readonly boostHalfLifeHours: number;
+  /**
+   * The most a wrong answer takes off an item's mastery, once per day. Only the
+   * shown mastery is spared: the card lapses as FSRS says, so the word still
+   * comes back soon.
+   */
+  readonly maxDrop: number;
+  /** Days for the mastery a drop left standing to fade to half without a right answer. */
+  readonly floorHalfLifeDays: number;
 }
 
 export const DEFAULT_MASTERY: MasteryConfig = {
@@ -60,7 +75,22 @@ export const DEFAULT_MASTERY: MasteryConfig = {
   boostStep: 0.08,
   boostCap: 0.3,
   boostHalfLifeHours: 24,
+  maxDrop: 0.15,
+  floorHalfLifeDays: 7,
 };
+
+/**
+ * Whether practising an item now raises its mastery: `grows` (its memory card
+ * gains), `little` (only the short-term credit does), `later` (the credit is
+ * full: it grows again at `growsAt`), or `full` (nothing left to gain).
+ */
+export interface GrowthOutlook {
+  readonly kind: 'grows' | 'little' | 'later' | 'full';
+  readonly growsAt: number;
+}
+
+/** From here on an item counts as fully learnt (`GrowthOutlook`). */
+const FULL_MASTERY = 0.97;
 
 const BOOST_SHARE: Readonly<Record<ItemRating, number>> = {
   again: 0,
@@ -140,6 +170,7 @@ export class LearnerModel {
         lastSeen: record.timestamp,
         lastRating: rating,
         boost: this.nextBoost(prev, rating, record.timestamp),
+        ...this.nextFloor(prev, rating, record.timestamp),
       });
 
       for (const { key, failed } of observe(record, item)) this.bump(key, day, failed);
@@ -176,14 +207,63 @@ export class LearnerModel {
    * 0..1: recall probability now × how consolidated the memory is, plus a
    * fading short-term credit for recent right answers. Stability matters so a
    * word seen once an hour ago doesn't count as mastered; the credit lets
-   * practice in one sitting show.
+   * practice in one sitting show. After a wrong answer a fading floor keeps
+   * one mistake from undoing weeks of practice.
    */
   mastery(id: ItemId, now: number): number {
     const p = this.progressById.get(id);
-    if (!p || p.card.state === 'new') return 0;
+    return p ? this.masteryAt(p, now) : 0;
+  }
+
+  /** Whether practising the item now helps, and when it grows again. */
+  outlook(id: ItemId, now: number): GrowthOutlook {
+    const growsAt = (dayIndex(now) + 1) * MS_PER_DAY;
+    const p = this.progressById.get(id);
+    if (p && this.masteryAt(p, now) >= FULL_MASTERY) return { kind: 'full', growsAt };
+    // FSRS raises stability once per (UTC) day.
+    if (!p || dayIndex(p.lastSeen) < dayIndex(now)) return { kind: 'grows', growsAt: now };
+    const room = this.config.boostCap - this.boostAt(p, now);
+    return { kind: room > this.config.boostStep / 4 ? 'little' : 'later', growsAt };
+  }
+
+  /**
+   * How many days of practice (one right answer a day for each item, from
+   * today) until the items average `min`: 0 if they do now or after today's
+   * answer, undefined if not within `limit` days.
+   */
+  daysToReach(ids: readonly ItemId[], min: number, now: number, limit = 60): number | undefined {
+    if (ids.length === 0 || this.masteryOf(ids, now) >= min) return 0;
+    let items = ids.map((id) => this.progressById.get(id));
+    for (let day = 0; day <= limit; day++) {
+      const at = now + day * MS_PER_DAY;
+      items = items.map((p) => this.afterRightAnswer(p, at));
+      const mean = items.reduce((sum, p) => sum + (p ? this.masteryAt(p, at) : 0), 0) / ids.length;
+      if (mean >= min) return day;
+    }
+    return undefined;
+  }
+
+  /** The item's progress if it were answered right at `at` (nothing is recorded). */
+  private afterRightAnswer(prev: ItemProgress | undefined, at: number): ItemProgress {
+    return {
+      card: this.deps.scheduler.review(prev?.card ?? this.deps.scheduler.newCard(at), 'good', at),
+      reviews: (prev?.reviews ?? 0) + 1,
+      errorCount: prev?.errorCount ?? 0,
+      errorsByCode: prev?.errorsByCode ?? {},
+      lastSeen: at,
+      lastRating: 'good',
+      boost: this.nextBoost(prev, 'good', at),
+      ...this.nextFloor(prev, 'good', at),
+    };
+  }
+
+  private masteryAt(p: ItemProgress, now: number): number {
+    if (p.card.state === 'new') return 0;
     const consolidation = Math.min(1, p.card.stability / this.config.stabilityTargetDays);
     const recall = this.deps.scheduler.retrievability(p.card, now) * consolidation;
-    return Math.min(1, Math.max(0, recall + this.boostAt(p, now)));
+    const days = Math.max(0, now - p.floorAt) / MS_PER_DAY;
+    const floor = p.floor * 0.5 ** (days / this.config.floorHalfLifeDays);
+    return Math.min(1, Math.max(0, Math.max(recall, floor) + this.boostAt(p, now)));
   }
 
   /** Mean mastery over a set of items (unseen items count as 0). Empty set → 0. */
@@ -261,6 +341,8 @@ export class LearnerModel {
       lastSeen: now,
       lastRating: 'easy',
       boost: 0,
+      floor: 0,
+      floorAt: now,
     };
   }
 
@@ -279,6 +361,28 @@ export class LearnerModel {
     if (rating === 'again') return 0;
     const left = prev ? this.boostAt(prev, now) : 0;
     return Math.min(this.config.boostCap, left + this.config.boostStep * BOOST_SHARE[rating]);
+  }
+
+  /**
+   * A wrong answer lowers mastery by `maxDrop` at most, once a day; a right
+   * one keeps what stood after the last drop from fading.
+   */
+  private nextFloor(
+    prev: ItemProgress | undefined,
+    rating: ItemRating,
+    now: number,
+  ): Pick<ItemProgress, 'floor' | 'floorAt' | 'dropDay'> {
+    const day = dayIndex(now);
+    const dropDay = prev?.dropDay;
+    if (rating === 'again' && dropDay !== day) {
+      const shown = prev ? this.masteryAt(prev, now) : 0;
+      return { floor: Math.max(0, shown - this.config.maxDrop), floorAt: now, dropDay: day };
+    }
+    return {
+      floor: prev?.floor ?? 0,
+      floorAt: now,
+      ...(dropDay !== undefined ? { dropDay } : {}),
+    };
   }
 
   private bump(key: string, day: number, failed: boolean): void {

@@ -29,6 +29,7 @@ import type { Drill } from '../theme/theme-pack.js';
 import { splitGap } from '../theme/sentence.js';
 import { parseTemplate } from '../theme/template.js';
 import { slotCandidates } from '../theme/validate.js';
+import type { GradeResult } from '../language/grading.js';
 import { topicOf, type GrammarTopic } from '../language/profile.js';
 import { levelWeight } from './commands.js';
 import type { ItemChooser } from './events.js';
@@ -69,6 +70,19 @@ const CEFR_ORDER: readonly Cefr[] = ['A1', 'A2', 'B1', 'B2'];
 
 export const maxLevel = (a: Cefr, b: Cefr): Cefr =>
   CEFR_ORDER.indexOf(a) >= CEFR_ORDER.indexOf(b) ? a : b;
+
+/** Whether practising some words helps now, and how far they are from a mark. */
+export interface WordGrowth {
+  /** Words whose mastery really grows with a right answer now. */
+  readonly grows: number;
+  /** Words that gain only a little more today. */
+  readonly little: number;
+  /** Words with nothing more to gain before `growsAt`. */
+  readonly later: number;
+  readonly growsAt: number;
+  /** Days of daily practice until they average the mark (undefined: a long way). */
+  readonly days: number | undefined;
+}
 
 /**
  * The language half of a game: exercises, grading, the learner model replayed
@@ -196,6 +210,19 @@ export class Tutor {
     return this.model.masteryOf(ids, this.options.clock.now());
   }
 
+  /** Whether practising these words helps now, and the days to an average of `min`. */
+  growth(ids: readonly ItemId[], min: number): WordGrowth {
+    const now = this.options.clock.now();
+    const count = { grows: 0, little: 0, later: 0, full: 0 };
+    let growsAt = now;
+    for (const id of new Set(ids)) {
+      const o = this.model.outlook(id, now);
+      count[o.kind]++;
+      growsAt = Math.max(growsAt, o.growsAt);
+    }
+    return { ...count, growsAt, days: this.model.daysToReach(ids, min, now) };
+  }
+
   /**
    * Skill (0..1) in a grammar concept: the share of right answers, scaled
    * down until there are `GRAMMAR_SKILL_ANSWERS` of them, so a lucky answer or
@@ -251,6 +278,11 @@ export class Tutor {
     });
     this.evidence.apply(result.record);
     return result;
+  }
+
+  /** Grades a free-training answer: it counts for nothing, so mistakes cost nothing. */
+  rehearse(exercise: Exercise, response: unknown): GradeResult {
+    return this.engine.grade(exercise, response);
   }
 
   /** Marks the exercise's words as mastered: the learner says they know them. */
@@ -425,6 +457,16 @@ export class Tutor {
             limit: count - focused.length,
           });
     return [...focused, ...rest].map((id) => this.planMinigame(id)).filter((p) => p !== undefined);
+  }
+
+  /** Free training on chosen words, in random order; a few words come round twice. */
+  wordTraining(ids: readonly ItemId[], count = 10): MinigamePlan[] {
+    const known = [...new Set(ids)].filter((id) => this.theme.items.get(id) !== undefined);
+    const rounds = [...this.rng.shuffle(known), ...this.rng.shuffle(known)];
+    return rounds
+      .slice(0, count)
+      .map((id) => this.planMinigame(id))
+      .filter((p) => p !== undefined);
   }
 
   /**

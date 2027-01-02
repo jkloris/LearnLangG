@@ -82,7 +82,17 @@ export const HANDBOOK: readonly HelpEntry[] = [
   {
     id: 'german',
     title: 'Your German',
-    text: 'Your German is shared with the zoo: a word you learnt there is known here too. But castle unlocks count only what you have shown in the castle. Prove it is a short test that does that for words you already know.',
+    text: 'Your German is shared with the zoo: a word you learnt there is known here too. But castle unlocks count only what you have shown in the castle. Prove it is a short test that does that for words you already know. A building once unlocked stays unlocked.',
+  },
+  {
+    id: 'mastery',
+    title: 'When words grow',
+    text: 'A word’s mastery really grows once a day: the first right answer of the day counts most, later ones add a little. That is how memory works: words stick when you meet them again on another day. Locked buildings say whether practice helps now, when it helps again, and about how many days are left. A wrong answer takes 15 points at most, once a day.',
+  },
+  {
+    id: 'training',
+    title: 'Free training',
+    text: 'In the German tab you can pick words or a grammar topic and train them as often as you like. Mistakes cost nothing. Nothing is counted either: no mastery, no extra action, no tile.',
   },
 ];
 

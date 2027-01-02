@@ -95,6 +95,8 @@ export type CastleAction =
   | { type: 'battleRound'; said: SaidAs | 'skip' }
   | { type: 'battleFinish' }
   | { type: 'battleClose' }
+  /** The learner model changed (an answer): new unlocks are noted for good. */
+  | { type: 'learned' }
   | { type: 'endTurn' };
 
 export type CastleResult =
@@ -104,6 +106,7 @@ const BATTLE_ACTIONS = new Set<CastleAction['type']>([
   'battleRound',
   'battleFinish',
   'battleClose',
+  'learned',
 ]);
 
 export function applyCastleAction(
@@ -119,6 +122,7 @@ export function applyCastleAction(
     if (s.battle && !BATTLE_ACTIONS.has(action.type)) fail('battle');
     apply(d, action);
     checkProducers(d);
+    recordUnlocks(d);
   } catch (e) {
     if (e instanceof CastleRuleError) return { ok: false, error: e.code };
     throw e;
@@ -143,7 +147,7 @@ export function castleActionError(
 export const actionsLeft = (c: CastleContent, s: CastleState): number =>
   c.pack.balance.actions + s.extra - s.used;
 
-/** Whether a building may be built now (its words, or its land's harvests). */
+/** Whether a building may be built: unlocked before, or its words or harvests are there now. */
 export function buildingUnlocked(
   c: CastleContent,
   s: CastleState,
@@ -151,7 +155,7 @@ export function buildingUnlocked(
   b: Building,
 ): boolean {
   if (b.keep) return false;
-  if (!b.unlock) return true;
+  if (!b.unlock || s.unlocked.includes(b.id)) return true;
   if (b.unlock.kind === 'words') return ctx.wordMastery(b.unlock.items) >= b.unlock.min;
   return s.harvest[b.unlock.land]?.open ?? false;
 }
@@ -240,6 +244,7 @@ export function createCastleState(c: CastleContent, ctx: CastleContext, seed: nu
     nextRaid: bal.firstRaid,
     nextId: 1,
     harvest: {},
+    unlocked: [],
     rival: { castles: {} },
     notes: emptyNotes(),
     chronicle: [],
@@ -271,6 +276,7 @@ export function createCastleState(c: CastleContent, ctx: CastleContext, seed: nu
   }
   gainTile(d, drawTile(d));
   spawnRaid(d);
+  recordUnlocks(d);
   s.notes = emptyNotes();
   s.rngState = rng.state();
   return s;
@@ -453,6 +459,24 @@ function checkProducers(d: CastleDraft): void {
       const b = c.producerFor(l.id);
       if (b) d.events.push({ type: 'unlocked', building: b.id });
     }
+  }
+}
+
+/**
+ * Unlocks are permanent: a building whose words are known, or that already
+ * stands, stays unlocked when words fade. (Producers keep theirs in `harvest`.)
+ */
+function recordUnlocks(d: CastleDraft): void {
+  const { c, s, ctx } = d;
+  const standing = new Set(
+    Object.values(s.tiles).flatMap((t) => Object.values(t.buildings).map((b) => b.id)),
+  );
+  for (const b of c.pack.buildings) {
+    if (b.unlock?.kind !== 'words' || s.unlocked.includes(b.id)) continue;
+    const learnt = buildingUnlocked(c, s, ctx, b);
+    if (!learnt && !standing.has(b.id)) continue;
+    s.unlocked.push(b.id);
+    if (!standing.has(b.id)) d.events.push({ type: 'unlocked', building: b.id });
   }
 }
 
@@ -827,6 +851,8 @@ function apply(d: CastleDraft, action: CastleAction): void {
       closeBattle(d);
       return;
     }
+    case 'learned':
+      return;
     case 'endTurn':
       endTurn(d);
       return;

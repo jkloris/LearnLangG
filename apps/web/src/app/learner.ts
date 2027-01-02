@@ -1,5 +1,11 @@
 import { inject, InjectionToken } from '@angular/core';
-import type { AnswerContext, Exercise, LoadedTheme, SubmissionResult } from '@sprachzoo/core';
+import type {
+  AnswerContext,
+  Exercise,
+  GradeResult,
+  LoadedTheme,
+  SubmissionResult,
+} from '@sprachzoo/core';
 import { GameService } from './game.service';
 
 /**
@@ -16,6 +22,8 @@ export interface Learner {
     responseTimeMs: number,
     hintsUsed: number,
   ): Promise<SubmissionResult>;
+  /** Free training: graded, but nothing is recorded. */
+  rehearse(exercise: Exercise, response: unknown): GradeResult;
   markMastered(exercise: Exercise, context: AnswerContext): Promise<void>;
   note(text: string, tone: 'good' | 'bad' | 'info'): void;
 }
@@ -33,6 +41,7 @@ export const LEARNER = new InjectionToken<Learner>('learner', {
         game.answered();
         return result;
       },
+      rehearse: (exercise, response) => game.core.tutor.rehearse(exercise, response),
       async markMastered(exercise, context) {
         await game.core.markMastered(exercise, context);
         game.answered();

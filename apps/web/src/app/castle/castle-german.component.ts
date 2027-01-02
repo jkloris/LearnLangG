@@ -1,5 +1,6 @@
 import { Component, computed, inject } from '@angular/core';
 import { conceptLabel } from '../presentation';
+import { TrainingComponent } from '../training';
 import { CastleService } from './castle.service';
 import { CastleInfoComponent } from './castle-guide.component';
 import { pct } from './castle-text';
@@ -7,7 +8,7 @@ import { pct } from './castle-text';
 /** The German tab: weakest words, words known from the zoo, grammar. */
 @Component({
   selector: 'app-castle-german',
-  imports: [CastleInfoComponent],
+  imports: [CastleInfoComponent, TrainingComponent],
   template: `
     @if (castle.state()) {
       <div class="card">
@@ -39,6 +40,10 @@ import { pct } from './castle-text';
             </button>
           </p>
         }
+      </div>
+      <div class="card">
+        <h2>Free training <app-castle-info id="training" /></h2>
+        <app-training [tutor]="castle.core.tutor" (train)="castle.train($event)" />
       </div>
       <div class="card">
         <h2>Grammar <span class="muted">(castle / shared)</span></h2>

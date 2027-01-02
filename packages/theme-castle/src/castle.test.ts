@@ -1,5 +1,6 @@
 import {
   applyCastleAction,
+  buildingUnlocked,
   CastleGame,
   CastleStateSchema,
   createCastleSave,
@@ -260,6 +261,21 @@ describe('economy', () => {
   });
 });
 
+describe('unlocks', () => {
+  it('stay when the words fade', () => {
+    const s0 = createCastleState(content, ctx(), 11);
+    const b = content.pack.buildings.find((x) => x.unlock?.kind === 'words');
+    if (!b) throw new Error('no building with words');
+    expect(buildingUnlocked(content, s0, ctx(0), b)).toBe(false);
+    const r = applyCastleAction(content, s0, { type: 'learned' }, ctx(0.95));
+    if (!r.ok) throw new Error(r.error);
+    expect(r.events).toContainEqual({ type: 'unlocked', building: b.id });
+    expect(buildingUnlocked(content, r.state, ctx(0), b)).toBe(true);
+    const again = applyCastleAction(content, r.state, { type: 'learned' }, ctx(0.95));
+    expect(again.ok && again.events).toEqual([]);
+  });
+});
+
 describe('Wissen', () => {
   const s0 = createCastleState(content, ctx(), 1);
   const withWissen = (n: number): CastleState => ({
@@ -448,6 +464,23 @@ describe('the castle game', () => {
     expect(game.compoundPlan('waffenschmiede')).toBeDefined();
     const prompt = game.scoutPlan('eichenau')?.exercise.prompt as { text: string } | undefined;
     expect(prompt?.text).toMatch(/Vorposten/u);
+  });
+
+  it('free training grades answers but records nothing', async () => {
+    const log = new InMemoryAnswerLog();
+    const clock = new ManualClock(Date.UTC(2026, 0, 1));
+    const g = CastleGame.fromRecords({ theme, content, clock, log, seed: 4 }, []);
+    const plans = g.tutor.wordTraining(['holz', 'stein'] as never, 4);
+    expect(plans).toHaveLength(4);
+    for (const p of plans) expect(g.tutor.rehearse(p.exercise, '???').verdict).toBe('incorrect');
+    expect(await log.query()).toHaveLength(0);
+    expect(g.tutor.model.seenItemIds()).toEqual([]);
+  });
+
+  it('says how practice helps a locked building', () => {
+    const growth = game.tutor.growth(['holz', 'stein'] as never, 0.5);
+    expect(growth).toMatchObject({ grows: 2, little: 0, later: 0 });
+    expect(growth.days).toBeGreaterThan(0);
   });
 
   it('saves and loads', () => {

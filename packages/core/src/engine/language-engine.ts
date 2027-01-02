@@ -51,11 +51,17 @@ export class LanguageEngine {
     return type.generate(item, { env, rng, difficulty, newId: exerciseIds });
   }
 
+  /** Grades only: nothing is logged and the learner model stays as it is (free training). */
+  grade(exercise: Exercise, response: unknown): GradeResult {
+    const { env, registry } = this.deps;
+    return registry.require(exercise.typeId).grade(exercise, response, env);
+  }
+
   /** Grades, appends to the log, then applies to the model (log first, so the model never gets ahead of it). */
   async submit(submission: Submission): Promise<SubmissionResult> {
-    const { env, registry, log, model, clock, recordIds } = this.deps;
+    const { log, model, clock, recordIds } = this.deps;
     const { exercise } = submission;
-    const grade = registry.require(exercise.typeId).grade(exercise, submission.response, env);
+    const grade = this.grade(exercise, submission.response);
     const record: AnswerRecord = {
       id: recordIds(),
       timestamp: clock.now(),

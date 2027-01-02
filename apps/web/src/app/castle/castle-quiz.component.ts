@@ -27,6 +27,7 @@ export const CASTLE_LEARNER: Provider = {
         castle.answered();
         return result;
       },
+      rehearse: (exercise, response) => castle.core.tutor.rehearse(exercise, response),
       async markMastered(exercise, context) {
         await castle.core.tutor.markMastered(exercise, context);
         castle.answered();
@@ -66,6 +67,7 @@ export const CASTLE_LEARNER: Provider = {
                 [plan]="p"
                 [context]="q.context"
                 [timed]="false"
+                [training]="q.training ?? false"
                 (done)="next($event)"
               />
             }

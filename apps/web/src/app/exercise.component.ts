@@ -343,6 +343,8 @@ export class ExerciseComponent implements OnDestroy {
   readonly plan = input.required<MinigamePlan>();
   readonly context = input.required<AnswerContext>();
   readonly timed = input(true);
+  /** Free training: answers are graded but not recorded. */
+  readonly training = input(false);
   readonly done = output<GradeResult>();
   /** Offer "I know this word": only where the player chooses what to practise (Academy). */
   readonly canMarkMastered = input(false);
@@ -593,6 +595,10 @@ export class ExerciseComponent implements OnDestroy {
     if (this.submitting || this.grade()) return;
     this.submitting = true;
     this.stopTimer();
+    if (this.training()) {
+      this.grade.set(this.learner.rehearse(this.plan().exercise, response));
+      return;
+    }
     const result = await this.learner.answer(
       this.plan().exercise,
       response,

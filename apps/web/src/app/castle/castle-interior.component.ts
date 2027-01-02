@@ -12,6 +12,7 @@ import {
   type Building,
   type ItemId,
 } from '@sprachzoo/core';
+import { growthText } from '../training';
 import { CastleService } from './castle.service';
 import { interiorSvg, type PlotDraw } from './castle-svg';
 import {
@@ -31,6 +32,8 @@ import { CastleUi } from './castle-ui';
 
 interface LockInfo {
   readonly text: string;
+  /** Whether practice helps now, and how long is left. */
+  readonly growth: string;
   readonly practise: readonly ItemId[];
   readonly prove: readonly ItemId[];
 }
@@ -137,6 +140,9 @@ interface LockInfo {
                       <p class="muted">{{ effect(o.b.id) }}</p>
                       @if (o.lock; as l) {
                         <p class="muted">{{ l.text }}</p>
+                        @if (l.growth) {
+                          <p class="muted">🌱 {{ l.growth }}</p>
+                        }
                         <p class="row">
                           @if (l.practise.length > 0) {
                             <button type="button" class="small" (click)="practise(o.b, l.practise)">
@@ -326,7 +332,7 @@ export class CastleInteriorComponent {
     const core = this.castle.core;
     const s = this.castle.state();
     const u = b.unlock;
-    if (!u) return { text: '', practise: [], prove: [] };
+    if (!u) return { text: '', growth: '', practise: [], prove: [] };
     if (u.kind === 'words') {
       const now = core.ctx.wordMastery(u.items);
       const list = u.items
@@ -337,6 +343,7 @@ export class CastleInteriorComponent {
         .join(', ');
       return {
         text: `Unlocks when these words average ${pct(u.min)}, as shown in the castle (now ${pct(now)}): ${list}.`,
+        growth: growthText(core.tutor.growth(u.items, u.min)),
         practise: u.items,
         prove: core.unproven(u.items),
       };
@@ -348,6 +355,10 @@ export class CastleInteriorComponent {
     const m = item === undefined ? 0 : core.ctx.wordMastery([item]);
     return {
       text: `Unlocks after ${bal.producerHarvests} error-free hand harvests on ${land?.name.en ?? u.land} (${Math.min(h?.clean ?? 0, bal.producerHarvests)} so far) with “${item === undefined ? '' : bare(this.castle.theme, item)}” at ${pct(bal.producerWord)} (now ${pct(m)}).`,
+      growth:
+        item === undefined || m >= bal.producerWord
+          ? ''
+          : growthText(core.tutor.growth([item], bal.producerWord)),
       practise: item === undefined ? [] : [item],
       prove: item === undefined ? [] : core.unproven([item]),
     };

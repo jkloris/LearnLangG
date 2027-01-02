@@ -19,6 +19,7 @@ import {
   percent,
   resourceName,
 } from './presentation';
+import { TRAINING_NOTE, TrainingComponent, trainingPlans, type TrainingChoice } from './training';
 import { ZooActions } from './zoo-actions.service';
 
 /**
@@ -28,7 +29,7 @@ import { ZooActions } from './zoo-actions.service';
  */
 @Component({
   selector: 'app-academy',
-  imports: [ExerciseComponent, TopicCardComponent],
+  imports: [ExerciseComponent, TopicCardComponent, TrainingComponent],
   template: `
     <section>
       <h2>Academy</h2>
@@ -38,15 +39,28 @@ import { ZooActions } from './zoo-actions.service';
           @if (practisingFor(); as f) {
             · words for <span class="de">{{ f }}</span>
           }
+          @if (training()) {
+            · free training
+          }
         </p>
         <app-exercise
           [plan]="plan"
           context="academy"
           [timed]="false"
-          [canMarkMastered]="true"
+          [canMarkMastered]="!training()"
+          [training]="training() !== undefined"
           (done)="next($event)"
           (mastered)="markedKnown($event)"
         />
+      } @else if (trained(); as t) {
+        <p>
+          Free training, {{ t.label }}: {{ t.correct }} / {{ t.total }} correct. Nothing was
+          counted.
+        </p>
+        <div class="choices">
+          <button type="button" (click)="train(t.choice)">Again</button>
+          <button type="button" (click)="trained.set(undefined)">Back to the Academy</button>
+        </div>
       } @else if (summary(); as s) {
         <p>
           Session done: {{ s.correct }} / {{ s.total }} correct ({{ percent(s.accuracy) }}).
@@ -95,6 +109,12 @@ import { ZooActions } from './zoo-actions.service';
     </section>
 
     @if (!current()) {
+      <section>
+        <h2>Free training</h2>
+        <p class="muted small">{{ trainingNote }}</p>
+        <app-training [tutor]="game.core.tutor" (train)="train($event)" />
+      </section>
+
       <section>
         <h2>Grammar handbook</h2>
         <p class="muted small">
@@ -276,6 +296,24 @@ export class AcademyComponent {
   });
   readonly current = computed(() => this.plans()[this.index()]);
   readonly percent = percent;
+  readonly trainingNote = TRAINING_NOTE;
+
+  /** Free training running now (its answers aren't recorded), and the last one's result. */
+  readonly training = signal<TrainingChoice | undefined>(undefined);
+  readonly trained = signal<
+    | {
+        readonly choice: TrainingChoice;
+        readonly label: string;
+        readonly correct: number;
+        readonly total: number;
+      }
+    | undefined
+  >(undefined);
+
+  train(choice: TrainingChoice): void {
+    this.run(trainingPlans(this.game.core.tutor, choice));
+    if (this.plans().length > 0) this.training.set(choice);
+  }
 
   /** What the focused session's words are for (a locked animal or building). */
   readonly practisingFor = signal<string | undefined>(undefined);
@@ -294,12 +332,7 @@ export class AcademyComponent {
   }
 
   start(kind: 'words' | 'grammar', focus: readonly ItemId[] = []): void {
-    this.known = 0;
-    this.practisingFor.set(undefined);
-    this.summary.set(undefined);
-    this.results.set([]);
-    this.index.set(0);
-    this.plans.set(
+    this.run(
       kind === 'words'
         ? this.game.core.academySession(10, focus)
         : this.game.core.grammarSession(8),
@@ -333,6 +366,8 @@ export class AcademyComponent {
 
   private run(plans: readonly MinigamePlan[]): void {
     this.known = 0;
+    this.training.set(undefined);
+    this.trained.set(undefined);
     this.practisingFor.set(undefined);
     this.summary.set(undefined);
     this.results.set([]);
@@ -364,6 +399,12 @@ export class AcademyComponent {
     const accuracy =
       results.length === 0 ? 0 : results.reduce((s, r) => s + r.score, 0) / results.length;
     this.plans.set([]);
+    const choice = this.training();
+    if (choice) {
+      this.training.set(undefined);
+      this.trained.set({ choice, label: choice.label, correct, total: results.length });
+      return;
+    }
     const r = this.game.dispatch({ type: 'academyReward', accuracy, answers: results.length });
     const done = r.ok ? r.events.find((e) => e.type === 'academyDone') : undefined;
     const knowledge = done?.type === 'academyDone' ? done.knowledge : 0;

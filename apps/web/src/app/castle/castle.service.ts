@@ -23,6 +23,7 @@ import {
 } from '@sprachzoo/core';
 import { loadCastleTheme } from '@sprachzoo/theme-castle';
 import { DexieAnswerLog, DexieSaveRepository, sharedDb } from '../persistence';
+import { growthText, TRAINING_NOTE, trainingPlans, type TrainingChoice } from '../training';
 import { CastleHints } from './castle-help';
 import {
   castleErrorText,
@@ -42,6 +43,8 @@ export interface CastleQuiz {
   readonly context: AnswerContext;
   /** Shown on the summary of a longer quiz (e.g. 85 % for a tile test). */
   readonly pass?: number;
+  /** Free training: graded, but nothing is recorded. */
+  readonly training?: boolean;
   readonly resolve: (results: GradeResult[] | undefined) => void;
 }
 
@@ -188,6 +191,8 @@ export class CastleService implements OnDestroy, CastleNames {
       },
       state,
     );
+    // Unlocks are permanent: what an older save already earned is noted now.
+    this.game.act({ type: 'learned' });
     this.state.set(this.game.state);
     this.turnChange.set(undefined);
     this.learnerVersion.update((v) => v + 1);
@@ -282,7 +287,7 @@ export class CastleService implements OnDestroy, CastleNames {
     title: string,
     plans: readonly MinigamePlan[],
     context: AnswerContext,
-    extra: { note?: string; pass?: number } = {},
+    extra: { note?: string; pass?: number; training?: boolean } = {},
   ): Promise<GradeResult[] | undefined> {
     if (plans.length === 0) {
       this.note('Nothing to ask right now', 'info');
@@ -305,6 +310,12 @@ export class CastleService implements OnDestroy, CastleNames {
 
   /** An answer was recorded (through the castle's learner). */
   answered(): void {
+    const r = this.core.act({ type: 'learned' });
+    if (r.ok) {
+      this.state.set(r.state);
+      for (const e of r.events) this.pushEvent(e);
+      this.scheduleSave();
+    }
     this.learnerVersion.update((v) => v + 1);
   }
 
@@ -327,7 +338,10 @@ export class CastleService implements OnDestroy, CastleNames {
   async practice(focus: readonly ItemId[] = [], title = 'Practice'): Promise<void> {
     const bal = this.content.pack.balance;
     const res = await this.ask(title, this.core.practice(focus), 'academy', {
-      note: `Pass with ${pct(bal.practicePass)} for one more action this turn (up to ${bal.extraActions}).`,
+      note: [
+        `Pass with ${pct(bal.practicePass)} for one more action this turn (up to ${bal.extraActions}).`,
+        focus.length > 0 ? growthText(this.core.tutor.growth(focus, 1)) : '',
+      ].join(' '),
       pass: bal.practicePass,
     });
     if (!res) return;
@@ -337,6 +351,21 @@ export class CastleService implements OnDestroy, CastleNames {
     if (score < bal.practicePass) this.note(`Practice: ${pct(score)}`, 'info');
     else if (s && s.extra >= bal.extraActions)
       this.note(`Practice: ${pct(score)} (no more extra actions this turn)`, 'info');
+  }
+
+  /** Free training on what the player picked: nothing to win, nothing to lose. */
+  async train(choice: TrainingChoice): Promise<void> {
+    const res = await this.ask(
+      `Free training: ${choice.label}`,
+      trainingPlans(this.core.tutor, choice),
+      'academy',
+      { note: TRAINING_NOTE, training: true },
+    );
+    if (res)
+      this.note(
+        `Free training, ${choice.label}: ${res.filter((r) => r.severity === 'none').length} of ${res.length} right`,
+        'info',
+      );
   }
 
   /** "Prove it": words known from elsewhere, typed once each here. */

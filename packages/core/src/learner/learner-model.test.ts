@@ -111,7 +111,7 @@ describe('declared known ("mark as mastered")', () => {
     expect(model.mastery(kato, T0 + 2000)).toBeGreaterThan(0.95);
     expect(model.mastery(kato, T0 + 14 * DAY)).toBeGreaterThan(0.8);
     expect(model.progress(kato)?.errorCount).toBe(0);
-    // a later wrong answer brings it down again
+    // a later wrong answer brings it down a little, and it fades from there
     model.apply(
       record({
         id: 'r3',
@@ -120,7 +120,8 @@ describe('declared known ("mark as mastered")', () => {
         errors: [error('UNKNOWN_WORD', 'major', ['kato'])],
       }),
     );
-    expect(model.mastery(kato, T0 + DAY + 1000)).toBeLessThan(0.5);
+    expect(model.mastery(kato, T0 + DAY + 1000)).toBeCloseTo(0.85, 1);
+    expect(model.mastery(kato, T0 + 30 * DAY)).toBeLessThan(0.2);
   });
 });
 
@@ -194,7 +195,59 @@ describe('LearnerModel', () => {
         errors: [error('WRONG_ARTICLE', 'major', ['kato'], [C.gender])],
       }),
     );
-    expect(model.mastery(kato, end + 1000)).toBeLessThan(seen[0] ?? 0);
+    expect(model.mastery(kato, end + 1000)).toBeCloseTo((seen[7] ?? 0) - 0.15, 2);
+  });
+
+  const wrongAt = (id: string, at: number) =>
+    record({ id, at, items: ['kato'], errors: [error('UNKNOWN_WORD', 'major', ['kato'])] });
+
+  it('a mistake costs 15 points once a day; right answers keep the rest, neglect loses it', () => {
+    const model = new LearnerModel(deps());
+    let t = T0;
+    for (let i = 0; i < 6; i++) {
+      model.apply(record({ id: `g${i}`, at: t, items: ['kato'] }));
+      t = model.progress(kato)?.card.due ?? t;
+    }
+    const before = model.mastery(kato, t);
+    model.apply(wrongAt('w1', t));
+    const after = model.mastery(kato, t);
+    expect(after).toBeCloseTo(before - 0.15, 5);
+    // More mistakes the same day cost nothing further.
+    model.apply(wrongAt('w2', t + 1000));
+    expect(model.mastery(kato, t + 1000)).toBeCloseTo(after, 3);
+    // The card itself lapsed: the word comes back soon.
+    expect(model.progress(kato)?.card.due).toBeLessThan(t + DAY);
+    // Left alone it sinks; practised, it never falls below where it was.
+    expect(model.mastery(kato, t + 21 * DAY)).toBeLessThan(after / 2);
+    for (let d = 1; d <= 10; d++) {
+      model.apply(record({ id: `p${d}`, at: t + d * DAY, items: ['kato'] }));
+      expect(model.mastery(kato, t + d * DAY)).toBeGreaterThanOrEqual(after);
+    }
+  });
+
+  it('says whether practice helps now, and estimates the days to a mark', () => {
+    const model = new LearnerModel(deps());
+    expect(model.outlook(kato, T0).kind).toBe('grows');
+    const estimate = model.daysToReach([kato], 0.6, T0);
+    expect(estimate).toBeGreaterThan(0);
+    model.apply(record({ id: 'a', at: T0, items: ['kato'] }));
+    const today = model.outlook(kato, T0 + 1000);
+    expect(today.kind).toBe('little');
+    expect(today.growsAt).toBe((Math.floor(T0 / DAY) + 1) * DAY);
+    for (let i = 0; i < 5; i++)
+      model.apply(record({ id: `b${i}`, at: T0 + 2000 + i, items: ['kato'] }));
+    expect(model.outlook(kato, T0 + 3000).kind).toBe('later');
+    expect(model.outlook(kato, today.growsAt).kind).toBe('grows');
+    // The estimate holds: answered once a day, the word gets there on that day.
+    const daily = new LearnerModel(deps());
+    for (let d = 0; d < (estimate ?? 0); d++) {
+      daily.apply(record({ id: `d${d}`, at: T0 + d * DAY, items: ['kato'] }));
+      expect(daily.mastery(kato, T0 + d * DAY)).toBeLessThan(0.6);
+    }
+    const last = T0 + (estimate ?? 0) * DAY;
+    daily.apply(record({ id: 'last', at: last, items: ['kato'] }));
+    expect(daily.mastery(kato, last)).toBeGreaterThanOrEqual(0.6);
+    expect(daily.daysToReach([kato], 0.6, last)).toBe(0);
   });
 
   it('rejects out-of-order records', () => {

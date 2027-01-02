@@ -4,6 +4,7 @@ import { conditionText } from './conditions';
 import { GameService } from './game.service';
 import { MapUi } from './map-ui.service';
 import { entityName, percent } from './presentation';
+import { growthText } from './training';
 
 /**
  * Why something is still locked: each condition with its progress, and for
@@ -26,6 +27,9 @@ import { entityName, percent } from './presentation';
               @if (c.progress !== undefined && !c.met) {
                 <meter min="0" max="1" [value]="c.progress"></meter>
                 <small class="muted">{{ c.progressLabel }}</small>
+                @if (c.growth) {
+                  <br /><small class="muted">🌱 {{ c.growth }}</small>
+                }
               }
             </li>
           }
@@ -76,6 +80,10 @@ export class LockInfoComponent {
           return {
             text: conditionText(theme, c.condition),
             met: c.met,
+            growth:
+              c.condition.kind === 'words' && !c.met
+                ? growthText(this.game.core.tutor.growth(c.condition.items, c.required))
+                : '',
             progress: graded ? Math.min(1, c.current / Math.max(c.required, 0.01)) : undefined,
             progressLabel: graded ? `${percent(c.current)} of ${percent(c.required)}` : '',
           };

@@ -210,6 +210,8 @@ export const CastleStateSchema = z.strictObject({
       refresh: z.number().int().nonnegative(),
     }),
   ),
+  /** Buildings unlocked for good (by their words, or standing already). */
+  unlocked: z.array(IdSchema).default([]),
   rival: z.strictObject({
     castles: z.record(
       IdSchema,
